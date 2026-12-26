@@ -1,6 +1,6 @@
-export type CharacterId = 'bayu' | 'risma' | 'zezen' | 'scoopy' | 'mobil' | 'jalan' | 'rumah' | 'all';
+export type CharacterId = 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'scoopy' | 'mobil' | 'jalan' | 'rumah' | 'all';
 
-export type SoloCharacterId = 'bayu' | 'risma' | 'zezen' | 'scoopy' | 'mobil' | 'jalan' | 'rumah';
+export type SoloCharacterId = 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'scoopy' | 'mobil' | 'jalan' | 'rumah';
 
 export type Expression = 'normal' | 'happy' | 'angry' | 'surprised';
 
@@ -74,6 +74,8 @@ export const CHARACTERS: CharacterMeta[] = [
   { id: 'bayu', label: 'Bayu' },
   { id: 'risma', label: 'Risma' },
   { id: 'zezen', label: 'Zezen' },
+  { id: 'dekdun', label: 'Dek Dun' },
+  { id: 'omyek', label: 'Om Yek' },
   { id: 'scoopy', label: 'Scoopy' },
   { id: 'mobil', label: 'Mobil' },
   { id: 'jalan', label: 'Jalan' },

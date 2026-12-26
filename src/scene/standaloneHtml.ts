@@ -327,19 +327,287 @@ function buildZezenSnippet(): string {
   `;
 }
 
+function buildDekDunSnippet(): string {
+  return `
+      const matSkin = new THREE.MeshStandardMaterial({ map: createVoxelTex('#e8b896',5,64,maxAniso,11113), roughness: 0.72 });
+      const matSkinDark = new THREE.MeshStandardMaterial({ color: 0xd19874, roughness: 0.76 });
+      const matHair = new THREE.MeshStandardMaterial({ map: createVoxelTex('#1e2329',7,64,maxAniso,11317), roughness: 0.82 });
+      const matHairFade = new THREE.MeshStandardMaterial({ color: 0x343c47, roughness: 0.88 });
+      const matHairTip = new THREE.MeshStandardMaterial({ color: 0x2f4e3c, roughness: 0.76 });
+      const matShirt = new THREE.MeshStandardMaterial({ map: createVoxelTex('#3a9c54',7,64,maxAniso,11519), roughness: 0.84 });
+      const matShirtDark = new THREE.MeshStandardMaterial({ color: 0x256b38, roughness: 0.86 });
+      const matShirtStripe = new THREE.MeshStandardMaterial({ color: 0xdbf0cb, roughness: 0.88 });
+      const matShorts = new THREE.MeshStandardMaterial({ map: createVoxelTex('#3b4654',7,64,maxAniso,11717), roughness: 0.86 });
+      const matShortsDark = new THREE.MeshStandardMaterial({ color: 0x2a333e, roughness: 0.9 });
+      const matSandalGreen = new THREE.MeshStandardMaterial({ map: createVoxelTex('#2c8f49',6,64,maxAniso,11903), roughness: 0.56 });
+      const matSandalSole = new THREE.MeshStandardMaterial({ color: 0x1d6130, roughness: 0.68 });
+      const matSandalStrap = new THREE.MeshStandardMaterial({ color: 0x62d47e, roughness: 0.48 });
+      const matIris = new THREE.MeshStandardMaterial({ color: 0x2b2019, roughness: 0.14, metalness: 0.1 });
+      const matBrow = new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.84 });
+      const matBlush = new THREE.MeshBasicMaterial({ color: 0xf0857c, transparent: true, opacity: 0.38, depthWrite: false });
+
+      const hipsGroup = new THREE.Group(); hipsGroup.position.set(0, 0.88, 0); characterRoot.add(hipsGroup);
+      addBox(hipsGroup, 0.64, 0.22, 0.38, matShorts, 0, 0.04, 0, 0.03);
+      addBox(hipsGroup, 0.66, 0.055, 0.40, matShortsDark, 0, 0.125, 0, 0.014);
+      addBox(hipsGroup, 0.18, 0.13, 0.028, matShortsDark, -0.15, 0.03, -0.196, 0.008);
+      addBox(hipsGroup, 0.18, 0.13, 0.028, matShortsDark, 0.15, 0.03, -0.196, 0.008);
+      addBox(hipsGroup, 0.045, 0.08, 0.032, matShirtDark, -0.18, 0.125, 0.198, 0.008);
+      addBox(hipsGroup, 0.045, 0.08, 0.032, matShirtDark, 0.18, 0.125, 0.198, 0.008);
+
+      const spineGroup = new THREE.Group(); spineGroup.position.set(0, 0.12, 0); hipsGroup.add(spineGroup);
+      const torsoGroup = new THREE.Group(); spineGroup.add(torsoGroup);
+      addBox(torsoGroup, 0.68, 0.68, 0.38, matShirt, 0, 0.34, 0, 0.045);
+      addBox(torsoGroup, 0.70, 0.055, 0.395, matShirtDark, 0, 0.045, 0, 0.012);
+      addBox(torsoGroup, 0.36, 0.055, 0.30, matShirtDark, 0, 0.675, 0.01, 0.014);
+      addBox(torsoGroup, 0.70, 0.095, 0.398, matShirtStripe, 0, 0.42, 0, 0.016);
+      addBox(torsoGroup, 0.70, 0.038, 0.398, matShirtDark, 0, 0.36, 0, 0.008);
+      addBox(torsoGroup, 0.15, 0.14, 0.03, matShirtDark, 0.19, 0.47, 0.196, 0.008);
+      addBox(torsoGroup, 0.15, 0.032, 0.034, matShirtStripe, 0.19, 0.535, 0.198, 0.006);
+
+      const neckGroup = new THREE.Group(); neckGroup.position.set(0, 0.68, 0); spineGroup.add(neckGroup);
+      addBox(neckGroup, 0.22, 0.16, 0.22, matSkinDark, 0, 0.06, 0, 0.024);
+      const headGroup = new THREE.Group(); headGroup.position.set(0, 0.08, 0); headGroup.scale.setScalar(0.84); neckGroup.add(headGroup);
+      addBox(headGroup, 0.94, 0.94, 0.88, matSkin, 0, 0.47, 0, 0.09);
+      addBox(headGroup, 0.11, 0.22, 0.14, matSkin, 0.49, 0.44, -0.02, 0.03);
+      addBox(headGroup, 0.04, 0.11, 0.06, matSkinDark, 0.525, 0.44, -0.01, 0.01);
+      addBox(headGroup, 0.11, 0.22, 0.14, matSkin, -0.49, 0.44, -0.02, 0.03);
+      addBox(headGroup, 0.04, 0.11, 0.06, matSkinDark, -0.525, 0.44, -0.01, 0.01);
+
+      addBox(headGroup, 0.98, 0.14, 0.92, matHairFade, 0, 0.885, -0.02, 0.035);
+      addBox(headGroup, 0.075, 0.30, 0.58, matHairFade, 0.465, 0.69, -0.10, 0.018);
+      addBox(headGroup, 0.075, 0.30, 0.58, matHairFade, -0.465, 0.69, -0.10, 0.018);
+      addBox(headGroup, 0.035, 0.028, 0.40, matSkinDark, 0.492, 0.71, -0.06, 0.005);
+      addBox(headGroup, 0.035, 0.028, 0.40, matSkinDark, -0.492, 0.71, -0.06, 0.005);
+      addBox(headGroup, 0.92, 0.42, 0.14, matHairFade, 0, 0.64, -0.415, 0.03);
+      addBox(headGroup, 0.56, 0.22, 0.12, matHair, 0, 0.78, -0.445, 0.024);
+
+      addBox(headGroup, 0.34, 0.14, 0.94, matHair, 0, 0.98, -0.01, 0.038);
+      const punkSpikes = [
+        { z: 0.36, y: 1.11, h: 0.24, w: 0.24, d: 0.17, tilt: 0.36, tip: true },
+        { z: 0.18, y: 1.15, h: 0.29, w: 0.26, d: 0.18, tilt: 0.24, tip: true },
+        { z: -0.01, y: 1.14, h: 0.27, w: 0.25, d: 0.18, tilt: 0.12 },
+        { z: -0.20, y: 1.10, h: 0.22, w: 0.23, d: 0.17, tilt: -0.02 },
+        { z: -0.37, y: 1.04, h: 0.16, w: 0.20, d: 0.15, tilt: -0.18 },
+      ];
+      punkSpikes.forEach(sp => {
+        const sg = new THREE.Group(); sg.position.set(0, sp.y - 0.06, sp.z); sg.rotation.x = sp.tilt; headGroup.add(sg);
+        addBox(sg, sp.w, sp.h, sp.d, matHair, 0, 0.06, 0, 0.032);
+        if (sp.tip) addBox(sg, sp.w * 0.72, 0.08, sp.d * 0.72, matHairTip, 0, 0.06 + sp.h * 0.42, 0.008, 0.018);
+      });
+      addBox(headGroup, 0.28, 0.065, 0.12, matHair, 0, 0.90, 0.425, 0.018);
+
+      const shoulderY = 0.57;
+      const swayAmp = 0.045;
+      const blushBoost = 0.06;
+      const walkSpeed = 7.05;
+      const waveSpeed = 8.1;
+      const breathSpeed = 2.55;
+      const breathSlowSpeed = 1.24;
+      const headTiltIdle = 0.055;
+
+      function buildArm(side) {
+        const sg = new THREE.Group(); sg.position.set(side*0.46, shoulderY, 0); spineGroup.add(sg);
+        addBox(sg, 0.23, 0.23, 0.25, matShirt, 0, -0.09, 0, 0.034);
+        addBox(sg, 0.245, 0.048, 0.265, matShirtDark, 0, -0.19, 0, 0.01);
+        addBox(sg, 0.175, 0.14, 0.175, matSkin, 0, -0.25, 0, 0.022);
+        const eg = new THREE.Group(); eg.position.set(0, -0.30, 0); sg.add(eg);
+        addBox(eg, 0.165, 0.26, 0.165, matSkin, 0, -0.13, 0, 0.025);
+        addBox(eg, 0.19, 0.18, 0.19, matSkin, 0, -0.31, 0, 0.032);
+        addBox(eg, 0.065, 0.09, 0.072, matSkinDark, -side*0.096, -0.285, 0.06, 0.014);
+        return { shoulderGroup: sg, elbowGroup: eg };
+      }
+      function buildLeg(side) {
+        const hj = new THREE.Group(); hj.position.set(side*0.175, -0.02, 0); hipsGroup.add(hj);
+        addBox(hj, 0.26, 0.27, 0.28, matShorts, 0, -0.135, 0, 0.032);
+        addBox(hj, 0.275, 0.052, 0.295, matShortsDark, 0, -0.245, 0, 0.012);
+        addBox(hj, 0.038, 0.13, 0.16, matShortsDark, side*0.135, -0.145, 0, 0.008);
+        addBox(hj, 0.195, 0.13, 0.205, matSkin, 0, -0.32, 0, 0.024);
+        const kj = new THREE.Group(); kj.position.set(0, -0.36, 0); hj.add(kj);
+        addBox(kj, 0.185, 0.36, 0.195, matSkin, 0, -0.18, 0, 0.024);
+        const aj = new THREE.Group(); aj.position.set(0, -0.36, 0); kj.add(aj);
+        addBox(aj, 0.21, 0.09, 0.34, matSkin, 0, -0.045, 0.05, 0.022);
+        addBox(aj, 0.195, 0.052, 0.075, matSkinDark, 0, -0.062, 0.23, 0.016);
+        addBox(aj, 0.045, 0.042, 0.055, matSkin, -0.06, -0.065, 0.248, 0.01);
+        addBox(aj, 0.045, 0.042, 0.055, matSkin, 0.0, -0.065, 0.252, 0.01);
+        addBox(aj, 0.045, 0.042, 0.055, matSkin, 0.06, -0.065, 0.246, 0.01);
+        addBox(aj, 0.26, 0.052, 0.44, matSandalSole, 0, -0.114, -0.065, 0.014);
+        addBox(aj, 0.252, 0.022, 0.425, matSandalGreen, 0, -0.090, -0.065, 0.008);
+        addBox(aj, 0.22, 0.048, 0.08, matSandalGreen, 0, -0.105, -0.265, 0.014);
+        const strapL = addBox(aj, 0.044, 0.032, 0.21, matSandalStrap, -0.052, -0.038, -0.135, 0.01); strapL.rotation.y = 0.46; strapL.rotation.x = -0.28;
+        const strapR = addBox(aj, 0.044, 0.032, 0.21, matSandalStrap, 0.052, -0.038, -0.135, 0.01); strapR.rotation.y = -0.46; strapR.rotation.x = -0.28;
+        addBox(aj, 0.036, 0.072, 0.036, matSandalStrap, 0, -0.058, -0.222, 0.01);
+        addBox(aj, 0.24, 0.014, 0.055, matSandalStrap, 0, -0.082, 0.118, 0.004);
+        return { hipJoint: hj, kneeJoint: kj, ankleJoint: aj };
+      }
+  `;
+}
+
+function buildOmYekSnippet(): string {
+  return `
+      const matSkin = new THREE.MeshStandardMaterial({ map: createVoxelTex('#e5b493',4,128,maxAniso,15101), roughness: 0.54 });
+      const matSkinDark = new THREE.MeshStandardMaterial({ color: 0xce9672, roughness: 0.6 });
+      const matHair = new THREE.MeshStandardMaterial({ map: createVoxelTex('#1e191c',7,128,maxAniso,15313), roughness: 0.58 });
+      const matHairHi = new THREE.MeshStandardMaterial({ map: createVoxelTex('#322a30',6,128,maxAniso,15427), roughness: 0.54 });
+      const matOvershirt = new THREE.MeshStandardMaterial({ map: createVoxelTex('#3b3634',8,128,maxAniso,15601), roughness: 0.86 });
+      const matOvershirtDark = new THREE.MeshStandardMaterial({ color: 0x282423, roughness: 0.9 });
+      const matTee = new THREE.MeshStandardMaterial({ map: createVoxelTex('#f3ede2',5,128,maxAniso,15791), roughness: 0.84 });
+      const matCargo = new THREE.MeshStandardMaterial({ map: createVoxelTex('#b9aa93',7,128,maxAniso,15919), roughness: 0.78 });
+      const matCargoDark = new THREE.MeshStandardMaterial({ color: 0x93846e, roughness: 0.84 });
+      const matTote = new THREE.MeshStandardMaterial({ map: createVoxelTex('#e8e0d0',6,128,maxAniso,16111), roughness: 0.88 });
+      const matToteTrim = new THREE.MeshStandardMaterial({ color: 0x5c4f41, roughness: 0.82 });
+      const matSilver = new THREE.MeshStandardMaterial({ color: 0xc8d0d9, roughness: 0.26, metalness: 0.85 });
+      const matSunglass = new THREE.MeshStandardMaterial({ color: 0x171416, roughness: 0.14, metalness: 0.35 });
+      const matShoeUpper = new THREE.MeshStandardMaterial({ map: createVoxelTex('#f1eee8',4,128,maxAniso,16301), roughness: 0.44 });
+      const matShoeAccent = new THREE.MeshStandardMaterial({ color: 0x3b3634, roughness: 0.52 });
+      const matShoeSole = new THREE.MeshStandardMaterial({ color: 0xe3dfd6, roughness: 0.42 });
+      const matShoeGum = new THREE.MeshStandardMaterial({ color: 0x8f6747, roughness: 0.66 });
+      const matIris = new THREE.MeshStandardMaterial({ color: 0x2c221d, roughness: 0.14, metalness: 0.1 });
+      const matBrow = new THREE.MeshStandardMaterial({ color: 0x1a1517, roughness: 0.72 });
+      const matBlush = new THREE.MeshBasicMaterial({ color: 0xe28378, transparent: true, opacity: 0.18, depthWrite: false });
+
+      const hipsGroup = new THREE.Group(); hipsGroup.position.set(0, 1.24, 0); characterRoot.add(hipsGroup);
+      addBox(hipsGroup, 1.06, 0.26, 0.58, matCargo, 0, 0.04, 0, 0.034);
+      addBox(hipsGroup, 1.09, 0.088, 0.61, matOvershirtDark, 0, 0.125, 0, 0.015);
+      addBox(hipsGroup, 0.17, 0.105, 0.042, matSilver, 0, 0.125, 0.312, 0.012);
+      addBox(hipsGroup, 0.085, 0.055, 0.052, matOvershirtDark, 0, 0.125, 0.315);
+      addBox(hipsGroup, 0.28, 0.19, 0.036, matCargoDark, -0.25, 0.03, -0.295, 0.008);
+      addBox(hipsGroup, 0.28, 0.19, 0.036, matCargoDark, 0.25, 0.03, -0.295, 0.008);
+
+      const spineGroup = new THREE.Group(); spineGroup.position.set(0, 0.18, 0); hipsGroup.add(spineGroup);
+      const torsoGroup = new THREE.Group(); spineGroup.add(torsoGroup);
+      addBox(torsoGroup, 1.14, 0.12, 0.62, matTee, 0, -0.025, 0, 0.028);
+      addBox(torsoGroup, 1.18, 0.94, 0.64, matOvershirt, 0, 0.47, 0, 0.062);
+      addBox(torsoGroup, 1.20, 0.085, 0.66, matOvershirtDark, 0, 0.05, 0, 0.024);
+      addBox(torsoGroup, 0.36, 0.90, 0.058, matTee, 0, 0.48, 0.302, 0.014);
+      addBox(torsoGroup, 0.42, 0.06, 0.066, matTee, 0, 0.90, 0.304, 0.012);
+      addBox(torsoGroup, 0.085, 0.90, 0.062, matOvershirtDark, 0.215, 0.48, 0.306, 0.01);
+      addBox(torsoGroup, 0.085, 0.90, 0.062, matOvershirtDark, -0.215, 0.48, 0.306, 0.01);
+      for (let i = 0; i < 3; i++) addBox(torsoGroup, 0.042, 0.042, 0.032, matSilver, -0.215, 0.22 + i * 0.23, 0.338, 0.008);
+      addBox(torsoGroup, 0.22, 0.042, 0.56, matOvershirtDark, -0.45, 0.935, 0, 0.01);
+      addBox(torsoGroup, 0.22, 0.042, 0.56, matOvershirtDark, 0.45, 0.935, 0, 0.01);
+      addBox(torsoGroup, 1.06, 0.048, 0.038, matOvershirtDark, 0, 0.78, -0.322, 0.008);
+      addBox(torsoGroup, 0.23, 0.20, 0.04, matOvershirtDark, 0.39, 0.62, 0.318, 0.01);
+      addBox(torsoGroup, 0.24, 0.055, 0.046, matOvershirt, 0.39, 0.70, 0.322, 0.008);
+      addBox(torsoGroup, 0.035, 0.035, 0.025, matSilver, 0.39, 0.685, 0.346, 0.006);
+      addBox(torsoGroup, 0.14, 0.06, 0.03, matTee, -0.39, 0.68, 0.324, 0.006);
+      addBox(torsoGroup, 0.22, 0.17, 0.036, matOvershirtDark, -0.39, 0.25, 0.318, 0.008);
+      addBox(torsoGroup, 0.22, 0.17, 0.036, matOvershirtDark, 0.39, 0.25, 0.318, 0.008);
+      const chainL = addBox(torsoGroup, 0.022, 0.24, 0.022, matSilver, -0.075, 0.76, 0.336, 0.005); chainL.rotation.z = 0.42;
+      const chainR = addBox(torsoGroup, 0.022, 0.24, 0.022, matSilver, 0.075, 0.76, 0.336, 0.005); chainR.rotation.z = -0.42;
+      addBox(torsoGroup, 0.06, 0.075, 0.024, matSilver, 0, 0.635, 0.34, 0.006);
+      addBox(torsoGroup, 0.095, 0.075, 0.034, matSunglass, -0.062, 0.855, 0.348, 0.01);
+      addBox(torsoGroup, 0.095, 0.075, 0.034, matSunglass, 0.062, 0.855, 0.348, 0.01);
+      addBox(torsoGroup, 0.045, 0.02, 0.032, matSilver, 0, 0.87, 0.352, 0.005);
+      addBox(torsoGroup, 0.68, 0.11, 0.56, matOvershirtDark, 0, 0.935, -0.01, 0.03);
+      const toteStrap = addBox(torsoGroup, 0.095, 1.02, 0.66, matToteTrim, 0.05, 0.44, 0, 0.012); toteStrap.rotation.z = -0.56;
+      const toteGroup = new THREE.Group(); toteGroup.position.set(0.66, 0.06, -0.08); torsoGroup.add(toteGroup);
+      addBox(toteGroup, 0.18, 0.44, 0.44, matTote, 0, 0, 0, 0.028);
+      addBox(toteGroup, 0.19, 0.12, 0.45, matToteTrim, 0, -0.17, 0, 0.02);
+      addBox(toteGroup, 0.02, 0.12, 0.22, matOvershirt, 0.095, 0.02, 0, 0.005);
+
+      const neckGroup = new THREE.Group(); neckGroup.position.set(0, 0.96, 0); spineGroup.add(neckGroup);
+      addBox(neckGroup, 0.38, 0.21, 0.38, matSkinDark, 0, 0.09, 0, 0.034);
+      const headGroup = new THREE.Group(); headGroup.position.set(0, 0.16, 0); neckGroup.add(headGroup);
+      addBox(headGroup, 0.98, 0.96, 0.92, matSkin, 0, 0.48, 0, 0.082);
+      addBox(headGroup, 0.11, 0.23, 0.14, matSkin, 0.51, 0.44, -0.02, 0.026);
+      addBox(headGroup, 0.04, 0.12, 0.07, matSkinDark, 0.545, 0.44, -0.01, 0.01);
+      addBox(headGroup, 0.11, 0.23, 0.14, matSkin, -0.51, 0.44, -0.02, 0.026);
+      addBox(headGroup, 0.04, 0.12, 0.07, matSkinDark, -0.545, 0.44, -0.01, 0.01);
+
+      addBox(headGroup, 1.09, 0.27, 1.03, matHair, 0, 0.95, -0.02, 0.065);
+      addBox(headGroup, 0.96, 0.18, 0.92, matHairHi, -0.06, 1.07, -0.01, 0.055);
+      addBox(headGroup, 0.52, 0.14, 0.58, matHair, -0.22, 1.13, 0.12, 0.042);
+      addBox(headGroup, 0.36, 0.13, 0.50, matHairHi, 0.26, 1.11, 0.10, 0.04);
+      const bangLeft = addBox(headGroup, 0.46, 0.18, 0.21, matHair, -0.26, 0.87, 0.435, 0.04); bangLeft.rotation.z = 0.16;
+      const commaCurl = addBox(headGroup, 0.20, 0.18, 0.19, matHairHi, -0.10, 0.815, 0.462, 0.036); commaCurl.rotation.z = -0.34;
+      const bangRight = addBox(headGroup, 0.38, 0.16, 0.20, matHairHi, 0.28, 0.885, 0.432, 0.036); bangRight.rotation.z = -0.18;
+      const sideFringeL = addBox(headGroup, 0.16, 0.26, 0.18, matHair, -0.455, 0.76, 0.39, 0.03); sideFringeL.rotation.z = -0.08;
+      const sideFringeR = addBox(headGroup, 0.16, 0.23, 0.18, matHair, 0.455, 0.78, 0.39, 0.03); sideFringeR.rotation.z = 0.08;
+      addBox(headGroup, 0.15, 0.50, 0.62, matHair, 0.495, 0.68, -0.14, 0.035);
+      addBox(headGroup, 0.15, 0.50, 0.62, matHair, -0.495, 0.68, -0.14, 0.035);
+      addBox(headGroup, 0.10, 0.24, 0.20, matHairHi, 0.49, 0.58, 0.19, 0.024);
+      addBox(headGroup, 0.10, 0.24, 0.20, matHairHi, -0.49, 0.58, 0.19, 0.024);
+      addBox(headGroup, 1.07, 0.76, 0.24, matHair, 0, 0.59, -0.43, 0.048);
+      addBox(headGroup, 0.94, 0.20, 0.21, matHairHi, 0, 0.20, -0.42, 0.035);
+
+      const shoulderY = 0.82;
+      const swayAmp = 0.028;
+      const blushBoost = 0;
+      const walkSpeed = 5.9;
+      const waveSpeed = 6.6;
+      const breathSpeed = 1.85;
+      const breathSlowSpeed = 0.92;
+      const headTiltIdle = 0.028;
+
+      function buildArm(side) {
+        const sg = new THREE.Group(); sg.position.set(side*0.77, shoulderY, 0); spineGroup.add(sg);
+        addBox(sg, 0.40, 0.46, 0.42, matOvershirt, 0, -0.18, 0, 0.052);
+        addBox(sg, 0.42, 0.052, 0.44, matOvershirtDark, 0, -0.02, 0, 0.012);
+        addBox(sg, 0.415, 0.068, 0.435, matOvershirtDark, 0, -0.34, 0, 0.014);
+        const eg = new THREE.Group(); eg.position.set(0, -0.39, 0); sg.add(eg);
+        addBox(eg, 0.36, 0.34, 0.38, matOvershirt, 0, -0.16, 0, 0.044);
+        addBox(eg, 0.385, 0.088, 0.405, matOvershirtDark, 0, -0.315, 0, 0.018);
+        addBox(eg, 0.245, 0.065, 0.245, matSkinDark, 0, -0.37, 0, 0.012);
+        if (side === 1) {
+          addBox(eg, 0.272, 0.048, 0.272, matSilver, 0, -0.375, 0, 0.01);
+          addBox(eg, 0.085, 0.068, 0.05, matOvershirtDark, 0.09, -0.375, 0.125, 0.008);
+        }
+        addBox(eg, 0.285, 0.24, 0.28, matSkin, 0, -0.475, 0, 0.042);
+        addBox(eg, 0.10, 0.14, 0.105, matSkinDark, -side*0.148, -0.445, 0.092, 0.022);
+        addBox(eg, 0.21, 0.03, 0.038, matSkinDark, 0, -0.535, 0.138, 0.008);
+        return { shoulderGroup: sg, elbowGroup: eg };
+      }
+      function buildLeg(side) {
+        const hj = new THREE.Group(); hj.position.set(side*0.27, -0.02, 0); hipsGroup.add(hj);
+        addBox(hj, 0.44, 0.56, 0.46, matCargo, 0, -0.28, 0, 0.045);
+        addBox(hj, 0.072, 0.25, 0.28, matCargoDark, side*0.228, -0.28, 0, 0.018);
+        addBox(hj, 0.08, 0.06, 0.295, matCargo, side*0.232, -0.17, 0, 0.012);
+        addBox(hj, 0.455, 0.058, 0.475, matCargoDark, 0, -0.52, 0, 0.014);
+        const kj = new THREE.Group(); kj.position.set(0, -0.56, 0); hj.add(kj);
+        addBox(kj, 0.42, 0.48, 0.44, matCargo, 0, -0.24, 0, 0.042);
+        addBox(kj, 0.445, 0.09, 0.465, matCargoDark, 0, -0.432, 0, 0.02);
+        const aj = new THREE.Group(); aj.position.set(0, -0.48, 0); kj.add(aj);
+        addBox(aj, 0.39, 0.135, 0.54, matShoeUpper, 0, -0.052, 0.05, 0.032);
+        addBox(aj, 0.405, 0.082, 0.14, matShoeAccent, 0, -0.042, -0.165, 0.018);
+        addBox(aj, 0.395, 0.085, 0.17, matShoeSole, 0, -0.075, 0.275, 0.022);
+        addBox(aj, 0.20, 0.032, 0.20, matShoeAccent, 0, 0.018, 0.125, 0.008);
+        addBox(aj, 0.22, 0.024, 0.044, matTee, 0, 0.034, 0.16, 0.006);
+        addBox(aj, 0.22, 0.024, 0.044, matTee, 0, 0.034, 0.09, 0.006);
+        addBox(aj, 0.43, 0.07, 0.62, matShoeSole, 0, -0.145, 0.068, 0.02);
+        addBox(aj, 0.432, 0.02, 0.60, matShoeGum, 0, -0.17, 0.068, 0.006);
+        return { hipJoint: hj, kneeJoint: kj, ankleJoint: aj };
+      }
+  `;
+}
+
 export function buildCharacterHtml(target: SoloCharacterId): string {
-  const displayName = target === 'bayu' ? 'Bayu' : target === 'risma' ? 'Risma' : 'Zezen';
+  const displayName =
+    target === 'bayu'
+      ? 'Bayu'
+      : target === 'risma'
+        ? 'Risma'
+        : target === 'zezen'
+          ? 'Zezen'
+          : target === 'dekdun'
+            ? 'Dek Dun'
+            : 'Om Yek';
   const charCode =
     target === 'bayu'
       ? buildBayuSnippet()
       : target === 'risma'
         ? buildRismaSnippet()
-        : buildZezenSnippet();
+        : target === 'zezen'
+          ? buildZezenSnippet()
+          : target === 'dekdun'
+            ? buildDekDunSnippet()
+            : buildOmYekSnippet();
   const isKid = target === 'zezen';
-  const camPosLit = isKid ? '2.55, 1.75, 5.05' : '3.15, 2.38, 6.35';
-  const camTargetLit = isKid ? '0, 1.15, 0' : '0, 1.48, 0';
-  const walkBobAmp = isKid ? '0.072' : '0.095';
-  const baseShadowScale = isKid ? '0.78' : '1.0';
+  const isDekDun = target === 'dekdun';
+  const isOmYek = target === 'omyek';
+  const camPosLit = isKid ? '2.55, 1.75, 5.05' : isDekDun ? '2.75, 1.98, 5.5' : isOmYek ? '3.65, 2.72, 7.35' : '3.15, 2.38, 6.35';
+  const camTargetLit = isKid ? '0, 1.15, 0' : isDekDun ? '0, 1.32, 0' : isOmYek ? '0, 1.72, 0' : '0, 1.48, 0';
+  const walkBobAmp = isKid ? '0.072' : isDekDun ? '0.084' : isOmYek ? '0.105' : '0.095';
+  const baseShadowScale = isKid ? '0.78' : isDekDun ? '0.86' : isOmYek ? '1.22' : '1.0';
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -581,21 +849,27 @@ export function buildCharacterHtml(target: SoloCharacterId): string {
     };
 
     const THEMES = {
-      light: { bg: 0xeaeff2, fog: 0xeaeff2, floor: 0xe4e9ed, gridMain: 0x9aa9b4, gridSub: 0xcfd7de, hemiSky: 0xeef5fc, hemiGnd: 0xc9bdae, hemiInt: 1.05, keyCol: 0xfff3e0, keyInt: 2.15, fillCol: 0xcfe2f5, fillInt: 0.75, rimCol: 0xffffff, rimInt: 0.85, shOp: 0.34 },
-      dark:  { bg: 0x14181f, fog: 0x14181f, floor: 0x1a1f28, gridMain: 0x3b4858, gridSub: 0x242c38, hemiSky: 0x7ea0c4, hemiGnd: 0x241f1c, hemiInt: 0.68, keyCol: 0xffe6c4, keyInt: 2.0,  fillCol: 0x6ea0cf, fillInt: 0.55, rimCol: 0xaad4e6, rimInt: 1.15, shOp: 0.55 },
+      light: { bg: 0xeaeff2, fog: 0xeaeff2, floor: 0xe2e8ed, gridMain: 0x9aa9b4, gridSub: 0xcfd7de, hemiSky: 0xf4f9ff, hemiGnd: 0xbdaea0, hemiInt: 1.0, keyCol: 0xfff5e6, keyInt: 2.35, fillCol: 0xc8e0f8, fillInt: 0.88, rimCol: 0xffffff, rimInt: 1.25, shOp: 0.36 },
+      dark:  { bg: 0x14181f, fog: 0x14181f, floor: 0x1a1f28, gridMain: 0x3b4858, gridSub: 0x242c38, hemiSky: 0x8db2d6, hemiGnd: 0x28221e, hemiInt: 0.82, keyCol: 0xffebd0, keyInt: 2.25, fillCol: 0x7cb0e0, fillInt: 0.72, rimCol: 0xc4e4ff, rimInt: 1.55, shOp: 0.56 },
     };
 
     function createVoxelTex(hex, variance, size, aniso, seedStart) {
-      const c = document.createElement('canvas'); c.width = c.height = size;
+      const sz = Math.max(128, size);
+      const c = document.createElement('canvas'); c.width = c.height = sz;
       const ctx = c.getContext('2d'); const col = new THREE.Color(hex);
       const r0 = Math.round(col.r*255), g0 = Math.round(col.g*255), b0 = Math.round(col.b*255);
       let s = seedStart; const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-      for (let y = 0; y < size; y += 8) for (let x = 0; x < size; x += 8) {
-        const d = (rand() - 0.5) * variance * 2;
+      const cell = 8;
+      for (let y = 0; y < sz; y += cell) for (let x = 0; x < sz; x += cell) {
+        const d = (rand() - 0.5) * variance * 1.9 + ((((x / cell) + (y / cell)) & 1) ? 2.5 : -2.5);
         ctx.fillStyle = \`rgb(\${THREE.MathUtils.clamp(Math.round(r0+d),0,255)},\${THREE.MathUtils.clamp(Math.round(g0+d),0,255)},\${THREE.MathUtils.clamp(Math.round(b0+d),0,255)})\`;
-        ctx.fillRect(x, y, 8, 8);
+        ctx.fillRect(x, y, cell, cell);
       }
-      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.anisotropy = aniso; return tex;
+      ctx.strokeStyle = 'rgba(20, 26, 36, 0.14)'; ctx.lineWidth = Math.max(2, Math.round(sz * 0.025));
+      ctx.strokeRect(ctx.lineWidth * 0.5, ctx.lineWidth * 0.5, sz - ctx.lineWidth, sz - ctx.lineWidth);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+      const inset = Math.round(sz * 0.07); ctx.strokeRect(inset, inset, sz - inset * 2, sz - inset * 2); ctx.setLineDash([]);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = aniso; return tex;
     }
 
     function createShadowTex() {
@@ -642,7 +916,7 @@ export function buildCharacterHtml(target: SoloCharacterId): string {
     keyLight.position.set(4.8, 7.6, 5.2); keyLight.castShadow = true; keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 1; keyLight.shadow.camera.far = 22;
     keyLight.shadow.camera.left = -4.2; keyLight.shadow.camera.right = 4.2; keyLight.shadow.camera.top = 5; keyLight.shadow.camera.bottom = -2.5;
-    keyLight.shadow.bias = -0.0005; keyLight.shadow.normalBias = 0.025; keyLight.shadow.radius = 3; scene.add(keyLight);
+    keyLight.shadow.bias = -0.0004; keyLight.shadow.normalBias = 0.02; keyLight.shadow.radius = 2.6; scene.add(keyLight);
     const fillLight = new THREE.DirectionalLight(pal0.fillCol, pal0.fillInt); fillLight.position.set(-5, 3.6, 3.2); scene.add(fillLight);
     const rimLight = new THREE.DirectionalLight(pal0.rimCol, pal0.rimInt); rimLight.position.set(-2.5, 5.2, -5.5); scene.add(rimLight);
 
@@ -708,7 +982,11 @@ export function buildCharacterHtml(target: SoloCharacterId): string {
     const leftLeg = buildLeg(1), rightLeg = buildLeg(-1);
 
     let currentExpr = 'normal', currentPose = 'idle', isTalking = false, camResetting = false;
-    const faceState = { ...EXPRESSION_PRESETS.normal };
+    const isDekDun = ${isDekDun ? 'true' : 'false'};
+    const DEKDUN_NORMAL = { browY: 0.665, browRot: 0.11, browX: 0.22, upperLid: 0.0, lowerLid: 0.26, eyeScaleY: 1.0, pupilScale: 1.06, mouthWidth: 0.265, mouthOpen: 0.085, mouthY: 0.226, cornerLift: 0.056, cornerRot: 0.68, cornerX: 0.138, teethShow: 0.85, tongueShow: 0.4, blushOpacity: 0.38, headTiltX: -0.025 };
+    const DEKDUN_ANGRY = { browY: 0.655, browRot: 0.06, browX: 0.215, upperLid: 0.04, lowerLid: 0.3, eyeScaleY: 0.98, pupilScale: 1.06, mouthWidth: 0.26, mouthOpen: 0.075, mouthY: 0.228, cornerLift: 0.055, cornerRot: 0.65, cornerX: 0.136, teethShow: 0.9, tongueShow: 0.3, blushOpacity: 0.4, headTiltX: -0.03 };
+    const DEKDUN_SURPRISED = { ...EXPRESSION_PRESETS.surprised, mouthWidth: 0.24, mouthOpen: 0.145, cornerLift: 0.052, cornerRot: 0.62, blushOpacity: 0.44 };
+    const faceState = { ...(isDekDun ? DEKDUN_NORMAL : EXPRESSION_PRESETS.normal) };
     let nextBlink = THREE.MathUtils.randFloat(2.5, 4.2), blinkT = -1, doubleBlink = false, blinkAmt = 0;
     let lookT = THREE.MathUtils.randFloat(1.8, 3.6), tYaw = 0, tPitch = 0, tGX = 0, tGY = 0, yaw = 0, pitch = 0, gx = 0, gy = 0;
     let talkTimer = 0, talkPause = false, talkOpen = 0, talkW = 1;
@@ -825,7 +1103,9 @@ export function buildCharacterHtml(target: SoloCharacterId): string {
         } else { talkOpen = damp(talkOpen, 0.012, 14, dt); talkW = damp(talkW, 1, 10, dt); }
       } else { talkOpen = damp(talkOpen, 0, 12, dt); talkW = damp(talkW, 1, 10, dt); }
 
-      const tgt = EXPRESSION_PRESETS[currentExpr];
+      const tgt = isDekDun
+        ? (currentExpr === 'happy' ? EXPRESSION_PRESETS.happy : currentExpr === 'surprised' ? DEKDUN_SURPRISED : currentExpr === 'angry' ? DEKDUN_ANGRY : DEKDUN_NORMAL)
+        : EXPRESSION_PRESETS[currentExpr];
       for (const k in tgt) faceState[k] = damp(faceState[k], tgt[k], 10, dt);
       const lid = Math.min(1, Math.max(faceState.upperLid, blinkAmt));
       const lLid = Math.max(faceState.lowerLid, blinkAmt * 0.12);
@@ -855,7 +1135,8 @@ export function buildCharacterHtml(target: SoloCharacterId): string {
       mouthCornerRight.position.set(-faceState.cornerX*talkW*0.96, cY, 0); mouthCornerRight.rotation.z = -faceState.cornerRot; mouthCornerRight.scale.set(cScale, 1, 1);
 
       const sw = Math.sin(walkPhase), cw = Math.cos(walkPhase);
-      const rootY = Math.max(-0.02, wWalk*(Math.abs(cw)*${walkBobAmp} - 0.02) + wIdle*(breath*0.014) + wWave*(breath*0.02 + Math.sin(wavePhase*0.5)*0.015) + Math.abs(Math.sin(elapsed*8))*happyImp*0.14 + surpImp*0.11);
+      const carefreeBounce = isDekDun ? Math.max(0, Math.sin(elapsed * 2.55)) * 0.014 * wIdle : 0;
+      const rootY = Math.max(-0.02, wWalk*(Math.abs(cw)*${walkBobAmp} - 0.02) + wIdle*(breath*0.014) + carefreeBounce + wWave*(breath*0.02 + Math.sin(wavePhase*0.5)*0.015) + Math.abs(Math.sin(elapsed*8))*happyImp*0.14 + surpImp*0.11);
       characterRoot.position.y = rootY;
       const ss = ${baseShadowScale} * (1 - Math.max(0, rootY)*0.45); contactShadow.scale.set(ss, ss, 1);
 
@@ -870,7 +1151,7 @@ export function buildCharacterHtml(target: SoloCharacterId): string {
       neckGroup.rotation.y = yaw*0.35;
       headGroup.rotation.y = yaw*0.65 + wWalk*(sw*0.05) + wWave*-0.05;
       headGroup.rotation.x = pitch + faceState.headTiltX + talkNod + wIdle*(-breath*0.025) + wWalk*(Math.abs(cw)*0.04);
-      headGroup.rotation.z = wWave*(-0.11 + Math.sin(wavePhase*0.5)*0.04) + wIdle*(breathSlow*headTiltIdle) + (currentExpr === 'happy' ? Math.sin(elapsed*2.2)*0.04 : 0);
+      headGroup.rotation.z = wWave*(-0.11 + Math.sin(wavePhase*0.5)*0.04) + wIdle*(breathSlow*headTiltIdle) + (currentExpr === 'happy' || isDekDun ? Math.sin(elapsed*2.2)*0.04 : 0);
 
       const lg = isTalking && !talkPause ? Math.sin(elapsed*5.8)*0.14 : 0, rg = isTalking && !talkPause ? Math.sin(elapsed*5.8+1.4)*0.16 : 0;
       leftArm.shoulderGroup.rotation.set(wIdle*(-0.06+breath*0.03-lg)+wWalk*(-sw*0.68)+wWave*(-0.12-lg*0.5), 0, wIdle*(0.09+breath*0.032)+wWalk*0.08+wWave*0.22);
@@ -2745,13 +3026,17 @@ export function downloadCharacterHtml(target: SoloCharacterId): string {
         ? 'risma-3d.html'
         : target === 'zezen'
           ? 'zezen-3d.html'
-          : target === 'scoopy'
-            ? 'motor-scoopy-3d.html'
-            : target === 'mobil'
-              ? 'mobil-3d.html'
-              : target === 'jalan'
-                ? 'jalan-3d.html'
-                : 'rumah-mewah-3d.html';
+          : target === 'dekdun'
+            ? 'dekdun-3d.html'
+            : target === 'omyek'
+              ? 'om-yek-3d.html'
+              : target === 'scoopy'
+                ? 'motor-scoopy-3d.html'
+                : target === 'mobil'
+                  ? 'mobil-3d.html'
+                  : target === 'jalan'
+                    ? 'jalan-3d.html'
+                    : 'rumah-mewah-3d.html';
   const html =
     target === 'scoopy'
       ? buildScoopyHtml()

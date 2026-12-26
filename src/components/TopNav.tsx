@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Moon, RotateCcw, Sun, Video } from 'lucide-react';
+import { Download, Moon, RotateCcw, Sun } from 'lucide-react';
 import {
   CHARACTERS,
   type CharacterId,
@@ -15,7 +15,6 @@ interface TopNavProps {
   onThemeToggle: () => void;
   onResetCamera: () => void;
   onDownloadCharacterHtml: (target: SoloCharacterId) => void;
-  onOpenVerticalStory?: () => void;
 }
 
 export function TopNav({
@@ -26,7 +25,6 @@ export function TopNav({
   onThemeToggle,
   onResetCamera,
   onDownloadCharacterHtml,
-  onOpenVerticalStory,
 }: TopNavProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -64,15 +62,19 @@ export function TopNav({
         ? 'HTML Risma'
         : activeCharacter === 'zezen'
           ? 'HTML Zezen'
-          : activeCharacter === 'scoopy'
-            ? 'HTML Scoopy'
-            : activeCharacter === 'mobil'
-              ? 'HTML Mobil'
-              : activeCharacter === 'jalan'
-                ? 'HTML Jalan'
-                : activeCharacter === 'rumah'
-                  ? 'HTML Rumah'
-                  : 'Unduh HTML';
+          : activeCharacter === 'dekdun'
+            ? 'HTML Dek Dun'
+            : activeCharacter === 'omyek'
+              ? 'HTML Om Yek'
+              : activeCharacter === 'scoopy'
+                ? 'HTML Scoopy'
+                : activeCharacter === 'mobil'
+                  ? 'HTML Mobil'
+                  : activeCharacter === 'jalan'
+                    ? 'HTML Jalan'
+                    : activeCharacter === 'rumah'
+                      ? 'HTML Rumah'
+                      : 'Unduh HTML';
 
   const getItemLabel = (cid: SoloCharacterId) =>
     cid === 'bayu'
@@ -81,13 +83,17 @@ export function TopNav({
         ? 'HTML Risma'
         : cid === 'zezen'
           ? 'HTML Zezen'
-          : cid === 'scoopy'
-            ? 'HTML Scoopy'
-            : cid === 'mobil'
-              ? 'HTML Mobil'
-              : cid === 'jalan'
-                ? 'HTML Jalan'
-                : 'HTML Rumah Mewah';
+          : cid === 'dekdun'
+            ? 'HTML Dek Dun'
+            : cid === 'omyek'
+              ? 'HTML Om Yek'
+              : cid === 'scoopy'
+                ? 'HTML Scoopy'
+                : cid === 'mobil'
+                  ? 'HTML Mobil'
+                  : cid === 'jalan'
+                    ? 'HTML Jalan'
+                    : 'HTML Rumah Mewah';
 
   return (
     <header className="fixed inset-x-0 top-0 z-30 border-b border-slate-900/10 bg-white pt-[env(safe-area-inset-top)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c]">
@@ -114,7 +120,7 @@ export function TopNav({
                   onCharacterChange(item.id);
                 }}
                 aria-pressed={active}
-                className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors lg:px-3.5 ${
+                className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors lg:px-3 ${
                   active
                     ? 'bg-[#d96b43] text-white shadow-xs'
                     : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
@@ -152,26 +158,13 @@ export function TopNav({
             <RotateCcw className="h-4 w-4" strokeWidth={1.8} />
           </button>
 
-          {onOpenVerticalStory && (
-            <button
-              type="button"
-              onClick={onOpenVerticalStory}
-              aria-label="Buka Mode Video Cerita Vertikal Reels / Shorts"
-              title="Mode Video Cerita (Reels / Shorts)"
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-900/10 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]"
-            >
-              <Video className="h-4 w-4 shrink-0 text-[#d96b43]" strokeWidth={1.8} />
-              <span className="hidden md:inline">Video Reels</span>
-            </button>
-          )}
-
           <div className="relative" ref={menuRef}>
             {menuOpen && activeCharacter === 'all' && (
               <div
                 role="menu"
                 className="absolute right-0 top-11 flex min-w-[172px] flex-col gap-1 rounded-xl border border-slate-900/10 bg-white p-1.5 shadow-[0_10px_28px_rgba(15,23,42,0.14)] dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
               >
-                {(['bayu', 'risma', 'zezen', 'scoopy', 'mobil', 'jalan', 'rumah'] as SoloCharacterId[]).map((cid) => (
+                {(['bayu', 'risma', 'zezen', 'dekdun', 'omyek', 'scoopy', 'mobil', 'jalan', 'rumah'] as SoloCharacterId[]).map((cid) => (
                   <button
                     key={cid}
                     type="button"
@@ -196,7 +189,7 @@ export function TopNav({
               aria-expanded={activeCharacter === 'all' ? menuOpen : undefined}
               title={
                 activeCharacter === 'all'
-                  ? 'Pilih file HTML Bayu, Risma, Zezen, Scoopy, Mobil, Jalan, atau Rumah Mewah'
+                  ? 'Pilih file HTML Bayu, Risma, Zezen, Dek Dun, Om Yek, Scoopy, Mobil, Jalan, atau Rumah Mewah'
                   : `Unduh file ${getItemLabel(activeCharacter)} mandiri`
               }
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 text-xs font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white sm:w-auto sm:px-3"

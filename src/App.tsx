@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ControlDock } from './components/ControlDock';
 import { TopNav } from './components/TopNav';
-import { VerticalStoryMode } from './components/VerticalStoryMode';
 import { createCharacterScene } from './scene/characterScene';
 import { downloadCharacterHtml } from './scene/standaloneHtml';
 import {
@@ -34,7 +33,6 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
-  const [showVerticalStory, setShowVerticalStory] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -173,15 +171,19 @@ export default function App() {
         ? 'Risma'
         : activeCharacter === 'zezen'
           ? 'Zezen'
-          : activeCharacter === 'scoopy'
-            ? 'Motor Scoopy'
-            : activeCharacter === 'mobil'
-              ? 'Mobil'
-              : activeCharacter === 'jalan'
-                ? 'Jalan & Desa Kampung'
-                : activeCharacter === 'rumah'
-                  ? 'Rumah Mewah 2 Lantai'
-                  : 'Bayu, Risma, Zezen, Scoopy, Mobil & Jalan';
+          : activeCharacter === 'dekdun'
+            ? 'Dek Dun'
+            : activeCharacter === 'omyek'
+              ? 'Om Yek'
+              : activeCharacter === 'scoopy'
+                ? 'Motor Scoopy'
+                : activeCharacter === 'mobil'
+                  ? 'Mobil'
+                  : activeCharacter === 'jalan'
+                    ? 'Jalan & Desa Kampung'
+                    : activeCharacter === 'rumah'
+                      ? 'Rumah Mewah 2 Lantai'
+                      : 'Bayu, Risma, Zezen, Dek Dun, Om Yek, Scoopy, Mobil & Jalan';
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#eaeff2] transition-colors duration-300 dark:bg-[#14181f]">
@@ -195,12 +197,7 @@ export default function App() {
         onThemeToggle={handleThemeToggle}
         onResetCamera={handleResetCamera}
         onDownloadCharacterHtml={handleDownloadCharacterHtml}
-        onOpenVerticalStory={() => setShowVerticalStory(true)}
       />
-
-      {showVerticalStory && (
-        <VerticalStoryMode onClose={() => setShowVerticalStory(false)} />
-      )}
 
       <p className="pointer-events-none fixed left-5 top-[calc(3.5rem+0.75rem+env(safe-area-inset-top))] z-10 hidden select-none text-[11px] text-slate-600/85 dark:text-slate-400/80 md:block">
         {activeCharacter === 'jalan' || activeCharacter === 'all'

@@ -120,19 +120,19 @@ const THEME_PALETTES = {
   light: {
     bg: 0xeaeff2,
     fog: 0xeaeff2,
-    floor: 0xe4e9ed,
+    floor: 0xe2e8ed,
     gridMain: 0x9aa9b4,
     gridSub: 0xcfd7de,
-    hemiSky: 0xeef5fc,
-    hemiGround: 0xc9bdae,
-    hemiIntensity: 1.05,
-    keyColor: 0xfff3e0,
-    keyIntensity: 2.15,
-    fillColor: 0xcfe2f5,
-    fillIntensity: 0.75,
+    hemiSky: 0xf4f9ff,
+    hemiGround: 0xbdaea0,
+    hemiIntensity: 1.0,
+    keyColor: 0xfff5e6,
+    keyIntensity: 2.35,
+    fillColor: 0xc8e0f8,
+    fillIntensity: 0.88,
     rimColor: 0xffffff,
-    rimIntensity: 0.85,
-    shadowOpacity: 0.34,
+    rimIntensity: 1.25,
+    shadowOpacity: 0.36,
   },
   dark: {
     bg: 0x14181f,
@@ -140,16 +140,16 @@ const THEME_PALETTES = {
     floor: 0x1a1f28,
     gridMain: 0x3b4858,
     gridSub: 0x242c38,
-    hemiSky: 0x7ea0c4,
-    hemiGround: 0x241f1c,
-    hemiIntensity: 0.68,
-    keyColor: 0xffe6c4,
-    keyIntensity: 2.0,
-    fillColor: 0x6ea0cf,
-    fillIntensity: 0.55,
-    rimColor: 0xaad4e6,
-    rimIntensity: 1.15,
-    shadowOpacity: 0.55,
+    hemiSky: 0x8db2d6,
+    hemiGround: 0x28221e,
+    hemiIntensity: 0.82,
+    keyColor: 0xffebd0,
+    keyIntensity: 2.25,
+    fillColor: 0x7cb0e0,
+    fillIntensity: 0.72,
+    rimColor: 0xc4e4ff,
+    rimIntensity: 1.55,
+    shadowOpacity: 0.56,
   },
 };
 
@@ -158,16 +158,16 @@ const TIME_PALETTES = {
     bg: 0x9ec8ea,
     fog: 0x9ec8ea,
     floor: 0xdde6ed,
-    hemiSky: 0xdcecfc,
-    hemiGround: 0xb5ab9e,
-    hemiIntensity: 1.15,
-    keyColor: 0xfff3e0,
-    keyIntensity: 2.2,
-    fillColor: 0xcfe2f5,
-    fillIntensity: 0.75,
+    hemiSky: 0xe3f1ff,
+    hemiGround: 0xb3a89a,
+    hemiIntensity: 1.12,
+    keyColor: 0xfff5e6,
+    keyIntensity: 2.35,
+    fillColor: 0xc9e0f8,
+    fillIntensity: 0.86,
     rimColor: 0xffffff,
-    rimIntensity: 0.85,
-    shadowOpacity: 0.34,
+    rimIntensity: 1.2,
+    shadowOpacity: 0.36,
     starOpacity: 0.0,
     sunColor: 0xffe259,
     sunCorona: 0xff9922,
@@ -232,7 +232,7 @@ interface LegRig {
 }
 
 interface CharacterRig {
-  id: 'bayu' | 'risma' | 'zezen';
+  id: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek';
   root: THREE.Group;
   contactShadow: THREE.Mesh;
   hipsGroup: THREE.Group;
@@ -282,6 +282,7 @@ interface CharacterRig {
   happyImpulse: number;
   surpriseImpulse: number;
   targetX: number;
+  targetY: number;
   targetZ: number;
   targetRotY: number;
 }
@@ -301,32 +302,55 @@ function detectSoftwareGl(): boolean {
   }
 }
 
+type VoxelSurfaceStyle = 'fabric' | 'denim' | 'skin' | 'hair' | 'rubber';
+
 function createVoxelFabricTexture(
   baseHex: string,
   variance: number,
   size: number,
   anisotropy: number,
   seedStart: number,
+  style: VoxelSurfaceStyle = 'fabric',
 ): THREE.CanvasTexture {
+  const texSize = Math.max(128, size);
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = texSize;
+  canvas.height = texSize;
   const ctx = canvas.getContext('2d')!;
   const base = new THREE.Color(baseHex);
   const r0 = Math.round(base.r * 255);
   const g0 = Math.round(base.g * 255);
   const b0 = Math.round(base.b * 255);
 
-  const cell = 8;
+  const cell = style === 'skin' ? 16 : 8;
   let seed = seedStart;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
 
-  for (let y = 0; y < size; y += cell) {
-    for (let x = 0; x < size; x += cell) {
-      const d = (rand() - 0.5) * variance * 2;
+  // Base subtle voxel tonal blocks
+  const effVar = style === 'skin' ? Math.min(4, variance) : variance * 1.45;
+  for (let y = 0; y < texSize; y += cell) {
+    for (let x = 0; x < texSize; x += cell) {
+      let d = (rand() - 0.5) * effVar * 2;
+      if (style === 'fabric') {
+        // Subtle woven cross-hatch contrast
+        const weave = ((x / cell + y / cell) % 2 === 0 ? 1 : -1) * 4.2;
+        d += weave;
+      } else if (style === 'denim') {
+        // Diagonal twill weave typical of jeans/shorts/overalls
+        const twill = ((Math.floor(x / 4) + Math.floor(y / 4)) % 3 === 0 ? 7.5 : -4.0);
+        d += twill;
+      } else if (style === 'hair') {
+        // Vertical brushed hair strand streaks
+        const strand = ((Math.floor(x / 8) % 2 === 0) ? 7.5 : -6.5);
+        d = strand + (rand() - 0.5) * 6;
+      } else if (style === 'rubber') {
+        // Molded shoe/sandal grip texture
+        const grip = ((Math.floor(y / 8) % 2 === 0) ? 5.0 : -5.0);
+        d += grip;
+      }
       const r = THREE.MathUtils.clamp(Math.round(r0 + d), 0, 255);
       const g = THREE.MathUtils.clamp(Math.round(g0 + d), 0, 255);
       const b = THREE.MathUtils.clamp(Math.round(b0 + d), 0, 255);
@@ -335,11 +359,88 @@ function createVoxelFabricTexture(
     }
   }
 
+  // Crisp subtle panel seam shading & stitched edge around each garment block
+  if (style === 'fabric' || style === 'denim') {
+    const shade = style === 'denim' ? 'rgba(10, 18, 28, 0.24)' : 'rgba(15, 22, 30, 0.16)';
+    ctx.strokeStyle = shade;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, texSize - 6, texSize - 6);
+
+    const stitch = style === 'denim' ? 'rgba(235, 225, 195, 0.28)' : 'rgba(255, 255, 255, 0.14)';
+    ctx.strokeStyle = stitch;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.strokeRect(10, 10, texSize - 20, texSize - 20);
+    ctx.setLineDash([]);
+  } else if (style === 'skin') {
+    // Very faint warm edge vignette for crisp limb separation
+    ctx.strokeStyle = 'rgba(130, 68, 42, 0.12)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, texSize - 5, texSize - 5);
+  }
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.NearestFilter;
+  tex.magFilter = style === 'skin' ? THREE.LinearFilter : THREE.NearestFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = anisotropy;
+  return tex;
+}
+
+function createVoxelBumpTexture(
+  style: VoxelSurfaceStyle,
+  anisotropy: number,
+  size = 128,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+
+  if (style === 'fabric') {
+    for (let y = 0; y < size; y += 8) {
+      for (let x = 0; x < size; x += 8) {
+        const v = (x / 8 + y / 8) % 2 === 0 ? 156 : 108;
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x, y, 8, 8);
+      }
+    }
+    ctx.strokeStyle = '#4a4a4a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, size - 4, size - 4);
+  } else if (style === 'denim') {
+    for (let y = 0; y < size; y += 4) {
+      for (let x = 0; x < size; x += 4) {
+        const v = (Math.floor(x / 4) + Math.floor(y / 4)) % 3 === 0 ? 185 : 95;
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x, y, 4, 4);
+      }
+    }
+    ctx.strokeStyle = '#383838';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, size - 5, size - 5);
+  } else if (style === 'hair') {
+    for (let x = 0; x < size; x += 8) {
+      const v = (x / 8) % 2 === 0 ? 185 : 90;
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x, 0, 8, size);
+    }
+  } else if (style === 'rubber') {
+    for (let y = 0; y < size; y += 8) {
+      const v = (y / 8) % 2 === 0 ? 180 : 88;
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(0, y, size, 8);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.anisotropy = anisotropy;
   return tex;
@@ -435,6 +536,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const soloTarget = new THREE.Vector3(0, 1.48, 0);
   const zezenCamPos = new THREE.Vector3(2.55, 1.75, 5.05);
   const zezenTarget = new THREE.Vector3(0, 1.15, 0);
+  const dekdunCamPos = new THREE.Vector3(2.75, 1.98, 5.5);
+  const dekdunTarget = new THREE.Vector3(0, 1.32, 0);
+  const omyekCamPos = new THREE.Vector3(3.65, 2.72, 7.35);
+  const omyekTarget = new THREE.Vector3(0, 1.72, 0);
   const scoopyCamPos = new THREE.Vector3(4.7, 2.75, 7.2);
   const scoopyTarget = new THREE.Vector3(0, 1.25, 0);
   const carCamPos = new THREE.Vector3(10.8, 5.1, 14.2);
@@ -465,6 +570,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const getDefaultCameraView = (id: CharacterId): [THREE.Vector3, THREE.Vector3] => {
     if (id === 'all') return [trioCamPos, trioTarget];
     if (id === 'zezen') return [zezenCamPos, zezenTarget];
+    if (id === 'dekdun') return [dekdunCamPos, dekdunTarget];
+    if (id === 'omyek') return [omyekCamPos, omyekTarget];
     if (id === 'scoopy') return [scoopyCamPos, scoopyTarget];
     if (id === 'mobil') return [carCamPos, carTarget];
     if (id === 'jalan') return [roadCamPos, roadTarget];
@@ -535,9 +642,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   keyLight.shadow.camera.right = 12.5;
   keyLight.shadow.camera.top = 10.5;
   keyLight.shadow.camera.bottom = -8.0;
-  keyLight.shadow.bias = -0.0005;
-  keyLight.shadow.normalBias = 0.025;
-  keyLight.shadow.radius = 3;
+  keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.normalBias = 0.02;
+  keyLight.shadow.radius = 2.6;
   scene.add(keyLight);
   scene.add(keyLight.target);
 
@@ -590,7 +697,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           ? 2.15
           : initialCharacter === 'zezen'
             ? 0.8
-            : 1.0,
+            : initialCharacter === 'dekdun'
+              ? 0.86
+              : initialCharacter === 'omyek'
+                ? 1.18
+                : 1.0,
   );
   scene.add(scaleRing);
 
@@ -715,6 +826,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   scene.add(starsMesh);
 
 
+  const bumpFabric = trackTex(createVoxelBumpTexture('fabric', maxAniso));
+  const bumpDenim = trackTex(createVoxelBumpTexture('denim', maxAniso));
+  const bumpHair = trackTex(createVoxelBumpTexture('hair', maxAniso));
+  const bumpRubber = trackTex(createVoxelBumpTexture('rubber', maxAniso));
+
   const addBox = (
     parent: THREE.Object3D,
     w: number,
@@ -739,14 +855,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     return mesh;
   };
 
-  const matEyeWhite = trackMat(new THREE.MeshStandardMaterial({ color: 0xfafaf8, roughness: 0.22, metalness: 0.0 }));
-  const matPupil = trackMat(new THREE.MeshStandardMaterial({ color: 0x11151b, roughness: 0.12, metalness: 0.12 }));
+  const matEyeWhite = trackMat(new THREE.MeshStandardMaterial({ color: 0xfafaf8, roughness: 0.2, metalness: 0.0 }));
+  const matPupil = trackMat(new THREE.MeshStandardMaterial({ color: 0x11151b, roughness: 0.1, metalness: 0.14 }));
   const matCatchlight = trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff }));
   const matMouthDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b1d22, roughness: 0.9, metalness: 0.0 }));
-  const matMouthLip = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c2c2c, roughness: 0.78, metalness: 0.0 }));
-  const matTeeth = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.32, metalness: 0.0 }));
-  const matTongue = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9666b, roughness: 0.62, metalness: 0.0 }));
-  const matBrass = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9a85b, roughness: 0.24, metalness: 0.88 }));
+  const matMouthLip = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c2c2c, roughness: 0.72, metalness: 0.0 }));
+  const matTeeth = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.28, metalness: 0.0 }));
+  const matTongue = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9666b, roughness: 0.56, metalness: 0.0 }));
+  const matBrass = trackMat(new THREE.MeshStandardMaterial({ color: 0xe3b360, roughness: 0.18, metalness: 0.92, envMapIntensity: 1.3 }));
+  const matZipper = trackMat(new THREE.MeshStandardMaterial({ color: 0xc8d0d9, roughness: 0.26, metalness: 0.85 }));
 
   function buildFace(
     headGroup: THREE.Group,
@@ -866,30 +983,33 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const contactShadow = makeContactShadow();
 
-    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e8b896', 5, 64, maxAniso, 1337)), roughness: 0.72 }));
-    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd49a76, roughness: 0.76 }));
-    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3c2920', 8, 64, maxAniso, 1771)), roughness: 0.86 }));
-    const matHairHi = trackMat(new THREE.MeshStandardMaterial({ color: 0x4b3428, roughness: 0.82 }));
-    const matJacket = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#2c6e7a', 8, 64, maxAniso, 2113)), roughness: 0.82 }));
-    const matJacketDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x225660, roughness: 0.86 }));
-    const matShirt = trackMat(new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.88 }));
-    const matScarf = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#d96b43', 7, 64, maxAniso, 3119)), roughness: 0.78 }));
-    const matScarfDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xb85230, roughness: 0.84 }));
-    const matPants = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#343c47', 6, 64, maxAniso, 4127)), roughness: 0.86 }));
-    const matPantsDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x272d36, roughness: 0.9 }));
-    const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ color: 0xebe8e1, roughness: 0.62 }));
-    const matShoeUpper = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c6e7a, roughness: 0.72 }));
-    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x2b5059, roughness: 0.16, metalness: 0.08 }));
-    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c1d16, roughness: 0.85 }));
+    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e8b896', 4, 128, maxAniso, 1337, 'skin')), roughness: 0.56, envMapIntensity: 0.65 }));
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd19570, roughness: 0.62, envMapIntensity: 0.55 }));
+    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3c2920', 8, 128, maxAniso, 1771, 'hair')), bumpMap: bumpHair, bumpScale: 0.018, roughness: 0.64 }));
+    const matHairHi = trackMat(new THREE.MeshStandardMaterial({ color: 0x563b2d, roughness: 0.60 }));
+    const matJacket = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#2c6e7a', 8, 128, maxAniso, 2113, 'denim')), bumpMap: bumpDenim, bumpScale: 0.022, roughness: 0.72 }));
+    const matJacketDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x1b464f, roughness: 0.78 }));
+    const matShirt = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f6f2ea', 4, 128, maxAniso, 2617, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.012, roughness: 0.88 }));
+    const matScarf = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#de6e44', 7, 128, maxAniso, 3119, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.018, roughness: 0.86 }));
+    const matScarfDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xad4927, roughness: 0.88 }));
+    const matPants = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#36404d', 7, 128, maxAniso, 4127, 'denim')), bumpMap: bumpDenim, bumpScale: 0.022, roughness: 0.76 }));
+    const matPantsDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x222933, roughness: 0.84 }));
+    const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f2efe8', 4, 128, maxAniso, 4519, 'rubber')), bumpMap: bumpRubber, bumpScale: 0.016, roughness: 0.44 }));
+    const matShoeUpper = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#2c6e7a', 6, 128, maxAniso, 4801, 'fabric')), roughness: 0.42 }));
+    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x2b5059, roughness: 0.14, metalness: 0.1 }));
+    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c1d16, roughness: 0.8 }));
     const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xe67e73, transparent: true, opacity: EXPRESSION_PRESETS.normal.blushOpacity, depthWrite: false }));
 
     const hipsGroup = new THREE.Group();
     hipsGroup.position.set(0, 1.12, 0);
     root.add(hipsGroup);
-    addBox(hipsGroup, 0.88, 0.24, 0.50, matPants, 0, 0.04, 0, 0.03);
-    addBox(hipsGroup, 0.91, 0.085, 0.53, matPantsDark, 0, 0.11, 0, 0.015);
+    addBox(hipsGroup, 0.88, 0.24, 0.50, matPants, 0, 0.04, 0, 0.03, true);
+    addBox(hipsGroup, 0.91, 0.085, 0.53, matPantsDark, 0, 0.11, 0, 0.015, true);
     addBox(hipsGroup, 0.16, 0.11, 0.04, matBrass, 0, 0.11, 0.275, 0.012);
     addBox(hipsGroup, 0.08, 0.055, 0.05, matPantsDark, 0, 0.11, 0.278);
+    // Back trouser pockets
+    addBox(hipsGroup, 0.22, 0.14, 0.032, matPantsDark, -0.21, 0.035, -0.254, 0.008);
+    addBox(hipsGroup, 0.22, 0.14, 0.032, matPantsDark, 0.21, 0.035, -0.254, 0.008);
 
     const spineGroup = new THREE.Group();
     spineGroup.position.set(0, 0.16, 0);
@@ -897,28 +1017,35 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const torsoGroup = new THREE.Group();
     spineGroup.add(torsoGroup);
-    addBox(torsoGroup, 0.96, 0.88, 0.56, matJacket, 0, 0.44, 0, 0.055);
-    addBox(torsoGroup, 0.98, 0.09, 0.58, matJacketDark, 0, 0.045, 0, 0.025);
-    addBox(torsoGroup, 0.25, 0.82, 0.05, matShirt, 0, 0.45, 0.265, 0.012);
-    addBox(torsoGroup, 0.07, 0.82, 0.055, matJacketDark, 0.155, 0.45, 0.268, 0.01);
-    addBox(torsoGroup, 0.07, 0.82, 0.055, matJacketDark, -0.155, 0.45, 0.268, 0.01);
-    addBox(torsoGroup, 0.04, 0.08, 0.03, matBrass, 0.135, 0.65, 0.295, 0.006);
-    addBox(torsoGroup, 0.19, 0.15, 0.035, matJacketDark, 0.30, 0.58, 0.28, 0.008);
-    addBox(torsoGroup, 0.20, 0.04, 0.04, matBrass, 0.30, 0.64, 0.285, 0.005);
-    addBox(torsoGroup, 0.20, 0.16, 0.035, matJacketDark, -0.30, 0.25, 0.28, 0.008);
-    addBox(torsoGroup, 0.20, 0.16, 0.035, matJacketDark, 0.30, 0.25, 0.28, 0.008);
-    addBox(torsoGroup, 0.66, 0.15, 0.54, matScarf, 0, 0.87, 0.01, 0.04);
-    addBox(torsoGroup, 0.19, 0.30, 0.06, matScarf, -0.18, 0.72, 0.295, 0.018);
+    addBox(torsoGroup, 0.96, 0.88, 0.56, matJacket, 0, 0.44, 0, 0.055, true);
+    addBox(torsoGroup, 0.985, 0.09, 0.585, matJacketDark, 0, 0.045, 0, 0.025, true);
+    addBox(torsoGroup, 0.26, 0.82, 0.052, matShirt, 0, 0.45, 0.264, 0.012);
+    // Crisp crewneck shirt collar rib + vertical center zipper trim
+    addBox(torsoGroup, 0.30, 0.055, 0.06, matJacketDark, 0, 0.825, 0.266, 0.01);
+    addBox(torsoGroup, 0.072, 0.82, 0.058, matJacketDark, 0.16, 0.45, 0.268, 0.01);
+    addBox(torsoGroup, 0.072, 0.82, 0.058, matJacketDark, -0.16, 0.45, 0.268, 0.01);
+    addBox(torsoGroup, 0.022, 0.72, 0.026, matZipper, 0.14, 0.44, 0.294, 0.004);
+    addBox(torsoGroup, 0.04, 0.08, 0.03, matBrass, 0.135, 0.65, 0.298, 0.006);
+    addBox(torsoGroup, 0.19, 0.15, 0.038, matJacketDark, 0.30, 0.58, 0.28, 0.008);
+    addBox(torsoGroup, 0.20, 0.04, 0.042, matBrass, 0.30, 0.64, 0.286, 0.005);
+    addBox(torsoGroup, 0.20, 0.16, 0.038, matJacketDark, -0.30, 0.25, 0.28, 0.008);
+    addBox(torsoGroup, 0.20, 0.16, 0.038, matJacketDark, 0.30, 0.25, 0.28, 0.008);
+    // Tailored jacket shoulder seam piping & back yoke seam
+    addBox(torsoGroup, 0.18, 0.038, 0.50, matJacketDark, -0.38, 0.875, 0, 0.01);
+    addBox(torsoGroup, 0.18, 0.038, 0.50, matJacketDark, 0.38, 0.875, 0, 0.01);
+    addBox(torsoGroup, 0.84, 0.045, 0.036, matJacketDark, 0, 0.74, -0.282, 0.008);
+    addBox(torsoGroup, 0.66, 0.15, 0.54, matScarf, 0, 0.87, 0.01, 0.04, true);
+    addBox(torsoGroup, 0.19, 0.30, 0.06, matScarf, -0.18, 0.72, 0.295, 0.018, true);
     addBox(torsoGroup, 0.19, 0.05, 0.065, matScarfDark, -0.18, 0.58, 0.298, 0.008);
 
     const packGroup = new THREE.Group();
     packGroup.position.set(0, 0.45, -0.39);
     torsoGroup.add(packGroup);
-    addBox(packGroup, 0.68, 0.60, 0.26, matScarfDark, 0, 0, 0, 0.045);
-    addBox(packGroup, 0.70, 0.19, 0.28, matScarf, 0, 0.22, -0.01, 0.035);
-    addBox(packGroup, 0.52, 0.24, 0.08, matScarf, 0, -0.12, -0.145, 0.025);
-    addBox(packGroup, 0.075, 0.10, 0.04, matBrass, -0.18, 0.11, -0.145, 0.01);
-    addBox(packGroup, 0.075, 0.10, 0.04, matBrass, 0.18, 0.11, -0.145, 0.01);
+    addBox(packGroup, 0.68, 0.60, 0.26, matScarfDark, 0, 0, 0, 0.045, true);
+    addBox(packGroup, 0.70, 0.19, 0.28, matScarf, 0, 0.22, -0.01, 0.035, true);
+    addBox(packGroup, 0.52, 0.24, 0.08, matScarf, 0, -0.12, -0.145, 0.025, true);
+    addBox(packGroup, 0.075, 0.10, 0.04, matBrass, -0.18, 0.11, -0.148, 0.01);
+    addBox(packGroup, 0.075, 0.10, 0.04, matBrass, 0.18, 0.11, -0.148, 0.01);
     addBox(torsoGroup, 0.10, 0.05, 0.60, matScarfDark, -0.31, 0.895, -0.02, 0.012);
     addBox(torsoGroup, 0.10, 0.05, 0.60, matScarfDark, 0.31, 0.895, -0.02, 0.012);
     addBox(torsoGroup, 0.10, 0.62, 0.04, matScarfDark, -0.31, 0.58, 0.275, 0.01);
@@ -927,25 +1054,25 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const neckGroup = new THREE.Group();
     neckGroup.position.set(0, 0.89, 0);
     spineGroup.add(neckGroup);
-    addBox(neckGroup, 0.34, 0.20, 0.34, matSkinDark, 0, 0.08, 0, 0.03);
+    addBox(neckGroup, 0.34, 0.20, 0.34, matSkinDark, 0, 0.08, 0, 0.03, true);
 
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.15, 0);
     neckGroup.add(headGroup);
-    addBox(headGroup, 0.96, 0.94, 0.90, matSkin, 0, 0.47, 0, 0.08);
-    addBox(headGroup, 0.11, 0.22, 0.14, matSkin, 0.50, 0.43, -0.02, 0.025);
+    addBox(headGroup, 0.96, 0.94, 0.90, matSkin, 0, 0.47, 0, 0.08, true);
+    addBox(headGroup, 0.11, 0.22, 0.14, matSkin, 0.50, 0.43, -0.02, 0.025, true);
     addBox(headGroup, 0.04, 0.12, 0.07, matSkinDark, 0.535, 0.43, -0.01, 0.01);
-    addBox(headGroup, 0.11, 0.22, 0.14, matSkin, -0.50, 0.43, -0.02, 0.025);
+    addBox(headGroup, 0.11, 0.22, 0.14, matSkin, -0.50, 0.43, -0.02, 0.025, true);
     addBox(headGroup, 0.04, 0.12, 0.07, matSkinDark, -0.535, 0.43, -0.01, 0.01);
 
     // Bayu's layered short hair
-    addBox(headGroup, 1.04, 0.23, 0.98, matHair, 0, 0.92, -0.02, 0.045);
+    addBox(headGroup, 1.04, 0.23, 0.98, matHair, 0, 0.92, -0.02, 0.045, true);
     addBox(headGroup, 0.84, 0.13, 0.82, matHairHi, -0.05, 1.02, -0.03, 0.035);
     addBox(headGroup, 0.28, 0.12, 0.26, matHairHi, 0.16, 1.07, 0.10, 0.025);
     addBox(headGroup, 0.52, 0.13, 0.16, matHair, -0.22, 0.845, 0.42, 0.025);
     addBox(headGroup, 0.36, 0.11, 0.16, matHairHi, 0.22, 0.865, 0.42, 0.022);
     addBox(headGroup, 0.16, 0.11, 0.14, matHair, -0.43, 0.76, 0.40, 0.02);
-    addBox(headGroup, 1.02, 0.68, 0.20, matHair, 0, 0.57, -0.42, 0.035);
+    addBox(headGroup, 1.02, 0.68, 0.20, matHair, 0, 0.57, -0.42, 0.035, true);
     addBox(headGroup, 0.88, 0.16, 0.18, matHairHi, 0, 0.21, -0.41, 0.025);
     addBox(headGroup, 0.12, 0.40, 0.56, matHair, 0.47, 0.64, -0.18, 0.025);
     addBox(headGroup, 0.12, 0.40, 0.56, matHair, -0.47, 0.64, -0.18, 0.025);
@@ -958,15 +1085,20 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const shoulderGroup = new THREE.Group();
       shoulderGroup.position.set(side * 0.655, 0.77, 0);
       spineGroup.add(shoulderGroup);
-      addBox(shoulderGroup, 0.34, 0.44, 0.36, matJacket, 0, -0.17, 0, 0.045);
-      addBox(shoulderGroup, 0.355, 0.06, 0.375, matJacketDark, 0, -0.32, 0, 0.01);
+      // Distinct shoulder cap + upper jacket sleeve + elbow seam band
+      addBox(shoulderGroup, 0.34, 0.44, 0.36, matJacket, 0, -0.17, 0, 0.045, true);
+      addBox(shoulderGroup, 0.355, 0.05, 0.375, matShirt, 0, -0.02, 0, 0.012);
+      addBox(shoulderGroup, 0.36, 0.065, 0.38, matJacketDark, 0, -0.325, 0, 0.012);
       const elbowGroup = new THREE.Group();
       elbowGroup.position.set(0, -0.38, 0);
       shoulderGroup.add(elbowGroup);
-      addBox(elbowGroup, 0.305, 0.33, 0.325, matJacket, 0, -0.155, 0, 0.038);
-      addBox(elbowGroup, 0.325, 0.075, 0.345, matShirt, 0, -0.31, 0, 0.015);
-      addBox(elbowGroup, 0.255, 0.23, 0.255, matSkin, 0, -0.44, 0, 0.038);
-      addBox(elbowGroup, 0.09, 0.13, 0.095, matSkinDark, -side * 0.13, -0.41, 0.085, 0.02);
+      addBox(elbowGroup, 0.305, 0.33, 0.325, matJacket, 0, -0.155, 0, 0.038, true);
+      addBox(elbowGroup, 0.33, 0.08, 0.35, matShirt, 0, -0.305, 0, 0.015, true);
+      // Wrist shading band + sculpted hand + thumb + knuckle line
+      addBox(elbowGroup, 0.22, 0.05, 0.22, matSkinDark, 0, -0.355, 0, 0.012);
+      addBox(elbowGroup, 0.255, 0.22, 0.255, matSkin, 0, -0.445, 0, 0.038, true);
+      addBox(elbowGroup, 0.09, 0.13, 0.095, matSkinDark, -side * 0.132, -0.415, 0.085, 0.02, true);
+      addBox(elbowGroup, 0.19, 0.028, 0.035, matSkinDark, 0, -0.50, 0.125, 0.008);
       return { shoulderGroup, elbowGroup, shoulderY: 0.77 };
     };
 
@@ -974,21 +1106,27 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const hipJoint = new THREE.Group();
       hipJoint.position.set(side * 0.22, -0.02, 0);
       hipsGroup.add(hipJoint);
-      addBox(hipJoint, 0.36, 0.50, 0.38, matPants, 0, -0.25, 0, 0.038);
-      addBox(hipJoint, 0.055, 0.20, 0.24, matPantsDark, side * 0.185, -0.26, 0, 0.015);
+      addBox(hipJoint, 0.36, 0.50, 0.38, matPants, 0, -0.25, 0, 0.038, true);
+      addBox(hipJoint, 0.058, 0.22, 0.24, matPantsDark, side * 0.185, -0.26, 0, 0.015);
+      // Distinct thigh-to-knee joint seam band
+      addBox(hipJoint, 0.375, 0.055, 0.395, matPantsDark, 0, -0.465, 0, 0.012);
       const kneeJoint = new THREE.Group();
       kneeJoint.position.set(0, -0.50, 0);
       hipJoint.add(kneeJoint);
-      addBox(kneeJoint, 0.335, 0.42, 0.355, matPants, 0, -0.21, 0, 0.035);
-      addBox(kneeJoint, 0.36, 0.08, 0.38, matPantsDark, 0, -0.38, 0, 0.018);
+      addBox(kneeJoint, 0.335, 0.42, 0.355, matPants, 0, -0.21, 0, 0.035, true);
+      // Folded trouser ankle cuff
+      addBox(kneeJoint, 0.37, 0.085, 0.39, matPantsDark, 0, -0.378, 0, 0.018, true);
       const ankleJoint = new THREE.Group();
       ankleJoint.position.set(0, -0.42, 0);
       kneeJoint.add(ankleJoint);
-      addBox(ankleJoint, 0.34, 0.125, 0.47, matShoeUpper, 0, -0.055, 0.045, 0.028);
-      addBox(ankleJoint, 0.35, 0.075, 0.12, matScarf, 0, -0.045, -0.14, 0.015);
-      addBox(ankleJoint, 0.345, 0.08, 0.16, matShoeSole, 0, -0.078, 0.24, 0.02);
+      addBox(ankleJoint, 0.34, 0.125, 0.47, matShoeUpper, 0, -0.055, 0.045, 0.028, true);
+      addBox(ankleJoint, 0.355, 0.075, 0.12, matScarf, 0, -0.045, -0.145, 0.015);
+      addBox(ankleJoint, 0.348, 0.08, 0.16, matShoeSole, 0, -0.078, 0.24, 0.02);
+      // Crisp double sneaker lace bars + tongue
       addBox(ankleJoint, 0.18, 0.028, 0.18, matShoeSole, 0, 0.012, 0.11, 0.008);
-      addBox(ankleJoint, 0.375, 0.07, 0.54, matShoeSole, 0, -0.145, 0.065, 0.018);
+      addBox(ankleJoint, 0.20, 0.022, 0.04, matShirt, 0, 0.026, 0.145, 0.006);
+      addBox(ankleJoint, 0.20, 0.022, 0.04, matShirt, 0, 0.026, 0.08, 0.006);
+      addBox(ankleJoint, 0.375, 0.07, 0.54, matShoeSole, 0, -0.145, 0.065, 0.018, true);
       return { hipJoint, kneeJoint, ankleJoint };
     };
 
@@ -1033,6 +1171,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       happyImpulse: 0,
       surpriseImpulse: 0,
       targetX: -1.18,
+      targetY: 0,
       targetZ: 0,
       targetRotY: 0.14,
     };
@@ -1049,22 +1188,22 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const contactShadow = makeContactShadow();
 
-    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#edc3a5', 5, 64, maxAniso, 5113)), roughness: 0.72 }));
-    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9a785, roughness: 0.76 }));
-    const matHijab = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#d8cab8', 6, 64, maxAniso, 5779)), roughness: 0.9 }));
-    const matHijabInner = trackMat(new THREE.MeshStandardMaterial({ color: 0xbda994, roughness: 0.92 }));
-    const matHijabFold = trackMat(new THREE.MeshStandardMaterial({ color: 0xcab9a4, roughness: 0.91 }));
-    const matCardigan = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#4e705c', 8, 64, maxAniso, 6199)), roughness: 0.84 }));
-    const matCardiganDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b5646, roughness: 0.88 }));
-    const matKnit = trackMat(new THREE.MeshStandardMaterial({ color: 0xf6f0e6, roughness: 0.9 }));
-    const matOchre = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#d69a3a', 7, 64, maxAniso, 7127)), roughness: 0.76 }));
-    const matOchreDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xb17b24, roughness: 0.82 }));
-    const matSkirt = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#5a4e47', 6, 64, maxAniso, 8231)), roughness: 0.88 }));
-    const matSkirtDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x453b35, roughness: 0.92 }));
-    const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ color: 0xf2efe9, roughness: 0.6 }));
-    const matShoeUpper = trackMat(new THREE.MeshStandardMaterial({ color: 0x4e705c, roughness: 0.74 }));
-    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c3c2e, roughness: 0.16, metalness: 0.08 }));
-    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x3a1c17, roughness: 0.85 }));
+    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#edc3a5', 4, 128, maxAniso, 5113, 'skin')), roughness: 0.56, envMapIntensity: 0.65 }));
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd49f7b, roughness: 0.62, envMapIntensity: 0.55 }));
+    const matHijab = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#dfd1bf', 6, 128, maxAniso, 5779, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.016, roughness: 0.88 }));
+    const matHijabInner = trackMat(new THREE.MeshStandardMaterial({ color: 0xb09880, roughness: 0.9 }));
+    const matHijabFold = trackMat(new THREE.MeshStandardMaterial({ color: 0xc5b29b, roughness: 0.9 }));
+    const matCardigan = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#4e7560', 8, 128, maxAniso, 6199, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.02, roughness: 0.82 }));
+    const matCardiganDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x304a3b, roughness: 0.86 }));
+    const matKnit = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f8f2e8', 4, 128, maxAniso, 6673, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.012, roughness: 0.88 }));
+    const matOchre = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#de9f3b', 7, 128, maxAniso, 7127, 'denim')), bumpMap: bumpDenim, bumpScale: 0.016, roughness: 0.66 }));
+    const matOchreDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xa26d1c, roughness: 0.76 }));
+    const matSkirt = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#5e5048', 7, 128, maxAniso, 8231, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.02, roughness: 0.84 }));
+    const matSkirtDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b312c, roughness: 0.9 }));
+    const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f2efe9', 4, 128, maxAniso, 8539, 'rubber')), bumpMap: bumpRubber, bumpScale: 0.016, roughness: 0.44 }));
+    const matShoeUpper = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#4e7560', 6, 128, maxAniso, 8821, 'fabric')), roughness: 0.42 }));
+    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c3c2e, roughness: 0.14, metalness: 0.1 }));
+    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x3a1c17, roughness: 0.8 }));
     const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xeb847e, transparent: true, opacity: EXPRESSION_PRESETS.normal.blushOpacity, depthWrite: false }));
 
     // Hips (world y = 1.06)
@@ -1073,11 +1212,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     root.add(hipsGroup);
 
     // Modest A-line waist & hip skirt flare
-    addBox(hipsGroup, 0.90, 0.28, 0.52, matSkirt, 0, 0.02, 0, 0.032);
-    addBox(hipsGroup, 1.00, 0.42, 0.62, matSkirt, 0, -0.06, 0, 0.04);
-    addBox(hipsGroup, 1.02, 0.06, 0.64, matSkirtDark, 0, -0.25, 0, 0.015);
+    addBox(hipsGroup, 0.90, 0.28, 0.52, matSkirt, 0, 0.02, 0, 0.032, true);
+    addBox(hipsGroup, 1.00, 0.42, 0.62, matSkirt, 0, -0.06, 0, 0.04, true);
+    addBox(hipsGroup, 1.02, 0.065, 0.64, matSkirtDark, 0, -0.25, 0, 0.015, true);
+    // Subtle vertical skirt pleat accents front & back
+    addBox(hipsGroup, 0.04, 0.36, 0.025, matSkirtDark, -0.22, -0.06, 0.312, 0.006);
+    addBox(hipsGroup, 0.04, 0.36, 0.025, matSkirtDark, 0.22, -0.06, 0.312, 0.006);
+    addBox(hipsGroup, 0.04, 0.36, 0.025, matSkirtDark, 0, -0.06, -0.312, 0.006);
     // Waist belt + brass clasp
-    addBox(hipsGroup, 0.92, 0.075, 0.54, matOchreDark, 0, 0.125, 0, 0.015);
+    addBox(hipsGroup, 0.92, 0.075, 0.54, matOchreDark, 0, 0.125, 0, 0.015, true);
     addBox(hipsGroup, 0.13, 0.09, 0.04, matBrass, 0, 0.125, 0.278, 0.01);
 
     // --- Spine & Torso ---
@@ -1089,71 +1232,66 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     spineGroup.add(torsoGroup);
 
     // Modest long sage tunic (covers torso and extends gently past waist)
-    addBox(torsoGroup, 0.90, 0.88, 0.52, matCardigan, 0, 0.40, 0, 0.055);
-    addBox(torsoGroup, 0.94, 0.14, 0.56, matCardiganDark, 0, -0.04, 0, 0.03);
+    addBox(torsoGroup, 0.90, 0.88, 0.52, matCardigan, 0, 0.40, 0, 0.055, true);
+    addBox(torsoGroup, 0.94, 0.14, 0.56, matCardiganDark, 0, -0.04, 0, 0.03, true);
     // Subtle cream inner placket + brass buttons
     addBox(torsoGroup, 0.26, 0.78, 0.048, matKnit, 0, 0.40, 0.246, 0.012);
-    addBox(torsoGroup, 0.065, 0.76, 0.052, matCardiganDark, 0.155, 0.39, 0.248, 0.01);
-    addBox(torsoGroup, 0.065, 0.76, 0.052, matCardiganDark, -0.155, 0.39, 0.248, 0.01);
+    addBox(torsoGroup, 0.068, 0.76, 0.054, matCardiganDark, 0.155, 0.39, 0.248, 0.01);
+    addBox(torsoGroup, 0.068, 0.76, 0.054, matCardiganDark, -0.155, 0.39, 0.248, 0.01);
     for (let i = 0; i < 3; i++) {
-      addBox(torsoGroup, 0.046, 0.046, 0.03, matBrass, -0.155, 0.12 + i * 0.18, 0.278, 0.008);
+      addBox(torsoGroup, 0.05, 0.05, 0.032, matBrass, -0.155, 0.12 + i * 0.18, 0.28, 0.008);
     }
-    // Modest tunic front pockets
-    addBox(torsoGroup, 0.17, 0.14, 0.035, matCardiganDark, -0.29, 0.20, 0.26, 0.008);
-    addBox(torsoGroup, 0.17, 0.14, 0.035, matCardiganDark, 0.29, 0.20, 0.26, 0.008);
+    // Modest tunic front pockets with crisp ochre trim flap
+    addBox(torsoGroup, 0.17, 0.14, 0.036, matCardiganDark, -0.29, 0.20, 0.26, 0.008);
+    addBox(torsoGroup, 0.17, 0.14, 0.036, matCardiganDark, 0.29, 0.20, 0.26, 0.008);
+    addBox(torsoGroup, 0.18, 0.028, 0.04, matOchre, -0.29, 0.262, 0.264, 0.005);
+    addBox(torsoGroup, 0.18, 0.028, 0.04, matOchre, 0.29, 0.262, 0.264, 0.005);
     // Back neat pleat detail
     addBox(torsoGroup, 0.30, 0.06, 0.04, matCardiganDark, 0, 0.10, -0.26, 0.01);
 
     // Hijab shoulder & chest drape (sits smoothly on torso so it stays put when head turns!)
-    addBox(torsoGroup, 0.98, 0.22, 0.62, matHijab, 0, 0.80, 0.02, 0.06);
-    addBox(torsoGroup, 0.80, 0.34, 0.13, matHijab, 0, 0.64, 0.27, 0.05);
-    addBox(torsoGroup, 0.64, 0.28, 0.11, matHijabFold, 0, 0.46, 0.275, 0.045);
+    addBox(torsoGroup, 0.98, 0.22, 0.62, matHijab, 0, 0.80, 0.02, 0.06, true);
+    addBox(torsoGroup, 0.80, 0.34, 0.13, matHijab, 0, 0.64, 0.27, 0.05, true);
+    addBox(torsoGroup, 0.64, 0.28, 0.11, matHijabFold, 0, 0.46, 0.275, 0.045, true);
     // Subtle brass hijab brooch pin
     addBox(torsoGroup, 0.08, 0.08, 0.04, matBrass, -0.20, 0.65, 0.342, 0.018);
     // Back flowing hijab shawl drape
-    addBox(torsoGroup, 0.92, 0.48, 0.18, matHijab, 0, 0.58, -0.27, 0.055);
-    addBox(torsoGroup, 0.74, 0.24, 0.14, matHijabFold, 0, 0.32, -0.265, 0.04);
+    addBox(torsoGroup, 0.92, 0.48, 0.18, matHijab, 0, 0.58, -0.27, 0.055, true);
+    addBox(torsoGroup, 0.74, 0.24, 0.14, matHijabFold, 0, 0.32, -0.265, 0.04, true);
 
     // Crossbody ochre satchel strap (under drape on tunic) + mini side bag at hip (+X)
-    const strap = addBox(torsoGroup, 0.07, 0.90, 0.54, matOchreDark, 0.05, 0.36, 0, 0.012);
+    const strap = addBox(torsoGroup, 0.072, 0.90, 0.54, matOchreDark, 0.05, 0.36, 0, 0.012);
     strap.rotation.z = -0.58;
     const bagGroup = new THREE.Group();
     bagGroup.name = 'Satchel';
     bagGroup.position.set(0.51, -0.02, 0.04);
     torsoGroup.add(bagGroup);
-    addBox(bagGroup, 0.18, 0.28, 0.34, matOchre, 0, 0, 0, 0.032);
-    addBox(bagGroup, 0.20, 0.11, 0.36, matOchreDark, 0, 0.09, 0, 0.024);
+    addBox(bagGroup, 0.18, 0.28, 0.34, matOchre, 0, 0, 0, 0.032, true);
+    addBox(bagGroup, 0.20, 0.11, 0.36, matOchreDark, 0, 0.09, 0, 0.024, true);
     addBox(bagGroup, 0.04, 0.07, 0.08, matBrass, 0.098, 0.04, 0, 0.008);
 
     // --- Neck (fully covered inside hijab fabric) & Head ---
     const neckGroup = new THREE.Group();
     neckGroup.position.set(0, 0.85, 0);
     spineGroup.add(neckGroup);
-    addBox(neckGroup, 0.38, 0.21, 0.38, matHijabInner, 0, 0.08, 0, 0.04);
+    addBox(neckGroup, 0.38, 0.21, 0.38, matHijabInner, 0, 0.08, 0, 0.04, true);
 
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.14, 0);
     neckGroup.add(headGroup);
-    addBox(headGroup, 0.96, 0.94, 0.90, matSkin, 0, 0.47, 0, 0.085);
+    addBox(headGroup, 0.96, 0.94, 0.90, matSkin, 0, 0.47, 0, 0.085, true);
 
     // Layered neat voxel hijab wrapping head cleanly around face opening
-    // Top crown hood
-    addBox(headGroup, 1.06, 0.22, 1.00, matHijab, 0, 0.92, -0.02, 0.055);
-    // Soft underscarf / ciput band (bottom y=0.778, cleanly above surprised brows at 0.74!)
+    addBox(headGroup, 1.06, 0.22, 1.00, matHijab, 0, 0.92, -0.02, 0.055, true);
     addBox(headGroup, 0.94, 0.075, 0.14, matHijabInner, 0, 0.815, 0.415, 0.02);
-    // Front layered hijab arch fold framing forehead
-    addBox(headGroup, 1.04, 0.11, 0.18, matHijab, 0, 0.875, 0.435, 0.032);
-    // Side panels completely covering ears & temples
-    addBox(headGroup, 0.145, 0.96, 0.96, matHijab, 0.495, 0.46, -0.02, 0.045);
-    addBox(headGroup, 0.145, 0.96, 0.96, matHijab, -0.495, 0.46, -0.02, 0.045);
-    // Delicate face-framing inner folds along cheeks (leaving x = -0.40..0.40 fully open)
+    addBox(headGroup, 1.04, 0.11, 0.18, matHijab, 0, 0.875, 0.435, 0.032, true);
+    addBox(headGroup, 0.145, 0.96, 0.96, matHijab, 0.495, 0.46, -0.02, 0.045, true);
+    addBox(headGroup, 0.145, 0.96, 0.96, matHijab, -0.495, 0.46, -0.02, 0.045, true);
     addBox(headGroup, 0.095, 0.82, 0.14, matHijabFold, 0.448, 0.42, 0.418, 0.025);
     addBox(headGroup, 0.095, 0.82, 0.14, matHijabFold, -0.448, 0.42, 0.418, 0.025);
-    // Chin / under-jaw wrap neatly covering neck from front
-    addBox(headGroup, 0.94, 0.16, 0.46, matHijab, 0, -0.02, 0.24, 0.04);
-    // Back hijab dome + subtle soft inner bun volume
-    addBox(headGroup, 1.08, 1.00, 0.26, matHijab, 0, 0.48, -0.44, 0.055);
-    addBox(headGroup, 0.58, 0.40, 0.18, matHijabFold, 0, 0.56, -0.56, 0.06);
+    addBox(headGroup, 0.94, 0.16, 0.46, matHijab, 0, -0.02, 0.24, 0.04, true);
+    addBox(headGroup, 1.08, 1.00, 0.26, matHijab, 0, 0.48, -0.44, 0.055, true);
+    addBox(headGroup, 0.58, 0.40, 0.18, matHijabFold, 0, 0.56, -0.56, 0.06, true);
 
     const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
 
@@ -1162,14 +1300,17 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const shoulderGroup = new THREE.Group();
       shoulderGroup.position.set(side * 0.61, 0.74, 0);
       spineGroup.add(shoulderGroup);
-      addBox(shoulderGroup, 0.30, 0.42, 0.32, matCardigan, 0, -0.16, 0, 0.042);
+      addBox(shoulderGroup, 0.30, 0.42, 0.32, matCardigan, 0, -0.16, 0, 0.042, true);
+      addBox(shoulderGroup, 0.315, 0.055, 0.335, matCardiganDark, 0, -0.325, 0, 0.012);
       const elbowGroup = new THREE.Group();
       elbowGroup.position.set(0, -0.36, 0);
       shoulderGroup.add(elbowGroup);
-      addBox(elbowGroup, 0.28, 0.33, 0.30, matCardigan, 0, -0.155, 0, 0.036);
-      addBox(elbowGroup, 0.295, 0.075, 0.315, matCardiganDark, 0, -0.30, 0, 0.015);
-      addBox(elbowGroup, 0.23, 0.22, 0.23, matSkin, 0, -0.425, 0, 0.036);
-      addBox(elbowGroup, 0.082, 0.12, 0.085, matSkinDark, -side * 0.118, -0.395, 0.078, 0.018);
+      addBox(elbowGroup, 0.28, 0.33, 0.30, matCardigan, 0, -0.155, 0, 0.036, true);
+      addBox(elbowGroup, 0.30, 0.075, 0.32, matCardiganDark, 0, -0.30, 0, 0.015, true);
+      addBox(elbowGroup, 0.305, 0.028, 0.325, matOchre, 0, -0.332, 0, 0.008);
+      addBox(elbowGroup, 0.23, 0.22, 0.23, matSkin, 0, -0.425, 0, 0.036, true);
+      addBox(elbowGroup, 0.082, 0.12, 0.085, matSkinDark, -side * 0.118, -0.395, 0.078, 0.018, true);
+      addBox(elbowGroup, 0.17, 0.025, 0.032, matSkinDark, 0, -0.48, 0.112, 0.006);
       return { shoulderGroup, elbowGroup, shoulderY: 0.74 };
     };
 
@@ -1178,24 +1319,23 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const hipJoint = new THREE.Group();
       hipJoint.position.set(side * 0.21, -0.02, 0);
       hipsGroup.add(hipJoint);
-      // Wide upper culotte (local y = 0 .. -0.46 -> world 1.04 .. 0.58)
-      addBox(hipJoint, 0.38, 0.48, 0.40, matSkirt, 0, -0.24, 0, 0.038);
+      addBox(hipJoint, 0.38, 0.48, 0.40, matSkirt, 0, -0.24, 0, 0.038, true);
+      addBox(hipJoint, 0.392, 0.048, 0.412, matSkirtDark, 0, -0.44, 0, 0.012);
       const kneeJoint = new THREE.Group();
       kneeJoint.position.set(0, -0.46, 0);
       hipJoint.add(kneeJoint);
-      // Full-length modest lower culotte covering down to ankle (local y = 0 .. -0.40 -> world 0.58 .. 0.18)
-      addBox(kneeJoint, 0.37, 0.40, 0.39, matSkirt, 0, -0.20, 0, 0.035);
-      addBox(kneeJoint, 0.39, 0.07, 0.41, matSkirtDark, 0, -0.37, 0, 0.016);
+      addBox(kneeJoint, 0.37, 0.40, 0.39, matSkirt, 0, -0.20, 0, 0.035, true);
+      addBox(kneeJoint, 0.39, 0.07, 0.41, matSkirtDark, 0, -0.37, 0, 0.016, true);
       const ankleJoint = new THREE.Group();
       ankleJoint.position.set(0, -0.40, 0);
       kneeJoint.add(ankleJoint);
-      // Covered canvas sneaker upper + ochre accent
-      addBox(ankleJoint, 0.32, 0.12, 0.44, matShoeUpper, 0, -0.055, 0.04, 0.026);
+      addBox(ankleJoint, 0.32, 0.12, 0.44, matShoeUpper, 0, -0.055, 0.04, 0.026, true);
       addBox(ankleJoint, 0.33, 0.065, 0.11, matOchre, 0, -0.045, -0.13, 0.014);
       addBox(ankleJoint, 0.325, 0.075, 0.15, matShoeSole, 0, -0.078, 0.225, 0.02);
       addBox(ankleJoint, 0.17, 0.025, 0.17, matShoeSole, 0, 0.012, 0.10, 0.008);
-      // Sole bottom EXACTLY at y = -0.180 -> world y = 0.000
-      addBox(ankleJoint, 0.355, 0.07, 0.51, matShoeSole, 0, -0.145, 0.06, 0.018);
+      addBox(ankleJoint, 0.19, 0.02, 0.036, matKnit, 0, 0.025, 0.128, 0.005);
+      addBox(ankleJoint, 0.19, 0.02, 0.036, matKnit, 0, 0.025, 0.072, 0.005);
+      addBox(ankleJoint, 0.355, 0.07, 0.51, matShoeSole, 0, -0.145, 0.06, 0.018, true);
       return { hipJoint, kneeJoint, ankleJoint };
     };
 
@@ -1240,6 +1380,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       happyImpulse: 0,
       surpriseImpulse: 0,
       targetX: 1.18,
+      targetY: 0,
       targetZ: 0,
       targetRotY: -0.14,
     };
@@ -1257,21 +1398,21 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const contactShadow = makeContactShadow();
 
-    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f0c2a0', 5, 64, maxAniso, 9103)), roughness: 0.7 }));
-    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xdba37e, roughness: 0.75 }));
-    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3b261c', 8, 64, maxAniso, 9311)), roughness: 0.86 }));
-    const matHairHi = trackMat(new THREE.MeshStandardMaterial({ color: 0x523627, roughness: 0.82 }));
-    const matCap = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#28405c', 7, 64, maxAniso, 9521)), roughness: 0.8 }));
-    const matCoral = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#de5e47', 6, 64, maxAniso, 9719)), roughness: 0.76 }));
-    const matTee = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e3a93d', 7, 64, maxAniso, 9901)), roughness: 0.86 }));
-    const matCream = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7f2e8, roughness: 0.9 }));
-    const matDenim = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3b6290', 8, 64, maxAniso, 10111)), roughness: 0.84 }));
-    const matDenimDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c4b70, roughness: 0.88 }));
-    const matBag = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#7db3c4', 7, 64, maxAniso, 10303)), roughness: 0.8 }));
-    const matSock = trackMat(new THREE.MeshStandardMaterial({ color: 0xf4f3ef, roughness: 0.88 }));
-    const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ color: 0xf2efe9, roughness: 0.6 }));
-    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.14, metalness: 0.08 }));
-    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c1b13, roughness: 0.85 }));
+    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f0c2a0', 4, 128, maxAniso, 9103, 'skin')), roughness: 0.54, envMapIntensity: 0.65 }));
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd69a74, roughness: 0.62, envMapIntensity: 0.55 }));
+    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3b261c', 8, 128, maxAniso, 9311, 'hair')), bumpMap: bumpHair, bumpScale: 0.018, roughness: 0.64 }));
+    const matHairHi = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c3e2e, roughness: 0.60 }));
+    const matCap = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#284361', 7, 128, maxAniso, 9521, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.018, roughness: 0.78 }));
+    const matCoral = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e3624a', 6, 128, maxAniso, 9719, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.015, roughness: 0.76 }));
+    const matTee = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#eab040', 7, 128, maxAniso, 9901, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.016, roughness: 0.88 }));
+    const matCream = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f8f3ea', 4, 128, maxAniso, 9973, 'fabric')), roughness: 0.88 }));
+    const matDenim = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3c6696', 8, 128, maxAniso, 10111, 'denim')), bumpMap: bumpDenim, bumpScale: 0.024, roughness: 0.72 }));
+    const matDenimDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x223d5e, roughness: 0.8 }));
+    const matBag = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#7db3c4', 7, 128, maxAniso, 10303, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.018, roughness: 0.78 }));
+    const matSock = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f6f5f0', 4, 128, maxAniso, 10529, 'fabric')), roughness: 0.88 }));
+    const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f2efe9', 4, 128, maxAniso, 10711, 'rubber')), bumpMap: bumpRubber, bumpScale: 0.016, roughness: 0.44 }));
+    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.14, metalness: 0.1 }));
+    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c1b13, roughness: 0.8 }));
     const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xef857a, transparent: true, opacity: EXPRESSION_PRESETS.normal.blushOpacity + 0.08, depthWrite: false }));
 
     // Hips (world y = 0.72)
@@ -1280,10 +1421,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     root.add(hipsGroup);
 
     // Denim overall shorts waist & hip block
-    addBox(hipsGroup, 0.74, 0.22, 0.44, matDenim, 0, 0.04, 0, 0.032);
-    addBox(hipsGroup, 0.76, 0.055, 0.46, matDenimDark, 0, 0.125, 0, 0.015);
-    // Cute tiny back pocket on shorts
-    addBox(hipsGroup, 0.20, 0.14, 0.03, matDenimDark, 0.16, 0.03, -0.225, 0.008);
+    addBox(hipsGroup, 0.74, 0.22, 0.44, matDenim, 0, 0.04, 0, 0.032, true);
+    addBox(hipsGroup, 0.76, 0.055, 0.46, matDenimDark, 0, 0.125, 0, 0.015, true);
+    addBox(hipsGroup, 0.20, 0.14, 0.032, matDenimDark, 0.16, 0.03, -0.225, 0.008);
+    addBox(hipsGroup, 0.20, 0.14, 0.032, matDenimDark, -0.16, 0.03, -0.225, 0.008);
 
     // --- Spine & Torso (world y = 0.84) ---
     const spineGroup = new THREE.Group();
@@ -1294,72 +1435,71 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     spineGroup.add(torsoGroup);
 
     // Warm mustard striped kid t-shirt (local y = 0..0.60 -> world 0.84..1.44)
-    addBox(torsoGroup, 0.78, 0.60, 0.44, matTee, 0, 0.30, 0, 0.05);
+    addBox(torsoGroup, 0.78, 0.60, 0.44, matTee, 0, 0.30, 0, 0.05, true);
     addBox(torsoGroup, 0.80, 0.095, 0.455, matCream, 0, 0.36, 0, 0.018);
     addBox(torsoGroup, 0.80, 0.065, 0.455, matCoral, 0, 0.48, 0, 0.014);
-    // Denim overall front bib + pocket + brass buttons
-    addBox(torsoGroup, 0.50, 0.40, 0.055, matDenim, 0, 0.21, 0.215, 0.018);
-    addBox(torsoGroup, 0.26, 0.17, 0.035, matDenimDark, 0, 0.19, 0.242, 0.01);
-    addBox(torsoGroup, 0.06, 0.06, 0.03, matCoral, 0, 0.27, 0.246, 0.012);
+    // Crisp coral t-shirt collar rib
+    addBox(torsoGroup, 0.40, 0.048, 0.34, matCoral, 0, 0.598, 0.01, 0.014);
+    // Denim overall front bib + pocket + brass buttons + stitch trim
+    addBox(torsoGroup, 0.50, 0.40, 0.058, matDenim, 0, 0.21, 0.215, 0.018, true);
+    addBox(torsoGroup, 0.515, 0.032, 0.062, matDenimDark, 0, 0.395, 0.216, 0.006);
+    addBox(torsoGroup, 0.26, 0.17, 0.036, matDenimDark, 0, 0.19, 0.244, 0.01);
+    addBox(torsoGroup, 0.27, 0.025, 0.038, matCream, 0, 0.265, 0.248, 0.005);
+    addBox(torsoGroup, 0.06, 0.06, 0.032, matCoral, 0, 0.27, 0.252, 0.012);
     // Shoulder straps (front, top, back)
-    addBox(torsoGroup, 0.10, 0.24, 0.05, matDenim, -0.20, 0.49, 0.212, 0.01);
-    addBox(torsoGroup, 0.10, 0.24, 0.05, matDenim, 0.20, 0.49, 0.212, 0.01);
-    addBox(torsoGroup, 0.10, 0.048, 0.49, matDenimDark, -0.20, 0.602, 0, 0.01);
-    addBox(torsoGroup, 0.10, 0.048, 0.49, matDenimDark, 0.20, 0.602, 0, 0.01);
-    addBox(torsoGroup, 0.10, 0.54, 0.045, matDenim, -0.18, 0.31, -0.218, 0.01);
-    addBox(torsoGroup, 0.10, 0.54, 0.045, matDenim, 0.18, 0.31, -0.218, 0.01);
+    addBox(torsoGroup, 0.105, 0.24, 0.052, matDenim, -0.20, 0.49, 0.212, 0.01, true);
+    addBox(torsoGroup, 0.105, 0.24, 0.052, matDenim, 0.20, 0.49, 0.212, 0.01, true);
+    addBox(torsoGroup, 0.105, 0.048, 0.49, matDenimDark, -0.20, 0.602, 0, 0.01);
+    addBox(torsoGroup, 0.105, 0.048, 0.49, matDenimDark, 0.20, 0.602, 0, 0.01);
+    addBox(torsoGroup, 0.105, 0.54, 0.048, matDenim, -0.18, 0.31, -0.218, 0.01, true);
+    addBox(torsoGroup, 0.105, 0.54, 0.048, matDenim, 0.18, 0.31, -0.218, 0.01, true);
     // Brass dungaree buttons
-    addBox(torsoGroup, 0.065, 0.065, 0.032, matBrass, -0.20, 0.375, 0.244, 0.012);
-    addBox(torsoGroup, 0.065, 0.065, 0.032, matBrass, 0.20, 0.375, 0.244, 0.012);
+    addBox(torsoGroup, 0.068, 0.068, 0.034, matBrass, -0.20, 0.375, 0.246, 0.012);
+    addBox(torsoGroup, 0.068, 0.068, 0.034, matBrass, 0.20, 0.375, 0.246, 0.012);
 
     // Mini preschool backpack (sky blue + mustard flap + coral zipper tab)
     const bag = new THREE.Group();
     bag.name = 'MiniBackpack';
     bag.position.set(0, 0.29, -0.32);
     torsoGroup.add(bag);
-    addBox(bag, 0.50, 0.44, 0.20, matBag, 0, 0, 0, 0.04);
-    addBox(bag, 0.52, 0.14, 0.22, matTee, 0, 0.15, -0.008, 0.032);
-    addBox(bag, 0.36, 0.16, 0.06, matCream, 0, -0.08, -0.115, 0.02);
+    addBox(bag, 0.50, 0.44, 0.20, matBag, 0, 0, 0, 0.04, true);
+    addBox(bag, 0.52, 0.14, 0.22, matTee, 0, 0.15, -0.008, 0.032, true);
+    addBox(bag, 0.36, 0.16, 0.06, matCream, 0, -0.08, -0.115, 0.02, true);
     addBox(bag, 0.08, 0.06, 0.035, matCoral, 0, 0.075, -0.12, 0.01);
-    // Tiny side water bottle pocket
-    addBox(bag, 0.08, 0.20, 0.13, matDenimDark, 0.265, -0.06, 0, 0.02);
+    addBox(bag, 0.08, 0.20, 0.13, matDenimDark, 0.265, -0.06, 0, 0.02, true);
     addBox(bag, 0.065, 0.08, 0.065, matCoral, 0.265, 0.06, 0, 0.015);
 
     // --- Neck & Scaled Child Head (proportionally bigger head = classic 5-year-old!) ---
     const neckGroup = new THREE.Group();
     neckGroup.position.set(0, 0.60, 0);
     spineGroup.add(neckGroup);
-    addBox(neckGroup, 0.26, 0.16, 0.26, matSkinDark, 0, 0.06, 0, 0.025);
+    addBox(neckGroup, 0.26, 0.16, 0.26, matSkinDark, 0, 0.06, 0, 0.025, true);
 
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.08, 0);
     headGroup.scale.setScalar(0.88);
     neckGroup.add(headGroup);
-    addBox(headGroup, 0.96, 0.94, 0.90, matSkin, 0, 0.47, 0, 0.09);
-    // Cute round ears
-    addBox(headGroup, 0.12, 0.22, 0.14, matSkin, 0.50, 0.43, -0.02, 0.03);
+    addBox(headGroup, 0.96, 0.94, 0.90, matSkin, 0, 0.47, 0, 0.09, true);
+    addBox(headGroup, 0.12, 0.22, 0.14, matSkin, 0.50, 0.43, -0.02, 0.03, true);
     addBox(headGroup, 0.045, 0.11, 0.065, matSkinDark, 0.535, 0.43, -0.01, 0.01);
-    addBox(headGroup, 0.12, 0.22, 0.14, matSkin, -0.50, 0.43, -0.02, 0.03);
+    addBox(headGroup, 0.12, 0.22, 0.14, matSkin, -0.50, 0.43, -0.02, 0.03, true);
     addBox(headGroup, 0.045, 0.11, 0.065, matSkinDark, -0.535, 0.43, -0.01, 0.01);
 
-    // Hair peeking cleanly beneath backwards cap (front tufts stay >= 0.785, well above surprised brows 0.705)
-    addBox(headGroup, 1.03, 0.20, 0.96, matHair, 0, 0.89, -0.02, 0.04);
+    // Hair peeking cleanly beneath backwards cap
+    addBox(headGroup, 1.03, 0.20, 0.96, matHair, 0, 0.89, -0.02, 0.04, true);
     addBox(headGroup, 0.40, 0.11, 0.15, matHair, -0.18, 0.83, 0.425, 0.024);
     addBox(headGroup, 0.30, 0.10, 0.15, matHairHi, 0.20, 0.845, 0.425, 0.022);
     addBox(headGroup, 0.14, 0.10, 0.13, matHairHi, -0.43, 0.77, 0.40, 0.02);
-    addBox(headGroup, 0.98, 0.50, 0.18, matHair, 0, 0.56, -0.42, 0.03);
+    addBox(headGroup, 0.98, 0.50, 0.18, matHair, 0, 0.56, -0.42, 0.03, true);
     addBox(headGroup, 0.11, 0.34, 0.50, matHair, 0.47, 0.62, -0.16, 0.02);
     addBox(headGroup, 0.11, 0.34, 0.50, matHair, -0.47, 0.62, -0.16, 0.02);
 
     // Playful backwards navy & coral baseball cap
-    addBox(headGroup, 1.06, 0.24, 1.00, matCap, 0, 0.98, -0.02, 0.065);
-    // Coral top crown button
+    addBox(headGroup, 1.06, 0.24, 1.00, matCap, 0, 0.98, -0.02, 0.065, true);
     addBox(headGroup, 0.16, 0.075, 0.16, matCoral, 0, 1.11, -0.02, 0.022);
-    // Contrast front band + white strap tab (signature backwards cap look!)
     addBox(headGroup, 0.98, 0.07, 0.12, matCoral, 0, 0.895, 0.455, 0.018);
     addBox(headGroup, 0.32, 0.05, 0.04, matCream, 0, 0.895, 0.515, 0.01);
-    // Backwards visor/brim pointing behind (-Z)
-    const brim = addBox(headGroup, 0.78, 0.06, 0.42, matCoral, 0, 0.86, -0.62, 0.02);
+    const brim = addBox(headGroup, 0.78, 0.06, 0.42, matCoral, 0, 0.86, -0.62, 0.02, true);
     brim.rotation.x = 0.09;
 
     const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
@@ -1369,15 +1509,17 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const shoulderGroup = new THREE.Group();
       shoulderGroup.position.set(side * 0.52, 0.50, 0);
       spineGroup.add(shoulderGroup);
-      addBox(shoulderGroup, 0.26, 0.22, 0.28, matTee, 0, -0.09, 0, 0.038);
-      addBox(shoulderGroup, 0.275, 0.05, 0.295, matCoral, 0, -0.18, 0, 0.01);
-      addBox(shoulderGroup, 0.21, 0.10, 0.21, matSkin, 0, -0.22, 0, 0.025);
+      addBox(shoulderGroup, 0.26, 0.22, 0.28, matTee, 0, -0.09, 0, 0.038, true);
+      addBox(shoulderGroup, 0.28, 0.05, 0.30, matCoral, 0, -0.18, 0, 0.012, true);
+      addBox(shoulderGroup, 0.21, 0.10, 0.21, matSkin, 0, -0.22, 0, 0.025, true);
       const elbowGroup = new THREE.Group();
       elbowGroup.position.set(0, -0.24, 0);
       shoulderGroup.add(elbowGroup);
-      addBox(elbowGroup, 0.20, 0.22, 0.20, matSkin, 0, -0.11, 0, 0.028);
-      addBox(elbowGroup, 0.22, 0.18, 0.22, matSkin, 0, -0.27, 0, 0.034);
-      addBox(elbowGroup, 0.075, 0.10, 0.08, matSkinDark, -side * 0.112, -0.245, 0.07, 0.016);
+      addBox(elbowGroup, 0.20, 0.22, 0.20, matSkin, 0, -0.11, 0, 0.028, true);
+      addBox(elbowGroup, 0.19, 0.04, 0.19, matSkinDark, 0, -0.20, 0, 0.01);
+      addBox(elbowGroup, 0.22, 0.18, 0.22, matSkin, 0, -0.27, 0, 0.034, true);
+      addBox(elbowGroup, 0.075, 0.10, 0.08, matSkinDark, -side * 0.112, -0.245, 0.07, 0.016, true);
+      addBox(elbowGroup, 0.16, 0.024, 0.03, matSkinDark, 0, -0.32, 0.105, 0.006);
       return { shoulderGroup, elbowGroup, shoulderY: 0.50 };
     };
 
@@ -1387,23 +1529,24 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const hipJoint = new THREE.Group();
       hipJoint.position.set(side * 0.19, -0.02, 0);
       hipsGroup.add(hipJoint);
-      addBox(hipJoint, 0.30, 0.24, 0.32, matDenim, 0, -0.12, 0, 0.034);
-      addBox(hipJoint, 0.315, 0.05, 0.335, matDenimDark, 0, -0.22, 0, 0.012);
-      addBox(hipJoint, 0.245, 0.11, 0.255, matSkin, 0, -0.275, 0, 0.026);
+      addBox(hipJoint, 0.30, 0.24, 0.32, matDenim, 0, -0.12, 0, 0.034, true);
+      addBox(hipJoint, 0.32, 0.055, 0.34, matDenimDark, 0, -0.22, 0, 0.012, true);
+      addBox(hipJoint, 0.245, 0.11, 0.255, matSkin, 0, -0.275, 0, 0.026, true);
       const kneeJoint = new THREE.Group();
       kneeJoint.position.set(0, -0.30, 0);
       hipJoint.add(kneeJoint);
-      addBox(kneeJoint, 0.235, 0.14, 0.245, matSkin, 0, -0.07, 0, 0.026);
-      addBox(kneeJoint, 0.255, 0.14, 0.265, matSock, 0, -0.19, 0, 0.022);
-      addBox(kneeJoint, 0.265, 0.032, 0.275, matCoral, 0, -0.145, 0, 0.008);
+      addBox(kneeJoint, 0.235, 0.14, 0.245, matSkin, 0, -0.07, 0, 0.026, true);
+      addBox(kneeJoint, 0.26, 0.14, 0.27, matSock, 0, -0.19, 0, 0.022, true);
+      addBox(kneeJoint, 0.272, 0.034, 0.282, matCoral, 0, -0.145, 0, 0.008);
       const ankleJoint = new THREE.Group();
       ankleJoint.position.set(0, -0.26, 0);
       kneeJoint.add(ankleJoint);
-      addBox(ankleJoint, 0.28, 0.105, 0.39, matCap, 0, -0.042, 0.04, 0.024);
-      addBox(ankleJoint, 0.295, 0.036, 0.12, matCoral, 0, -0.015, 0.06, 0.01);
+      addBox(ankleJoint, 0.28, 0.105, 0.39, matCap, 0, -0.042, 0.04, 0.024, true);
+      // Crisp double velcro sneaker straps
+      addBox(ankleJoint, 0.298, 0.032, 0.065, matCoral, 0, -0.014, 0.095, 0.008);
+      addBox(ankleJoint, 0.298, 0.032, 0.065, matCream, 0, -0.014, 0.015, 0.008);
       addBox(ankleJoint, 0.285, 0.065, 0.13, matShoeSole, 0, -0.06, 0.205, 0.018);
-      // Sole bottom EXACTLY at y = -0.140 -> world y = 0.000
-      addBox(ankleJoint, 0.31, 0.056, 0.44, matShoeSole, 0, -0.112, 0.055, 0.016);
+      addBox(ankleJoint, 0.31, 0.056, 0.44, matShoeSole, 0, -0.112, 0.055, 0.016, true);
       return { hipJoint, kneeJoint, ankleJoint };
     };
 
@@ -1448,7 +1591,541 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       happyImpulse: 0,
       surpriseImpulse: 0,
       targetX: 0,
+      targetY: 0,
       targetZ: 0.22,
+      targetRotY: 0,
+    };
+  }
+
+  // =========================================================================
+  // KARAKTER 4: DEK DUN (anak 8 tahun — agak kurus, sedikit lebih tinggi dari
+  // Zezen, baju hijau, celana pendek, rambut punk rapi, sandal hijau terbalik,
+  // ekspresi selalu ceria & tidak pernah galau)
+  // Grounded flush at y = 0.000
+  // =========================================================================
+  function buildDekDun(): CharacterRig {
+    const root = new THREE.Group();
+    root.name = 'DekDun';
+    scene.add(root);
+
+    const contactShadow = makeContactShadow();
+
+    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e8b896', 4, 128, maxAniso, 11113, 'skin')), roughness: 0.54, envMapIntensity: 0.65 }));
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xce906b, roughness: 0.62, envMapIntensity: 0.55 }));
+    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#1e2329', 8, 128, maxAniso, 11317, 'hair')), bumpMap: bumpHair, bumpScale: 0.018, roughness: 0.62 }));
+    const matHairFade = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b4452, roughness: 0.74 }));
+    const matHairTip = trackMat(new THREE.MeshStandardMaterial({ color: 0x38664b, roughness: 0.56 }));
+    const matShirt = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3da358', 8, 128, maxAniso, 11519, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.018, roughness: 0.86 }));
+    const matShirtDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e5c30, roughness: 0.88 }));
+    const matShirtStripe = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e2f5d3', 4, 128, maxAniso, 11617, 'fabric')), roughness: 0.88 }));
+    const matShorts = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3c4857', 8, 128, maxAniso, 11717, 'denim')), bumpMap: bumpDenim, bumpScale: 0.024, roughness: 0.72 }));
+    const matShortsDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x222b36, roughness: 0.82 }));
+    const matSandalGreen = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#309e50', 6, 128, maxAniso, 11903, 'rubber')), bumpMap: bumpRubber, bumpScale: 0.018, roughness: 0.40 }));
+    const matSandalSole = trackMat(new THREE.MeshStandardMaterial({ color: 0x185228, roughness: 0.48 }));
+    const matSandalStrap = trackMat(new THREE.MeshStandardMaterial({ color: 0x6ae088, roughness: 0.36 }));
+    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x2b2019, roughness: 0.14, metalness: 0.1 }));
+    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.8 }));
+    const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xf0857c, transparent: true, opacity: 0.38, depthWrite: false }));
+
+    // Hips (world y = 0.88 — taller than Zezen 0.72, shorter than adult Bayu 1.30)
+    const hipsGroup = new THREE.Group();
+    hipsGroup.position.set(0, 0.88, 0);
+    root.add(hipsGroup);
+
+    // Slim casual shorts waist & hip block
+    addBox(hipsGroup, 0.64, 0.22, 0.38, matShorts, 0, 0.04, 0, 0.03, true);
+    addBox(hipsGroup, 0.665, 0.055, 0.405, matShortsDark, 0, 0.125, 0, 0.014, true);
+    // Drawstring tie in pale lime at front waist
+    addBox(hipsGroup, 0.024, 0.11, 0.028, matShirtStripe, -0.04, 0.085, 0.198, 0.006);
+    addBox(hipsGroup, 0.024, 0.10, 0.028, matShirtStripe, 0.04, 0.09, 0.198, 0.006);
+    addBox(hipsGroup, 0.18, 0.13, 0.03, matShortsDark, -0.15, 0.03, -0.196, 0.008);
+    addBox(hipsGroup, 0.18, 0.13, 0.03, matShortsDark, 0.15, 0.03, -0.196, 0.008);
+    addBox(hipsGroup, 0.045, 0.08, 0.032, matShirtDark, -0.18, 0.125, 0.198, 0.008);
+    addBox(hipsGroup, 0.045, 0.08, 0.032, matShirtDark, 0.18, 0.125, 0.198, 0.008);
+
+    // --- Spine & Slim Torso (world y = 1.00 .. 1.68) ---
+    const spineGroup = new THREE.Group();
+    spineGroup.position.set(0, 0.12, 0);
+    hipsGroup.add(spineGroup);
+
+    const torsoGroup = new THREE.Group();
+    spineGroup.add(torsoGroup);
+
+    // Green t-shirt (agak kurus: width 0.68, depth 0.38)
+    addBox(torsoGroup, 0.68, 0.68, 0.38, matShirt, 0, 0.34, 0, 0.045, true);
+    addBox(torsoGroup, 0.705, 0.058, 0.40, matShirtDark, 0, 0.045, 0, 0.012, true);
+    addBox(torsoGroup, 0.37, 0.058, 0.31, matShirtDark, 0, 0.675, 0.01, 0.014, true);
+    // Clean pale lime-cream chest stripe, raglan shoulder seams & pocket accent
+    addBox(torsoGroup, 0.705, 0.095, 0.402, matShirtStripe, 0, 0.42, 0, 0.016);
+    addBox(torsoGroup, 0.705, 0.038, 0.402, matShirtDark, 0, 0.36, 0, 0.008);
+    addBox(torsoGroup, 0.14, 0.035, 0.36, matShirtStripe, -0.25, 0.678, 0, 0.008);
+    addBox(torsoGroup, 0.14, 0.035, 0.36, matShirtStripe, 0.25, 0.678, 0, 0.008);
+    addBox(torsoGroup, 0.155, 0.14, 0.032, matShirtDark, 0.19, 0.47, 0.196, 0.008);
+    addBox(torsoGroup, 0.155, 0.032, 0.036, matShirtStripe, 0.19, 0.535, 0.198, 0.006);
+    // Subtle back yoke seam on shirt
+    addBox(torsoGroup, 0.62, 0.036, 0.03, matShirtDark, 0, 0.56, -0.192, 0.006);
+
+    // --- Neck & Head (world head base y = 1.76, scale 0.84 -> head top 2.55) ---
+    const neckGroup = new THREE.Group();
+    neckGroup.position.set(0, 0.68, 0);
+    spineGroup.add(neckGroup);
+    addBox(neckGroup, 0.22, 0.16, 0.22, matSkinDark, 0, 0.06, 0, 0.024, true);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.08, 0);
+    headGroup.scale.setScalar(0.84);
+    neckGroup.add(headGroup);
+    addBox(headGroup, 0.94, 0.94, 0.88, matSkin, 0, 0.47, 0, 0.09, true);
+    addBox(headGroup, 0.11, 0.22, 0.14, matSkin, 0.49, 0.44, -0.02, 0.03, true);
+    addBox(headGroup, 0.04, 0.11, 0.06, matSkinDark, 0.525, 0.44, -0.01, 0.01);
+    addBox(headGroup, 0.11, 0.22, 0.14, matSkin, -0.49, 0.44, -0.02, 0.03, true);
+    addBox(headGroup, 0.04, 0.11, 0.06, matSkinDark, -0.525, 0.44, -0.01, 0.01);
+
+    // Neat Punk Hair: clean tapered faded sides + crisp sculpted mohawk crest!
+    addBox(headGroup, 0.98, 0.14, 0.92, matHairFade, 0, 0.885, -0.02, 0.035, true);
+    addBox(headGroup, 0.075, 0.30, 0.58, matHairFade, 0.465, 0.69, -0.10, 0.018);
+    addBox(headGroup, 0.075, 0.30, 0.58, matHairFade, -0.465, 0.69, -0.10, 0.018);
+    addBox(headGroup, 0.035, 0.028, 0.40, matSkinDark, 0.492, 0.71, -0.06, 0.005);
+    addBox(headGroup, 0.035, 0.028, 0.40, matSkinDark, -0.492, 0.71, -0.06, 0.005);
+    addBox(headGroup, 0.92, 0.42, 0.14, matHairFade, 0, 0.64, -0.415, 0.03, true);
+    addBox(headGroup, 0.56, 0.22, 0.12, matHair, 0, 0.78, -0.445, 0.024);
+
+    addBox(headGroup, 0.34, 0.14, 0.94, matHair, 0, 0.98, -0.01, 0.038, true);
+    const punkSpikes: { z: number; y: number; h: number; w: number; d: number; tilt: number; tip?: boolean }[] = [
+      { z: 0.36, y: 1.11, h: 0.24, w: 0.24, d: 0.17, tilt: 0.36, tip: true },
+      { z: 0.18, y: 1.15, h: 0.29, w: 0.26, d: 0.18, tilt: 0.24, tip: true },
+      { z: -0.01, y: 1.14, h: 0.27, w: 0.25, d: 0.18, tilt: 0.12 },
+      { z: -0.20, y: 1.10, h: 0.22, w: 0.23, d: 0.17, tilt: -0.02 },
+      { z: -0.37, y: 1.04, h: 0.16, w: 0.20, d: 0.15, tilt: -0.18 },
+    ];
+    punkSpikes.forEach((sp) => {
+      const spikeGroup = new THREE.Group();
+      spikeGroup.position.set(0, sp.y - 0.06, sp.z);
+      spikeGroup.rotation.x = sp.tilt;
+      headGroup.add(spikeGroup);
+      addBox(spikeGroup, sp.w, sp.h, sp.d, matHair, 0, 0.06, 0, 0.032, true);
+      if (sp.tip) {
+        addBox(spikeGroup, sp.w * 0.72, 0.08, sp.d * 0.72, matHairTip, 0, 0.06 + sp.h * 0.42, 0.008, 0.018);
+      }
+    });
+    addBox(headGroup, 0.28, 0.065, 0.12, matHair, 0, 0.90, 0.425, 0.018);
+
+    const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
+
+    // Slim 8-year-old arms (short green sleeves + slim bare forearms + hands)
+    const buildArm = (side: 1 | -1): ArmRig => {
+      const shoulderGroup = new THREE.Group();
+      shoulderGroup.position.set(side * 0.46, 0.57, 0);
+      spineGroup.add(shoulderGroup);
+      addBox(shoulderGroup, 0.23, 0.23, 0.25, matShirt, 0, -0.09, 0, 0.034, true);
+      addBox(shoulderGroup, 0.25, 0.048, 0.27, matShirtDark, 0, -0.19, 0, 0.012, true);
+      addBox(shoulderGroup, 0.255, 0.022, 0.274, matShirtStripe, 0, -0.155, 0, 0.006);
+      addBox(shoulderGroup, 0.175, 0.14, 0.175, matSkin, 0, -0.25, 0, 0.022, true);
+      const elbowGroup = new THREE.Group();
+      elbowGroup.position.set(0, -0.30, 0);
+      shoulderGroup.add(elbowGroup);
+      addBox(elbowGroup, 0.165, 0.26, 0.165, matSkin, 0, -0.13, 0, 0.025, true);
+      addBox(elbowGroup, 0.16, 0.036, 0.16, matSkinDark, 0, -0.235, 0, 0.009);
+      addBox(elbowGroup, 0.19, 0.18, 0.19, matSkin, 0, -0.31, 0, 0.032, true);
+      addBox(elbowGroup, 0.065, 0.09, 0.072, matSkinDark, -side * 0.096, -0.285, 0.06, 0.014, true);
+      addBox(elbowGroup, 0.14, 0.022, 0.028, matSkinDark, 0, -0.355, 0.092, 0.006);
+      return { shoulderGroup, elbowGroup, shoulderY: 0.57 };
+    };
+
+    // Slim legs with shorts + bare legs + BACKWARDS GREEN SANDALS (sandal terbalik!)
+    // Exact grounding: 0.88 - 0.02 - 0.36 - 0.36 - 0.114 - 0.026 = 0.000
+    const buildLeg = (side: 1 | -1): LegRig => {
+      const hipJoint = new THREE.Group();
+      hipJoint.position.set(side * 0.175, -0.02, 0);
+      hipsGroup.add(hipJoint);
+      // Short pants leg with sporty side stripe
+      addBox(hipJoint, 0.26, 0.27, 0.28, matShorts, 0, -0.135, 0, 0.032, true);
+      addBox(hipJoint, 0.28, 0.055, 0.30, matShortsDark, 0, -0.245, 0, 0.012, true);
+      addBox(hipJoint, 0.038, 0.13, 0.16, matShortsDark, side * 0.135, -0.145, 0, 0.008);
+      addBox(hipJoint, 0.022, 0.24, 0.042, matShirtStripe, side * 0.134, -0.13, 0.04, 0.005);
+      // Slim bare lower thigh
+      addBox(hipJoint, 0.195, 0.13, 0.205, matSkin, 0, -0.32, 0, 0.024, true);
+
+      const kneeJoint = new THREE.Group();
+      kneeJoint.position.set(0, -0.36, 0);
+      hipJoint.add(kneeJoint);
+      // Slim bare shin / calf + subtle knee crease shade
+      addBox(kneeJoint, 0.185, 0.36, 0.195, matSkin, 0, -0.18, 0, 0.024, true);
+      addBox(kneeJoint, 0.14, 0.045, 0.032, matSkinDark, 0, -0.03, 0.095, 0.008);
+
+      const ankleJoint = new THREE.Group();
+      ankleJoint.position.set(0, -0.36, 0);
+      kneeJoint.add(ankleJoint);
+
+      // Bare foot facing forward (+Z) with distinct visible toes
+      addBox(ankleJoint, 0.21, 0.09, 0.34, matSkin, 0, -0.045, 0.05, 0.022, true);
+      addBox(ankleJoint, 0.195, 0.052, 0.075, matSkinDark, 0, -0.062, 0.23, 0.016);
+      addBox(ankleJoint, 0.045, 0.042, 0.055, matSkin, -0.06, -0.065, 0.248, 0.01);
+      addBox(ankleJoint, 0.045, 0.042, 0.055, matSkin, 0.0, -0.065, 0.252, 0.01);
+      addBox(ankleJoint, 0.045, 0.042, 0.055, matSkin, 0.06, -0.065, 0.246, 0.01);
+
+      // BACKWARDS GREEN SANDAL (sandal jepit hijau dipakai TERBALIK!)
+      addBox(ankleJoint, 0.26, 0.052, 0.44, matSandalSole, 0, -0.114, -0.065, 0.014, true);
+      addBox(ankleJoint, 0.252, 0.022, 0.425, matSandalGreen, 0, -0.090, -0.065, 0.008);
+      addBox(ankleJoint, 0.22, 0.048, 0.08, matSandalGreen, 0, -0.105, -0.265, 0.014, true);
+      const strapL = addBox(ankleJoint, 0.048, 0.036, 0.21, matSandalStrap, -0.052, -0.038, -0.135, 0.01, true);
+      strapL.rotation.y = 0.46;
+      strapL.rotation.x = -0.28;
+      const strapR = addBox(ankleJoint, 0.048, 0.036, 0.21, matSandalStrap, 0.052, -0.038, -0.135, 0.01, true);
+      strapR.rotation.y = -0.46;
+      strapR.rotation.x = -0.28;
+      addBox(ankleJoint, 0.042, 0.074, 0.042, matSandalStrap, 0, -0.058, -0.222, 0.01);
+      addBox(ankleJoint, 0.242, 0.016, 0.058, matSandalStrap, 0, -0.082, 0.118, 0.004);
+
+      return { hipJoint, kneeJoint, ankleJoint };
+    };
+
+    return {
+      id: 'dekdun',
+      root,
+      contactShadow,
+      hipsGroup,
+      spineGroup,
+      torsoGroup,
+      neckGroup,
+      headGroup,
+      ...face,
+      matBlush,
+      leftArm: buildArm(1),
+      rightArm: buildArm(-1),
+      leftLeg: buildLeg(1),
+      rightLeg: buildLeg(-1),
+      faceState: {
+        browY: 0.665,
+        browRot: 0.11,
+        browX: 0.22,
+        upperLid: 0.0,
+        lowerLid: 0.26,
+        eyeScaleY: 1.0,
+        pupilScale: 1.06,
+        mouthWidth: 0.265,
+        mouthOpen: 0.085,
+        mouthY: 0.226,
+        cornerLift: 0.056,
+        cornerRot: 0.68,
+        cornerX: 0.138,
+        teethShow: 0.85,
+        tongueShow: 0.4,
+        blushOpacity: 0.38,
+        headTiltX: -0.025,
+      },
+      nextBlinkTimer: THREE.MathUtils.randFloat(2.2, 4.0),
+      blinkElapsed: -1,
+      blinkDoublePending: false,
+      blinkAmount: 0,
+      lookTimer: THREE.MathUtils.randFloat(1.5, 3.0),
+      targetHeadYaw: 0,
+      targetHeadPitch: 0,
+      targetGazeX: 0,
+      targetGazeY: 0,
+      headYaw: 0,
+      headPitch: 0,
+      gazeX: 0,
+      gazeY: 0,
+      talkBurstTimer: 0,
+      talkPause: false,
+      talkOpen: 0,
+      talkWidthScale: 1,
+      wWalk: 0,
+      wWave: 0,
+      walkPhase: Math.PI * 1.15,
+      wavePhase: Math.PI * 0.85,
+      phaseOffset: 4.4,
+      happyImpulse: 0,
+      surpriseImpulse: 0,
+      targetX: 0,
+      targetY: 0,
+      targetZ: 0.12,
+      targetRotY: 0,
+    };
+  }
+
+  // =========================================================================
+  // KARAKTER 5: OM YEK (paman Zezen — badan gede lebih tinggi & lebar dari Bayu,
+  // pakaian oversize ala anak Jaksel, rambut tebal oppa Korea comma-part ganteng)
+  // Grounded flush at y = 0.000
+  // =========================================================================
+  function buildOmYek(): CharacterRig {
+    const root = new THREE.Group();
+    root.name = 'Character_OmYek';
+    scene.add(root);
+
+    const contactShadow = new THREE.Mesh(
+      contactGeo,
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: contactTex,
+          transparent: true,
+          opacity: palette0.shadowOpacity,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+      ),
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.008;
+    scene.add(contactShadow);
+
+    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e5b493', 4, 128, maxAniso, 15101, 'skin')), roughness: 0.54, envMapIntensity: 0.65 }));
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xce9672, roughness: 0.6 }));
+    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#1e191c', 7, 128, maxAniso, 15313, 'hair')), bumpMap: bumpHair, bumpScale: 0.015, roughness: 0.58, envMapIntensity: 0.82 }));
+    const matHairHi = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#322a30', 6, 128, maxAniso, 15427, 'hair')), bumpMap: bumpHair, bumpScale: 0.012, roughness: 0.54, envMapIntensity: 0.85 }));
+    const matOvershirt = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3b3634', 8, 128, maxAniso, 15601, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.012, roughness: 0.86, envMapIntensity: 0.55 }));
+    const matOvershirtDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x282423, bumpMap: bumpFabric, bumpScale: 0.01, roughness: 0.9 }));
+    const matTee = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f3ede2', 5, 128, maxAniso, 15791, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.008, roughness: 0.84, envMapIntensity: 0.6 }));
+    const matCargo = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#b9aa93', 7, 128, maxAniso, 15919, 'denim')), bumpMap: bumpDenim, bumpScale: 0.014, roughness: 0.78, envMapIntensity: 0.58 }));
+    const matCargoDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x93846e, bumpMap: bumpDenim, bumpScale: 0.012, roughness: 0.84 }));
+    const matTote = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e8e0d0', 6, 128, maxAniso, 16111, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.01, roughness: 0.88 }));
+    const matToteTrim = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c4f41, roughness: 0.82 }));
+    const matShoeUpper = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f1eee8', 4, 128, maxAniso, 16301, 'rubber')), bumpMap: bumpRubber, bumpScale: 0.008, roughness: 0.44, envMapIntensity: 0.82 }));
+    const matShoeAccent = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b3634, roughness: 0.52 }));
+    const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ color: 0xe3dfd6, bumpMap: bumpRubber, bumpScale: 0.012, roughness: 0.42, envMapIntensity: 0.8 }));
+    const matShoeGum = trackMat(new THREE.MeshStandardMaterial({ color: 0x8f6747, roughness: 0.66 }));
+    const matSunglass = trackMat(new THREE.MeshStandardMaterial({ color: 0x171416, roughness: 0.14, metalness: 0.35, envMapIntensity: 1.3 }));
+    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c221d, roughness: 0.14, metalness: 0.1, envMapIntensity: 1.25 }));
+    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a1517, roughness: 0.72 }));
+    const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xe28378, transparent: true, opacity: 0.18, depthWrite: false }));
+
+    // --- Hips (y = 1.24 -> exact grounding math: -0.02 - 0.56 - 0.48 - 0.145 - 0.035 = -1.240) ---
+    const hipsGroup = new THREE.Group();
+    hipsGroup.position.set(0, 1.24, 0);
+    root.add(hipsGroup);
+    addBox(hipsGroup, 1.06, 0.26, 0.58, matCargo, 0, 0.04, 0, 0.034);
+    addBox(hipsGroup, 1.09, 0.088, 0.61, matOvershirtDark, 0, 0.125, 0, 0.015);
+    addBox(hipsGroup, 0.17, 0.105, 0.042, matZipper, 0, 0.125, 0.312, 0.012);
+    addBox(hipsGroup, 0.085, 0.055, 0.052, matOvershirtDark, 0, 0.125, 0.315);
+    // Back baggy cargo trouser pockets
+    addBox(hipsGroup, 0.28, 0.19, 0.036, matCargoDark, -0.25, 0.03, -0.295, 0.008);
+    addBox(hipsGroup, 0.28, 0.19, 0.036, matCargoDark, 0.25, 0.03, -0.295, 0.008);
+
+    // --- Spine & Broad Oversized Jaksel Torso ---
+    const spineGroup = new THREE.Group();
+    spineGroup.position.set(0, 0.18, 0);
+    hipsGroup.add(spineGroup);
+
+    const torsoGroup = new THREE.Group();
+    spineGroup.add(torsoGroup);
+
+    // Heavyweight cream oversized tee peeking out beneath bottom hem
+    addBox(torsoGroup, 1.14, 0.12, 0.62, matTee, 0, -0.025, 0, 0.028);
+
+    // Boxy oversized espresso-charcoal overshirt / work jacket (clearly wider & taller than Bayu)
+    addBox(torsoGroup, 1.18, 0.94, 0.64, matOvershirt, 0, 0.47, 0, 0.062);
+    addBox(torsoGroup, 1.20, 0.085, 0.66, matOvershirtDark, 0, 0.05, 0, 0.024);
+
+    // Front heavyweight cream inner tee panel + crisp ribbed crewneck collar
+    addBox(torsoGroup, 0.36, 0.90, 0.058, matTee, 0, 0.48, 0.302, 0.014);
+    addBox(torsoGroup, 0.42, 0.06, 0.066, matTee, 0, 0.90, 0.304, 0.012);
+    // Overshirt lapel / open placket + brushed silver snap buttons
+    addBox(torsoGroup, 0.085, 0.90, 0.062, matOvershirtDark, 0.215, 0.48, 0.306, 0.01);
+    addBox(torsoGroup, 0.085, 0.90, 0.062, matOvershirtDark, -0.215, 0.48, 0.306, 0.01);
+    for (let i = 0; i < 3; i++) {
+      addBox(torsoGroup, 0.042, 0.042, 0.032, matZipper, -0.215, 0.22 + i * 0.23, 0.338, 0.008);
+    }
+
+    // Drop-shoulder yoke seams + back horizontal pleat yoke
+    addBox(torsoGroup, 0.22, 0.042, 0.56, matOvershirtDark, -0.45, 0.935, 0, 0.01);
+    addBox(torsoGroup, 0.22, 0.042, 0.56, matOvershirtDark, 0.45, 0.935, 0, 0.01);
+    addBox(torsoGroup, 1.06, 0.048, 0.038, matOvershirtDark, 0, 0.78, -0.322, 0.008);
+
+    // Oversized boxy chest flap pockets + woven Jaksel streetwear patch
+    addBox(torsoGroup, 0.23, 0.20, 0.04, matOvershirtDark, 0.39, 0.62, 0.318, 0.01);
+    addBox(torsoGroup, 0.24, 0.055, 0.046, matOvershirt, 0.39, 0.70, 0.322, 0.008);
+    addBox(torsoGroup, 0.035, 0.035, 0.025, matZipper, 0.39, 0.685, 0.346, 0.006);
+    addBox(torsoGroup, 0.14, 0.06, 0.03, matTee, -0.39, 0.68, 0.324, 0.006);
+    // Side lower welt pockets
+    addBox(torsoGroup, 0.22, 0.17, 0.036, matOvershirtDark, -0.39, 0.25, 0.318, 0.008);
+    addBox(torsoGroup, 0.22, 0.17, 0.036, matOvershirtDark, 0.39, 0.25, 0.318, 0.008);
+
+    // Subtle brushed silver chain necklace on cream tee
+    const chainL = addBox(torsoGroup, 0.022, 0.24, 0.022, matZipper, -0.075, 0.76, 0.336, 0.005);
+    chainL.rotation.z = 0.42;
+    const chainR = addBox(torsoGroup, 0.022, 0.24, 0.022, matZipper, 0.075, 0.76, 0.336, 0.005);
+    chainR.rotation.z = -0.42;
+    addBox(torsoGroup, 0.06, 0.075, 0.024, matZipper, 0, 0.635, 0.34, 0.006);
+
+    // Classic Jaksel touch: sunglasses tucked neatly onto the collar!
+    addBox(torsoGroup, 0.095, 0.075, 0.034, matSunglass, -0.062, 0.855, 0.348, 0.01);
+    addBox(torsoGroup, 0.095, 0.075, 0.034, matSunglass, 0.062, 0.855, 0.348, 0.01);
+    addBox(torsoGroup, 0.045, 0.02, 0.032, matZipper, 0, 0.87, 0.352, 0.005);
+
+    // Relaxed collar band around neck
+    addBox(torsoGroup, 0.68, 0.11, 0.56, matOvershirtDark, 0, 0.935, -0.01, 0.03);
+
+    // Canvas ecru Jaksel tote bag slung casually behind right hip / shoulder
+    const toteStrap = addBox(torsoGroup, 0.095, 1.02, 0.66, matToteTrim, 0.05, 0.44, 0, 0.012);
+    toteStrap.rotation.z = -0.56;
+    const toteGroup = new THREE.Group();
+    toteGroup.name = 'CanvasToteBag';
+    toteGroup.position.set(0.66, 0.06, -0.08);
+    torsoGroup.add(toteGroup);
+    addBox(toteGroup, 0.18, 0.44, 0.44, matTote, 0, 0, 0, 0.028);
+    addBox(toteGroup, 0.19, 0.12, 0.45, matToteTrim, 0, -0.17, 0, 0.02);
+    addBox(toteGroup, 0.02, 0.12, 0.22, matOvershirt, 0.095, 0.02, 0, 0.005);
+
+    // --- Neck & Handsome Head ---
+    const neckGroup = new THREE.Group();
+    neckGroup.position.set(0, 0.96, 0);
+    spineGroup.add(neckGroup);
+    addBox(neckGroup, 0.38, 0.21, 0.38, matSkinDark, 0, 0.09, 0, 0.034);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.16, 0);
+    neckGroup.add(headGroup);
+    addBox(headGroup, 0.98, 0.96, 0.92, matSkin, 0, 0.48, 0, 0.082);
+    // Clean sculpted ears
+    addBox(headGroup, 0.11, 0.23, 0.14, matSkin, 0.51, 0.44, -0.02, 0.026);
+    addBox(headGroup, 0.04, 0.12, 0.07, matSkinDark, 0.545, 0.44, -0.01, 0.01);
+    addBox(headGroup, 0.11, 0.23, 0.14, matSkin, -0.51, 0.44, -0.02, 0.026);
+    addBox(headGroup, 0.04, 0.12, 0.07, matSkinDark, -0.545, 0.44, -0.01, 0.01);
+
+    // Thick voluminous Korean Oppa Hair (two-block 6:4 comma-part layered style!)
+    // High voluminous rounded crown
+    addBox(headGroup, 1.09, 0.27, 1.03, matHair, 0, 0.95, -0.02, 0.065);
+    addBox(headGroup, 0.96, 0.18, 0.92, matHairHi, -0.06, 1.07, -0.01, 0.055);
+    addBox(headGroup, 0.52, 0.14, 0.58, matHair, -0.22, 1.13, 0.12, 0.042);
+    addBox(headGroup, 0.36, 0.13, 0.50, matHairHi, 0.26, 1.11, 0.10, 0.04);
+
+    // Swept 6:4 comma-part bangs framing the forehead handsomely without hiding eyes/brows
+    const bangLeft = addBox(headGroup, 0.46, 0.18, 0.21, matHair, -0.26, 0.87, 0.435, 0.04);
+    bangLeft.rotation.z = 0.16;
+    const commaCurl = addBox(headGroup, 0.20, 0.18, 0.19, matHairHi, -0.10, 0.815, 0.462, 0.036);
+    commaCurl.rotation.z = -0.34;
+    const bangRight = addBox(headGroup, 0.38, 0.16, 0.20, matHairHi, 0.28, 0.885, 0.432, 0.036);
+    bangRight.rotation.z = -0.18;
+    const sideFringeL = addBox(headGroup, 0.16, 0.26, 0.18, matHair, -0.455, 0.76, 0.39, 0.03);
+    sideFringeL.rotation.z = -0.08;
+    const sideFringeR = addBox(headGroup, 0.16, 0.23, 0.18, matHair, 0.455, 0.78, 0.39, 0.03);
+    sideFringeR.rotation.z = 0.08;
+
+    // Fluffy thick two-block sides & tapered voluminous back
+    addBox(headGroup, 0.15, 0.50, 0.62, matHair, 0.495, 0.68, -0.14, 0.035);
+    addBox(headGroup, 0.15, 0.50, 0.62, matHair, -0.495, 0.68, -0.14, 0.035);
+    addBox(headGroup, 0.10, 0.24, 0.20, matHairHi, 0.49, 0.58, 0.19, 0.024);
+    addBox(headGroup, 0.10, 0.24, 0.20, matHairHi, -0.49, 0.58, 0.19, 0.024);
+    addBox(headGroup, 1.07, 0.76, 0.24, matHair, 0, 0.59, -0.43, 0.048);
+    addBox(headGroup, 0.94, 0.20, 0.21, matHairHi, 0, 0.20, -0.42, 0.035);
+
+    const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
+
+    // --- Drop-Shoulder Oversized Arms (left wrist wears crisp silver watch!) ---
+    const buildArm = (side: 1 | -1): ArmRig => {
+      const shoulderGroup = new THREE.Group();
+      shoulderGroup.position.set(side * 0.77, 0.82, 0);
+      spineGroup.add(shoulderGroup);
+      // Wide boxy oversized upper sleeve
+      addBox(shoulderGroup, 0.40, 0.46, 0.42, matOvershirt, 0, -0.18, 0, 0.052);
+      addBox(shoulderGroup, 0.42, 0.052, 0.44, matOvershirtDark, 0, -0.02, 0, 0.012);
+      addBox(shoulderGroup, 0.415, 0.068, 0.435, matOvershirtDark, 0, -0.34, 0, 0.014);
+      const elbowGroup = new THREE.Group();
+      elbowGroup.position.set(0, -0.39, 0);
+      shoulderGroup.add(elbowGroup);
+      // Relaxed boxy forearm sleeve + rolled cuff
+      addBox(elbowGroup, 0.36, 0.34, 0.38, matOvershirt, 0, -0.16, 0, 0.044);
+      addBox(elbowGroup, 0.385, 0.088, 0.405, matOvershirtDark, 0, -0.315, 0, 0.018);
+      // Wrist & wristwatch on left wrist (side === 1)
+      addBox(elbowGroup, 0.245, 0.065, 0.245, matSkinDark, 0, -0.37, 0, 0.012);
+      if (side === 1) {
+        addBox(elbowGroup, 0.272, 0.048, 0.272, matZipper, 0, -0.375, 0, 0.01);
+        addBox(elbowGroup, 0.085, 0.068, 0.05, matOvershirtDark, 0.09, -0.375, 0.125, 0.008);
+      }
+      // Broad sculpted hands & thumb
+      addBox(elbowGroup, 0.285, 0.24, 0.28, matSkin, 0, -0.475, 0, 0.042);
+      addBox(elbowGroup, 0.10, 0.14, 0.105, matSkinDark, -side * 0.148, -0.445, 0.092, 0.022);
+      addBox(elbowGroup, 0.21, 0.03, 0.038, matSkinDark, 0, -0.535, 0.138, 0.008);
+      return { shoulderGroup, elbowGroup, shoulderY: 0.82 };
+    };
+
+    // --- Wide-Leg Baggy Khaki Cargo Pants & Chunky Retro Dad Sneakers ---
+    const buildLeg = (side: 1 | -1): LegRig => {
+      const hipJoint = new THREE.Group();
+      hipJoint.position.set(side * 0.27, -0.02, 0);
+      hipsGroup.add(hipJoint);
+      // Wide baggy upper thigh + oversized side cargo pocket flap
+      addBox(hipJoint, 0.44, 0.56, 0.46, matCargo, 0, -0.28, 0, 0.045);
+      addBox(hipJoint, 0.072, 0.25, 0.28, matCargoDark, side * 0.228, -0.28, 0, 0.018);
+      addBox(hipJoint, 0.08, 0.06, 0.295, matCargo, side * 0.232, -0.17, 0, 0.012);
+      addBox(hipJoint, 0.455, 0.058, 0.475, matCargoDark, 0, -0.52, 0, 0.014);
+
+      const kneeJoint = new THREE.Group();
+      kneeJoint.position.set(0, -0.56, 0);
+      hipJoint.add(kneeJoint);
+      // Wide relaxed lower trouser leg + cuffed hem
+      addBox(kneeJoint, 0.42, 0.48, 0.44, matCargo, 0, -0.24, 0, 0.042);
+      addBox(kneeJoint, 0.445, 0.09, 0.465, matCargoDark, 0, -0.432, 0, 0.02);
+
+      const ankleJoint = new THREE.Group();
+      ankleJoint.position.set(0, -0.48, 0);
+      kneeJoint.add(ankleJoint);
+      // Chunky retro Jaksel dad sneakers (exact ground contact y = -0.145 - 0.035 = -0.180)
+      addBox(ankleJoint, 0.39, 0.135, 0.54, matShoeUpper, 0, -0.052, 0.05, 0.032);
+      addBox(ankleJoint, 0.405, 0.082, 0.14, matShoeAccent, 0, -0.042, -0.165, 0.018);
+      addBox(ankleJoint, 0.395, 0.085, 0.17, matShoeSole, 0, -0.075, 0.275, 0.022);
+      addBox(ankleJoint, 0.20, 0.032, 0.20, matShoeAccent, 0, 0.018, 0.125, 0.008);
+      addBox(ankleJoint, 0.22, 0.024, 0.044, matTee, 0, 0.034, 0.16, 0.006);
+      addBox(ankleJoint, 0.22, 0.024, 0.044, matTee, 0, 0.034, 0.09, 0.006);
+      addBox(ankleJoint, 0.43, 0.07, 0.62, matShoeSole, 0, -0.145, 0.068, 0.02);
+      addBox(ankleJoint, 0.432, 0.02, 0.60, matShoeGum, 0, -0.17, 0.068, 0.006);
+      return { hipJoint, kneeJoint, ankleJoint };
+    };
+
+    return {
+      id: 'omyek',
+      root,
+      contactShadow,
+      hipsGroup,
+      spineGroup,
+      torsoGroup,
+      neckGroup,
+      headGroup,
+      ...face,
+      matBlush,
+      leftArm: buildArm(1),
+      rightArm: buildArm(-1),
+      leftLeg: buildLeg(1),
+      rightLeg: buildLeg(-1),
+      faceState: {
+        ...EXPRESSION_PRESETS.normal,
+        browY: 0.645,
+        browRot: 0.06,
+        cornerLift: 0.032,
+        cornerRot: 0.48,
+        blushOpacity: 0.18,
+      },
+      nextBlinkTimer: THREE.MathUtils.randFloat(2.4, 4.4),
+      blinkElapsed: -1,
+      blinkDoublePending: false,
+      blinkAmount: 0,
+      lookTimer: THREE.MathUtils.randFloat(1.6, 3.2),
+      targetHeadYaw: 0,
+      targetHeadPitch: 0,
+      targetGazeX: 0,
+      targetGazeY: 0,
+      headYaw: 0,
+      headPitch: 0,
+      gazeX: 0,
+      gazeY: 0,
+      talkBurstTimer: 0,
+      talkPause: false,
+      talkOpen: 0,
+      talkWidthScale: 1,
+      wWalk: 0,
+      wWave: 0,
+      walkPhase: Math.PI * 0.5,
+      wavePhase: Math.PI * 0.4,
+      phaseOffset: 2.3,
+      happyImpulse: 0,
+      surpriseImpulse: 0,
+      targetX: 0,
+      targetY: 0,
+      targetZ: 0,
       targetRotY: 0,
     };
   }
@@ -1456,11 +2133,61 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const bayu = buildBayu();
   const risma = buildRisma();
   const zezen = buildZezen();
+  const dekdun = buildDekDun();
+  const omyek = buildOmYek();
   const scoopy = buildScoopyProp(scene, contactTex, maxAniso, palette0.shadowOpacity);
   const car = buildCarProp(scene, contactTex, maxAniso, palette0.shadowOpacity, '#b93a32');
   const road = buildRoadProp(scene, maxAniso, palette0.shadowOpacity);
   const luxuryHouse = buildLuxuryHouseProp(scene, maxAniso, 0);
-  const rigs: CharacterRig[] = [bayu, risma, zezen];
+  const rigs: CharacterRig[] = [bayu, risma, zezen, dekdun, omyek];
+
+  const createVoxelClouds = (): THREE.Group => {
+    const cg = new THREE.Group();
+    cg.name = 'VoxelClouds';
+    scene.add(cg);
+
+    const matCloud = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.9,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.88,
+    });
+    trackMat(matCloud);
+
+    const cloudConfigs = [
+      { x: -90, y: 56, z: 40, s: 1.3 },
+      { x: -30, y: 64, z: -20, s: 1.5 },
+      { x: 40, y: 60, z: 80, s: 1.2 },
+      { x: 100, y: 68, z: -50, s: 1.6 },
+      { x: -140, y: 54, z: 90, s: 1.1 },
+      { x: 15, y: 70, z: 20, s: 1.4 },
+      { x: 160, y: 62, z: 60, s: 1.3 },
+      { x: -60, y: 72, z: -90, s: 1.5 },
+    ];
+
+    cloudConfigs.forEach((cfg) => {
+      const cloud = new THREE.Group();
+      cloud.position.set(cfg.x, cfg.y, cfg.z);
+      cloud.scale.setScalar(cfg.s);
+      cg.add(cloud);
+
+      const m1 = new THREE.Mesh(trackGeo(new RoundedBoxGeometry(10, 3.2, 7, 2, 0.4)), matCloud);
+      cloud.add(m1);
+      const m2 = new THREE.Mesh(trackGeo(new RoundedBoxGeometry(7, 2.8, 6, 2, 0.4)), matCloud);
+      m2.position.set(3.5, 1.2, 0.8);
+      cloud.add(m2);
+      const m3 = new THREE.Mesh(trackGeo(new RoundedBoxGeometry(6, 2.4, 5, 2, 0.35)), matCloud);
+      m3.position.set(-3.2, 0.8, -0.6);
+      cloud.add(m3);
+      const m4 = new THREE.Mesh(trackGeo(new RoundedBoxGeometry(4.5, 2.0, 4, 2, 0.3)), matCloud);
+      m4.position.set(1.0, 2.1, -0.4);
+      cloud.add(m4);
+    });
+
+    return cg;
+  };
+  const cloudsGroup = createVoxelClouds();
 
   let currentShadowMode: 'small' | 'medium' | 'wide' = 'small';
   const updateShadowBounds = (mode: 'small' | 'medium' | 'wide') => {
@@ -1501,27 +2228,41 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   };
   if (initialCharacter === 'bayu') {
     bayu.root.position.set(0, 0, 0); bayu.root.rotation.y = 0; bayu.targetX = 0; bayu.targetZ = 0; bayu.targetRotY = 0;
-    setRigVisible(risma, false); setRigVisible(zezen, false);
+    setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
     scoopy.root.visible = false;
     car.root.visible = false;
     road.root.visible = false;
     luxuryHouse.root.visible = false;
   } else if (initialCharacter === 'risma') {
     risma.root.position.set(0, 0, 0); risma.root.rotation.y = 0; risma.targetX = 0; risma.targetZ = 0; risma.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(zezen, false);
+    setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
     scoopy.root.visible = false;
     car.root.visible = false;
     road.root.visible = false;
     luxuryHouse.root.visible = false;
   } else if (initialCharacter === 'zezen') {
     zezen.root.position.set(0, 0, 0); zezen.root.rotation.y = 0; zezen.targetX = 0; zezen.targetZ = 0; zezen.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+    scoopy.root.visible = false;
+    car.root.visible = false;
+    road.root.visible = false;
+    luxuryHouse.root.visible = false;
+  } else if (initialCharacter === 'dekdun') {
+    dekdun.root.position.set(0, 0, 0); dekdun.root.rotation.y = 0; dekdun.targetX = 0; dekdun.targetZ = 0; dekdun.targetRotY = 0;
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false);
+    scoopy.root.visible = false;
+    car.root.visible = false;
+    road.root.visible = false;
+    luxuryHouse.root.visible = false;
+  } else if (initialCharacter === 'omyek') {
+    omyek.root.position.set(0, 0, 0); omyek.root.rotation.y = 0; omyek.targetX = 0; omyek.targetZ = 0; omyek.targetRotY = 0;
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false);
     scoopy.root.visible = false;
     car.root.visible = false;
     road.root.visible = false;
     luxuryHouse.root.visible = false;
   } else if (initialCharacter === 'scoopy') {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
     scoopy.root.visible = true;
     scoopy.root.position.set(0, 0, 0); scoopy.root.rotation.y = 0.56;
     scoopy.targetX = 0; scoopy.targetZ = 0; scoopy.targetRotY = 0.56;
@@ -1529,7 +2270,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     road.root.visible = false;
     luxuryHouse.root.visible = false;
   } else if (initialCharacter === 'mobil') {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
     scoopy.root.visible = false;
     car.root.visible = true;
     car.root.position.set(0, 0, 0); car.root.rotation.y = 0.52;
@@ -1537,14 +2278,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     road.root.visible = false;
     luxuryHouse.root.visible = false;
   } else if (initialCharacter === 'jalan') {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
     scoopy.root.visible = false;
     car.root.visible = false;
     road.root.visible = true;
     luxuryHouse.root.visible = false;
     updateShadowBounds('wide');
   } else if (initialCharacter === 'rumah') {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
     scoopy.root.visible = false;
     car.root.visible = false;
     road.root.visible = false;
@@ -1552,12 +2293,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     updateShadowBounds('medium');
   } else {
     const gy = road.roadTopY;
-    bayu.root.position.set(-5.4, gy, 1.5); bayu.root.rotation.y = 0.14; bayu.targetX = -5.4; bayu.targetZ = 1.5; bayu.targetRotY = 0.14;
-    zezen.root.position.set(-4.0, gy, 1.85); zezen.root.rotation.y = 0; zezen.targetX = -4.0; zezen.targetZ = 1.85; zezen.targetRotY = 0;
-    risma.root.position.set(-2.6, gy, 1.5); risma.root.rotation.y = -0.14; risma.targetX = -2.6; risma.targetZ = 1.5; risma.targetRotY = -0.14;
+    bayu.root.position.set(-6.0, gy, 1.45); bayu.root.rotation.y = 0.14; bayu.targetX = -6.0; bayu.targetZ = 1.45; bayu.targetRotY = 0.14;
+    zezen.root.position.set(-4.75, gy, 1.95); zezen.root.rotation.y = 0.05; zezen.targetX = -4.75; zezen.targetZ = 1.95; zezen.targetRotY = 0.05;
+    omyek.root.position.set(-3.35, gy, 1.25); omyek.root.rotation.y = 0.02; omyek.targetX = -3.35; omyek.targetZ = 1.25; omyek.targetRotY = 0.02;
+    dekdun.root.position.set(-2.05, gy, 1.85); dekdun.root.rotation.y = -0.05; dekdun.targetX = -2.05; dekdun.targetZ = 1.85; dekdun.targetRotY = -0.05;
+    risma.root.position.set(-0.85, gy, 1.45); risma.root.rotation.y = -0.14; risma.targetX = -0.85; risma.targetZ = 1.45; risma.targetRotY = -0.14;
     scoopy.root.visible = true;
-    scoopy.root.position.set(-7.9, gy, 1.2); scoopy.root.rotation.y = 0.72;
-    scoopy.targetX = -7.9; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
+    scoopy.root.position.set(-8.5, gy, 1.2); scoopy.root.rotation.y = 0.72;
+    scoopy.targetX = -8.5; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
     car.root.visible = true;
     car.root.position.set(4.6, gy, -1.25); car.root.rotation.y = 1.54;
     car.targetX = 4.6; car.targetZ = -1.25; car.targetRotY = 1.54;
@@ -1580,8 +2323,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   let currentTheme: ThemeMode = initialTheme;
   let elapsedTime = 0;
   let camTransitioning = false;
-  const speakerOrder: ('bayu' | 'zezen' | 'risma')[] = ['bayu', 'zezen', 'risma'];
-  let activeSpeaker: 'bayu' | 'risma' | 'zezen' = 'bayu';
+  const speakerOrder: ('bayu' | 'zezen' | 'omyek' | 'dekdun' | 'risma')[] = ['bayu', 'zezen', 'omyek', 'dekdun', 'risma'];
+  let activeSpeaker: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' = 'bayu';
   let speakerSwitchTimer = 2.6;
 
   const damp = THREE.MathUtils.damp;
@@ -1878,11 +2621,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.wWave = damp(rig.wWave, currentPose === 'wave' ? 1 : 0, 7.5, dt);
     const wIdle = Math.max(0, 1 - rig.wWalk - rig.wWave);
 
-    rig.walkPhase += dt * (rig.id === 'zezen' ? 7.4 : rig.id === 'risma' ? 6.75 : 6.4);
-    rig.wavePhase += dt * (rig.id === 'zezen' ? 8.4 : rig.id === 'risma' ? 7.6 : 7.2);
+    rig.walkPhase += dt * (rig.id === 'zezen' ? 7.4 : rig.id === 'dekdun' ? 7.05 : rig.id === 'risma' ? 6.75 : rig.id === 'omyek' ? 5.9 : 6.4);
+    rig.wavePhase += dt * (rig.id === 'zezen' ? 8.4 : rig.id === 'dekdun' ? 8.1 : rig.id === 'risma' ? 7.6 : rig.id === 'omyek' ? 6.6 : 7.2);
 
-    const breath = Math.sin(t * (rig.id === 'zezen' ? 2.75 : rig.id === 'risma' ? 2.3 : 2.15));
-    const breathSlow = Math.sin(t * (rig.id === 'zezen' ? 1.3 : rig.id === 'risma' ? 1.15 : 1.05));
+    const breath = Math.sin(t * (rig.id === 'zezen' ? 2.75 : rig.id === 'dekdun' ? 2.55 : rig.id === 'risma' ? 2.3 : rig.id === 'omyek' ? 1.85 : 2.15));
+    const breathSlow = Math.sin(t * (rig.id === 'zezen' ? 1.3 : rig.id === 'dekdun' ? 1.24 : rig.id === 'risma' ? 1.15 : rig.id === 'omyek' ? 0.92 : 1.05));
 
     // Automatic Blink (3 - 5s random)
     rig.nextBlinkTimer -= dt;
@@ -1923,7 +2666,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       } else if (activeCharacter === 'all' && Math.random() < 0.45) {
         rig.targetHeadYaw =
           rig.id === 'bayu' ? 0.34 : rig.id === 'risma' ? -0.34 : Math.random() < 0.5 ? -0.3 : 0.3;
-        rig.targetHeadPitch = rig.id === 'zezen' ? -0.09 : THREE.MathUtils.randFloat(-0.04, 0.06);
+        rig.targetHeadPitch = rig.id === 'zezen' ? -0.09 : rig.id === 'dekdun' ? -0.05 : THREE.MathUtils.randFloat(-0.04, 0.06);
       } else if (Math.random() < 0.4) {
         rig.targetHeadYaw = 0;
         rig.targetHeadPitch = 0;
@@ -1980,8 +2723,62 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       rig.talkWidthScale = damp(rig.talkWidthScale, 1.0, 10.0, dt);
     }
 
-    // Expressions
-    const targetExpr = EXPRESSION_PRESETS[currentExpression];
+    // Expressions (Dek Dun has an upbeat, carefree personality — never gloomy!)
+    const targetExpr: ExpressionParams =
+      rig.id === 'dekdun'
+        ? currentExpression === 'happy'
+          ? EXPRESSION_PRESETS.happy
+          : currentExpression === 'surprised'
+            ? {
+                ...EXPRESSION_PRESETS.surprised,
+                mouthWidth: 0.24,
+                mouthOpen: 0.145,
+                cornerLift: 0.052,
+                cornerRot: 0.62,
+                blushOpacity: 0.44,
+              }
+            : currentExpression === 'angry'
+              ? {
+                  // Playful cheeky grin instead of gloomy/angry frown
+                  browY: 0.655,
+                  browRot: 0.06,
+                  browX: 0.215,
+                  upperLid: 0.04,
+                  lowerLid: 0.3,
+                  eyeScaleY: 0.98,
+                  pupilScale: 1.06,
+                  mouthWidth: 0.26,
+                  mouthOpen: 0.075,
+                  mouthY: 0.228,
+                  cornerLift: 0.055,
+                  cornerRot: 0.65,
+                  cornerX: 0.136,
+                  teethShow: 0.9,
+                  tongueShow: 0.3,
+                  blushOpacity: 0.4,
+                  headTiltX: -0.03,
+                }
+              : {
+                  // Cheerful carefree default grin ("tidak pernah galau")
+                  browY: 0.665,
+                  browRot: 0.11,
+                  browX: 0.22,
+                  upperLid: 0.0,
+                  lowerLid: 0.26,
+                  eyeScaleY: 1.0,
+                  pupilScale: 1.06,
+                  mouthWidth: 0.265,
+                  mouthOpen: 0.085,
+                  mouthY: 0.226,
+                  cornerLift: 0.056,
+                  cornerRot: 0.68,
+                  cornerX: 0.138,
+                  teethShow: 0.85,
+                  tongueShow: 0.4,
+                  blushOpacity: 0.38,
+                  headTiltX: -0.025,
+                }
+        : EXPRESSION_PRESETS[currentExpression];
     (Object.keys(targetExpr) as (keyof ExpressionParams)[]).forEach((key) => {
       rig.faceState[key] = damp(rig.faceState[key], targetExpr[key], 10.0, dt);
     });
@@ -2012,7 +2809,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           ? 0.1
           : rig.id === 'zezen'
             ? 0.08
-            : 0
+            : rig.id === 'dekdun'
+              ? 0.06
+              : 0
         : 0);
 
     // Mouth
@@ -2047,26 +2846,28 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     // Body Kinematics
     const sw = Math.sin(rig.walkPhase);
     const cw = Math.cos(rig.walkPhase);
-    const walkBob = Math.abs(cw) * (rig.id === 'zezen' ? 0.072 : 0.095) - 0.02;
+    const walkBob = Math.abs(cw) * (rig.id === 'zezen' ? 0.072 : rig.id === 'dekdun' ? 0.084 : rig.id === 'omyek' ? 0.105 : 0.095) - 0.02;
     const happyBounce = Math.abs(Math.sin(t * 8.0)) * rig.happyImpulse * 0.14;
     const surpriseHop = rig.surpriseImpulse * 0.11;
+    const carefreeBounce = rig.id === 'dekdun' ? Math.max(0, Math.sin(t * 2.55)) * 0.014 * wIdle : 0;
     const rootY =
       rig.wWalk * walkBob +
       wIdle * (breath * 0.014) +
       rig.wWave * (breath * 0.02 + Math.sin(rig.wavePhase * 0.5) * 0.015) +
       happyBounce +
-      surpriseHop;
+      surpriseHop +
+      carefreeBounce;
     const baseGroundY = activeCharacter === 'all' ? road.roadTopY : 0;
     rig.root.position.y = baseGroundY + Math.max(-0.02, rootY);
 
     rig.contactShadow.position.x = rig.root.position.x;
     rig.contactShadow.position.y = baseGroundY + 0.008;
     rig.contactShadow.position.z = rig.root.position.z;
-    const baseShadowScale = rig.id === 'zezen' ? 0.78 : 1.0;
+    const baseShadowScale = rig.id === 'zezen' ? 0.78 : rig.id === 'dekdun' ? 0.86 : rig.id === 'omyek' ? 1.22 : 1.0;
     const shadowScale = baseShadowScale * (1 - Math.max(0, rootY) * 0.45);
     rig.contactShadow.scale.set(shadowScale, shadowScale, 1);
 
-    const swayAmp = rig.id === 'zezen' ? 0.048 : rig.id === 'risma' ? 0.042 : 0.035;
+    const swayAmp = rig.id === 'zezen' ? 0.048 : rig.id === 'dekdun' ? 0.045 : rig.id === 'risma' ? 0.042 : rig.id === 'omyek' ? 0.028 : 0.035;
     rig.hipsGroup.position.x = wIdle * (breathSlow * swayAmp) + rig.wWalk * (sw * 0.025) + rig.wWave * 0.03;
     rig.hipsGroup.rotation.y = rig.wWalk * (sw * 0.14) + wIdle * (breathSlow * 0.03) + rig.wWave * -0.06;
     rig.hipsGroup.rotation.z = wIdle * (breathSlow * 0.025) + rig.wWalk * (cw * 0.045) + rig.wWave * 0.04;
@@ -2086,10 +2887,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       rig.wWalk * (Math.abs(cw) * 0.04);
     rig.headGroup.rotation.z =
       rig.wWave * (-0.11 + Math.sin(rig.wavePhase * 0.5) * 0.04) +
-      wIdle * (breathSlow * (rig.id === 'zezen' ? 0.06 : rig.id === 'risma' ? 0.05 : 0.035)) +
-      (currentExpression === 'happy' ? Math.sin(t * 2.2) * 0.04 : 0);
+      wIdle * (breathSlow * (rig.id === 'zezen' ? 0.06 : rig.id === 'dekdun' ? 0.055 : rig.id === 'risma' ? 0.05 : rig.id === 'omyek' ? 0.028 : 0.035)) +
+      (currentExpression === 'happy' || rig.id === 'dekdun' ? Math.sin(t * 2.2) * 0.04 : 0);
 
-    // Arms (Risma waves with her left outer hand when Semua so hands never collide!)
+    // Arms
     const useLeftWave = activeCharacter === 'all' && rig.id === 'risma';
     const lTalk = rigTalking && !rig.talkPause ? Math.sin(t * 5.8) * 0.14 : 0;
     const rTalk = rigTalking && !rig.talkPause ? Math.sin(t * 5.8 + 1.4) * 0.16 : 0;
@@ -2144,20 +2945,37 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     // Legs
     const lKX = rig.wWalk * Math.max(0, -cw * 0.75 + 0.12) + wIdle * 0.04;
     const rKX = rig.wWalk * Math.max(0, cw * 0.75 + 0.12) + wIdle * 0.04;
-    rig.leftLeg.hipJoint.rotation.set(rig.wWalk * (sw * 0.62) + wIdle * -0.02 + rig.wWave * -0.03, 0, wIdle * 0.018 + rig.wWave * 0.05);
-    rig.leftLeg.kneeJoint.rotation.set(lKX, 0, 0);
-    rig.leftLeg.ankleJoint.rotation.set(rig.wWalk * (-sw * 0.25 - lKX * 0.25) + wIdle * -0.02, 0, 0);
 
-    rig.rightLeg.hipJoint.rotation.set(rig.wWalk * (-sw * 0.62) + wIdle * 0.02 + rig.wWave * 0.03, 0, wIdle * -0.018 + rig.wWave * -0.05);
+    rig.leftLeg.hipJoint.rotation.set(
+      rig.wWalk * (sw * 0.62) + wIdle * -0.02 + rig.wWave * -0.03,
+      0,
+      wIdle * 0.018 + rig.wWave * 0.05,
+    );
+    rig.leftLeg.kneeJoint.rotation.set(lKX, 0, 0);
+    rig.leftLeg.ankleJoint.rotation.set(
+      rig.wWalk * (-sw * 0.25 - lKX * 0.25) + wIdle * -0.02,
+      0,
+      0,
+    );
+
+    rig.rightLeg.hipJoint.rotation.set(
+      rig.wWalk * (-sw * 0.62) + wIdle * 0.02 + rig.wWave * 0.03,
+      0,
+      wIdle * -0.018 + rig.wWave * -0.05,
+    );
     rig.rightLeg.kneeJoint.rotation.set(rKX, 0, 0);
-    rig.rightLeg.ankleJoint.rotation.set(rig.wWalk * (sw * 0.25 - rKX * 0.25) + wIdle * -0.02, 0, 0);
+    rig.rightLeg.ankleJoint.rotation.set(
+      rig.wWalk * (sw * 0.25 - rKX * 0.25) + wIdle * -0.02,
+      0,
+      0,
+    );
   };
 
   const applyActiveCharacter = (id: CharacterId) => {
     activeCharacter = id;
     if (id === 'bayu') {
       setRigVisible(bayu, true); bayu.targetX = 0; bayu.targetZ = 0; bayu.targetRotY = 0;
-      setRigVisible(risma, false); setRigVisible(zezen, false);
+      setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
       scoopy.root.visible = false;
       car.root.visible = false;
       road.root.visible = false;
@@ -2165,7 +2983,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       updateShadowBounds('small');
     } else if (id === 'risma') {
       setRigVisible(risma, true); risma.targetX = 0; risma.targetZ = 0; risma.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(zezen, false);
+      setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
       scoopy.root.visible = false;
       car.root.visible = false;
       road.root.visible = false;
@@ -2173,14 +2991,30 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       updateShadowBounds('small');
     } else if (id === 'zezen') {
       setRigVisible(zezen, true); zezen.targetX = 0; zezen.targetZ = 0; zezen.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+      scoopy.root.visible = false;
+      car.root.visible = false;
+      road.root.visible = false;
+      luxuryHouse.root.visible = false;
+      updateShadowBounds('small');
+    } else if (id === 'dekdun') {
+      setRigVisible(dekdun, true); dekdun.targetX = 0; dekdun.targetZ = 0; dekdun.targetRotY = 0;
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false);
+      scoopy.root.visible = false;
+      car.root.visible = false;
+      road.root.visible = false;
+      luxuryHouse.root.visible = false;
+      updateShadowBounds('small');
+    } else if (id === 'omyek') {
+      setRigVisible(omyek, true); omyek.targetX = 0; omyek.targetZ = 0; omyek.targetRotY = 0;
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false);
       scoopy.root.visible = false;
       car.root.visible = false;
       road.root.visible = false;
       luxuryHouse.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'scoopy') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
       scoopy.root.visible = true;
       scoopy.targetX = 0; scoopy.targetZ = 0; scoopy.targetRotY = 0.56;
       car.root.visible = false;
@@ -2188,7 +3022,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       luxuryHouse.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'mobil') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
       scoopy.root.visible = false;
       car.root.visible = true;
       car.targetX = 0; car.targetZ = 0; car.targetRotY = 0.52;
@@ -2196,25 +3030,27 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       luxuryHouse.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'jalan') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
       scoopy.root.visible = false;
       car.root.visible = false;
       road.root.visible = true;
       luxuryHouse.root.visible = false;
       updateShadowBounds('wide');
     } else if (id === 'rumah') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
       scoopy.root.visible = false;
       car.root.visible = false;
       road.root.visible = false;
       luxuryHouse.root.visible = true;
       updateShadowBounds('medium');
     } else {
-      setRigVisible(bayu, true); bayu.targetX = -5.4; bayu.targetZ = 1.5; bayu.targetRotY = 0.14;
-      setRigVisible(zezen, true); zezen.targetX = -4.0; zezen.targetZ = 1.85; zezen.targetRotY = 0;
-      setRigVisible(risma, true); risma.targetX = -2.6; risma.targetZ = 1.5; risma.targetRotY = -0.14;
+      setRigVisible(bayu, true); bayu.targetX = -6.0; bayu.targetZ = 1.45; bayu.targetRotY = 0.14;
+      setRigVisible(zezen, true); zezen.targetX = -4.75; zezen.targetZ = 1.95; zezen.targetRotY = 0.05;
+      setRigVisible(omyek, true); omyek.targetX = -3.35; omyek.targetZ = 1.25; omyek.targetRotY = 0.02;
+      setRigVisible(dekdun, true); dekdun.targetX = -2.05; dekdun.targetZ = 1.85; dekdun.targetRotY = -0.05;
+      setRigVisible(risma, true); risma.targetX = -0.85; risma.targetZ = 1.45; risma.targetRotY = -0.14;
       scoopy.root.visible = true;
-      scoopy.targetX = -7.9; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
+      scoopy.targetX = -8.5; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
       car.root.visible = true;
       car.targetX = 4.6; car.targetZ = -1.25; car.targetRotY = 1.54;
       road.root.visible = true;
@@ -2293,7 +3129,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           ? 2.15
           : activeCharacter === 'zezen'
             ? 0.8
-            : 1.0;
+            : activeCharacter === 'dekdun'
+              ? 0.86
+              : activeCharacter === 'omyek'
+                ? 1.18
+                : 1.0;
     const nextRingScale = damp(scaleRing.scale.x, ringScaleTarget, 6.0, dt);
     scaleRing.scale.setScalar(nextRingScale);
 
@@ -2348,6 +3188,13 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       camera.position.y = Math.max(1.5, Math.min(185, camera.position.y));
     }
 
+    // Drifting voxel clouds in the sky
+    for (let i = 0; i < cloudsGroup.children.length; i++) {
+      const c = cloudsGroup.children[i];
+      c.position.x += dt * 1.5;
+      if (c.position.x > 220) c.position.x = -220;
+    }
+
     // Alternating conversation turns when speaking in Semua mode!
     if (isTalking && activeCharacter === 'all') {
       speakerSwitchTimer -= dt;
@@ -2361,10 +3208,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const bayuTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'bayu');
     const rismaTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'risma');
     const zezenTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'zezen');
+    const dekdunTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'dekdun');
+    const omyekTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'omyek');
 
     if (bayu.root.visible) updateRig(bayu, dt, bayuTalk);
     if (risma.root.visible) updateRig(risma, dt, rismaTalk);
     if (zezen.root.visible) updateRig(zezen, dt, zezenTalk);
+    if (dekdun.root.visible) updateRig(dekdun, dt, dekdunTalk);
+    if (omyek.root.visible) updateRig(omyek, dt, omyekTalk);
 
     const vehicleGroundY = activeCharacter === 'all' ? road.roadTopY : 0;
     if (scoopy.root.visible) {
@@ -2404,7 +3255,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     }
 
     if (road.root.visible) {
-      road.update(dt, elapsedTime, currentTheme === 'dark' || currentPose === 'walk');
+      const isLampsOn = currentTheme === 'dark' || currentPose === 'walk' || currentTimeOfDay === 'malam';
+      road.update(dt, elapsedTime, isLampsOn);
     }
     if (luxuryHouse.root.visible) {
       luxuryHouse.update(dt, elapsedTime, currentTheme === 'dark' || currentPose === 'walk');
@@ -2458,7 +3310,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
             ? 'risma'
             : activeCharacter === 'zezen'
               ? 'zezen'
-              : 'bayu';
+              : activeCharacter === 'dekdun'
+                ? 'dekdun'
+                : activeCharacter === 'omyek'
+                  ? 'omyek'
+                  : 'bayu';
         speakerSwitchTimer = 2.6;
         rigs.forEach((rig) => {
           rig.talkPause = false;

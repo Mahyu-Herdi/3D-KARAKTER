@@ -865,6 +865,14 @@ export function buildRoadProp(
     roadTopY: ROAD_TOP_Y,
     update(dt: number, elapsedTime: number, lampOn: boolean) {
       village.update(dt, elapsedTime, lampOn);
+      const targetEmissive = lampOn ? 2.8 : 0.0;
+      const targetGlow = lampOn ? 0.38 : 0.0;
+      const targetLight = lampOn ? 1.85 : 0.0;
+      lampMat.emissiveIntensity = THREE.MathUtils.damp(lampMat.emissiveIntensity, targetEmissive, 5.0, dt);
+      glowMat.opacity = THREE.MathUtils.damp(glowMat.opacity, targetGlow, 5.0, dt);
+      for (let i = 0; i < lampLights.length; i++) {
+        lampLights[i].intensity = THREE.MathUtils.damp(lampLights[i].intensity, targetLight, 5.0, dt);
+      }
     },
     dispose() {
       village.dispose();
