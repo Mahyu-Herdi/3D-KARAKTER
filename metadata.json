@@ -1,0 +1,6 @@
+{
+  "name": "Karakter Voxel 3D",
+  "description": "Karakter 3D bergaya Roblox/Minecraft dengan hierarchical rigging, wajah ekspresif, animasi prosedural, lip-sync, dan ekspor file HTML mandiri (Three.js CDN).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
