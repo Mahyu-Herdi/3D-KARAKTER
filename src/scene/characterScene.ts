@@ -1061,7 +1061,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     return mesh;
   }
 
-  // Helper: stylize attached ERBEA Coffee Shop logo (/assets/aistudio/icon_c8eca378.png)
+  // Helper: stylize ERBEA Coffee Shop logo (/assets/erbea/erbea-logo.png)
   // into a crisp screen-printed voxel/animated chest graphic blended with fabric weave.
   function createStylizedErbeaLogoTexture(): THREE.CanvasTexture {
     const W = 512;
@@ -1209,12 +1209,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
       tex.needsUpdate = true;
     };
-    img.src = '/assets/aistudio/icon_c8eca378.png';
+    img.src = '/assets/erbea/erbea-logo.png';
 
     return trackTex(tex);
   }
 
-  // Helper: stylize attached ERBEA astronaut/rocket back artwork (/assets/aistudio/24775_bddd3b35.png)
+  // Helper: stylize ERBEA astronaut/rocket back artwork (/assets/erbea/erbea-astronaut.png)
   // Auto-crops margins, removes white/empty background cleanly, applies subtle voxel quantization
   // and fabric weave so the artwork is printed directly onto Bayu's espresso-charcoal shirt back.
   function createStylizedErbeaBackTexture(): THREE.CanvasTexture {
@@ -1399,7 +1399,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
       tex.needsUpdate = true;
     };
-    img.src = '/assets/aistudio/24775_bddd3b35.png';
+    img.src = '/assets/erbea/erbea-astronaut.png';
 
     return trackTex(tex);
   }
