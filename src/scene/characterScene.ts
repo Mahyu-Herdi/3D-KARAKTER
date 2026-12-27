@@ -562,8 +562,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const scoopyTarget = new THREE.Vector3(0, 1.25, 0);
   const trioCamPos = new THREE.Vector3(-2.6, 4.3, 17.6);
   const trioTarget = new THREE.Vector3(-4.2, 1.65, 1.2);
-  const seramCamPos = new THREE.Vector3(0.4, 3.8, 16.5);
-  const seramTarget = new THREE.Vector3(0, 1.65, 0.2);
+  const seramCamPos = new THREE.Vector3(0.0, 4.6, 20.8);
+  const seramTarget = new THREE.Vector3(-0.4, 2.0, 0.2);
   const pocongCamPos = new THREE.Vector3(3.1, 2.5, 6.4);
   const pocongTarget = new THREE.Vector3(0, 1.6, 0);
   const kuntilanakCamPos = new THREE.Vector3(3.2, 2.6, 6.7);
@@ -578,6 +578,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const anjingTarget = new THREE.Vector3(0, 0.72, 0.15);
   const kingkongCamPos = new THREE.Vector3(5.2, 3.8, 10.6);
   const kingkongTarget = new THREE.Vector3(0, 1.95, 0.1);
+  const tuyulCamPos = new THREE.Vector3(2.3, 1.55, 4.4);
+  const tuyulTarget = new THREE.Vector3(0, 0.88, 0);
+  const maopCamPos = new THREE.Vector3(6.8, 4.4, 13.8);
+  const maopTarget = new THREE.Vector3(0, 2.45, 0.15);
   const armadaCamPos = new THREE.Vector3(3.5, 16.5, 58.0);
   const armadaTarget = new THREE.Vector3(1.2, 6.2, 0.5);
   const ufoCamPos = new THREE.Vector3(4.8 * UFO_SCALE, 3.9 * UFO_SCALE, 8.2 * UFO_SCALE);
@@ -619,6 +623,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (id === 'alien') return [alienCamPos, alienTarget];
     if (id === 'anjing') return [anjingCamPos, anjingTarget];
     if (id === 'kingkong') return [kingkongCamPos, kingkongTarget];
+    if (id === 'tuyul') return [tuyulCamPos, tuyulTarget];
+    if (id === 'maop') return [maopCamPos, maopTarget];
     if (id === 'armada') return [armadaCamPos, armadaTarget];
     if (id === 'ufo') return [ufoCamPos, ufoTarget];
     if (id === 'roket') {
@@ -2862,13 +2868,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   };
   const layoutHorrorGroup = (snap: boolean) => {
     const spots: Record<HorrorRig['id'], [number, number, number]> = {
-      pocong: [-5.6, 1.35, 0.28],
-      kuntilanak: [-4.1, -0.75, 0.22],
-      suster: [-2.15, 1.85, 0.12],
-      kingkong: [0.0, -1.65, 0.0],
-      zombie: [2.25, 1.45, -0.12],
-      alien: [4.15, -0.65, -0.22],
-      anjing: [5.15, 1.85, -0.28],
+      pocong: [-7.5, 1.35, 0.30],
+      kuntilanak: [-5.9, -0.65, 0.24],
+      kingkong: [-3.3, -1.75, 0.16],
+      maop: [-0.2, -2.55, 0.0],
+      suster: [-2.35, 1.95, 0.12],
+      tuyul: [0.15, 2.35, 0.04],
+      zombie: [2.55, 1.55, -0.12],
+      alien: [3.5, -1.55, -0.18],
+      anjing: [5.45, 1.75, -0.26],
     };
     horrorGroup.rigs.forEach((hr) => {
       const [tx, tz, tr] = spots[hr.id];

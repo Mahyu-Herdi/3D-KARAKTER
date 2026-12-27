@@ -1611,6 +1611,8 @@ const DOWNLOAD_FILENAMES: Record<DownloadableHtmlId, string> = {
   alien: 'alien-3d.html',
   anjing: 'anjing-gila-3d.html',
   kingkong: 'kingkong-gila-3d.html',
+  tuyul: 'tuyul-3d.html',
+  maop: 'maop-3d.html',
   armada: 'kelompok-armada-3d.html',
   ufo: 'ufo-3d.html',
   roket: 'pesawat-angkasa-erbea-3d.html',

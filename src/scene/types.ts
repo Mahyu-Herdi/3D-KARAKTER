@@ -5,7 +5,9 @@ export type HorrorCharacterId =
   | 'suster'
   | 'alien'
   | 'anjing'
-  | 'kingkong';
+  | 'kingkong'
+  | 'tuyul'
+  | 'maop';
 
 export type ArmadaId = 'ufo' | 'roket' | 'astronot' | 'robot';
 
@@ -91,6 +93,8 @@ export const HORROR_IDS: HorrorCharacterId[] = [
   'alien',
   'anjing',
   'kingkong',
+  'tuyul',
+  'maop',
 ];
 
 export const ARMADA_IDS: ArmadaId[] = ['ufo', 'roket', 'astronot', 'robot'];
@@ -151,6 +155,8 @@ export const HORROR_CHARACTERS: CharacterMeta[] = [
   { id: 'alien', label: 'Alien' },
   { id: 'anjing', label: 'Anjing Gila' },
   { id: 'kingkong', label: 'Kingkong Gila' },
+  { id: 'tuyul', label: 'Tuyul' },
+  { id: 'maop', label: 'Maop' },
 ];
 
 export const ARMADA_ITEMS: CharacterMeta[] = [

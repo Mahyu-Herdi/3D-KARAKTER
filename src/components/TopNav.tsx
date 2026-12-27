@@ -39,6 +39,8 @@ const HTML_LABELS: Record<DownloadableHtmlId, string> = {
   alien: 'HTML Alien',
   anjing: 'HTML Anjing Gila',
   kingkong: 'HTML Kingkong',
+  tuyul: 'HTML Tuyul',
+  maop: 'HTML Maop',
   armada: 'Semua Armada (Kelompok)',
   ufo: 'HTML UFO',
   roket: 'HTML Pesawat Angkasa ERBEA',

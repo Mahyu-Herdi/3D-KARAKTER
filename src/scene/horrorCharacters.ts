@@ -1197,6 +1197,393 @@ export function buildHorrorGroup(
     };
   }
 
+  // =========================================================================
+  // 8. TUYUL (Anak bayi hantu kecil, lebih mungil dari Zezen)
+  // =========================================================================
+  function buildTuyul(): HorrorRig {
+    const root = new THREE.Group();
+    root.name = 'Seram_Tuyul';
+    scene.add(root);
+    const contactShadow = makeShadow(0.68, 0.68);
+
+    const matSkin = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: trackTex(
+          makeGrimeTexture('#b8c3b1', ['rgba(94,104,88,0.34)', 'rgba(66,76,62,0.28)'], maxAniso, 9801, {
+            blotchCount: 28,
+            stripes: 'skin',
+          }),
+        ),
+        roughness: 0.72,
+      }),
+    );
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x8e9987, roughness: 0.78 }));
+    const matDiaper = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: trackTex(
+          makeGrimeTexture('#dad3c2', ['rgba(108,96,76,0.32)', 'rgba(78,70,56,0.24)'], maxAniso, 9811, {
+            blotchCount: 26,
+            stripes: 'cloth',
+          }),
+        ),
+        roughness: 0.9,
+      }),
+    );
+    const matDiaperBand = trackMat(new THREE.MeshStandardMaterial({ color: 0x8a8373, roughness: 0.92 }));
+    const matEyeWhite = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9e0d5, roughness: 0.35 }));
+    const matHair = trackMat(new THREE.MeshStandardMaterial({ color: 0x202220, roughness: 0.95 }));
+
+    const hipsGroup = new THREE.Group();
+    hipsGroup.position.set(0, 0.46, 0);
+    root.add(hipsGroup);
+
+    // Chubby short baby legs resting flush at y = 0 (0.46 - 0.46 = 0)
+    const buildLeg = (side: 1 | -1) => {
+      const lj = new THREE.Group();
+      lj.position.set(side * 0.16, 0.0, 0);
+      hipsGroup.add(lj);
+      addBox(lj, 0.22, 0.22, 0.22, matSkin, 0, -0.11, 0, 0.06);
+      addBox(lj, 0.19, 0.18, 0.19, matSkinDark, 0, -0.29, 0.01, 0.05);
+      addBox(lj, 0.21, 0.10, 0.30, matSkin, 0, -0.41, 0.06, 0.04);
+      return lj;
+    };
+    const legL = buildLeg(1);
+    const legR = buildLeg(-1);
+
+    // Diaper / worn white baby shorts
+    addBox(hipsGroup, 0.56, 0.24, 0.44, matDiaper, 0, 0.06, 0, 0.07);
+    addBox(hipsGroup, 0.58, 0.06, 0.46, matDiaperBand, 0, 0.16, 0, 0.02);
+
+    // Plump little baby torso
+    const spineGroup = new THREE.Group();
+    spineGroup.position.set(0, 0.16, 0);
+    hipsGroup.add(spineGroup);
+    addBox(spineGroup, 0.52, 0.46, 0.38, matSkin, 0, 0.21, 0.02, 0.09);
+    addBox(spineGroup, 0.42, 0.24, 0.16, matSkin, 0, 0.14, 0.18, 0.06); // baby belly
+    addBox(spineGroup, 0.07, 0.06, 0.04, matSkinDark, 0, 0.12, 0.26, 0.015); // belly button
+
+    // Stubby little baby arms
+    const buildArm = (side: 1 | -1) => {
+      const sg = new THREE.Group();
+      sg.position.set(side * 0.33, 0.34, 0.02);
+      spineGroup.add(sg);
+      addBox(sg, 0.16, 0.24, 0.16, matSkin, 0, -0.10, 0, 0.05);
+      const eg = new THREE.Group();
+      eg.position.set(0, -0.22, 0);
+      sg.add(eg);
+      addBox(eg, 0.14, 0.20, 0.14, matSkinDark, 0, -0.09, 0.01, 0.045);
+      addBox(eg, 0.15, 0.12, 0.15, matSkin, 0, -0.21, 0.02, 0.04);
+      return { sg, eg };
+    };
+    const armL = buildArm(1);
+    const armR = buildArm(-1);
+
+    // Oversized bald baby head (height total: 0.46 + 0.16 + 0.42 + 0.76 = 1.80, smaller than Zezen ~2.5)
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.42, 0.02);
+    spineGroup.add(headGroup);
+    addBox(headGroup, 0.80, 0.76, 0.76, matSkin, 0, 0.38, 0, 0.16);
+    // Pointy little ears
+    addBox(headGroup, 0.10, 0.20, 0.14, matSkinDark, -0.43, 0.34, 0, 0.03, 0, 0, 0.28);
+    addBox(headGroup, 0.10, 0.20, 0.14, matSkinDark, 0.43, 0.34, 0, 0.03, 0, 0, -0.28);
+    // Few wispy stray baby hairs
+    addBox(headGroup, 0.06, 0.14, 0.06, matHair, -0.05, 0.79, 0.04, 0.02, 0, 0, 0.22);
+    addBox(headGroup, 0.05, 0.11, 0.05, matHair, 0.06, 0.78, -0.02, 0.02, 0, 0, -0.28);
+    // Huge eerie eyes + tiny glowing yellow pinpoint pupils
+    [-0.19, 0.19].forEach((ex) => {
+      addBox(headGroup, 0.25, 0.24, 0.06, matVoidBlack, ex, 0.39, 0.36, 0.03);
+      addBox(headGroup, 0.19, 0.19, 0.05, matEyeWhite, ex, 0.39, 0.38, 0.025);
+      addBox(headGroup, 0.13, 0.13, 0.05, matVoidBlack, ex, 0.38, 0.395, 0.02);
+      addBox(headGroup, 0.05, 0.05, 0.04, matGlowYellow, ex, 0.39, 0.415, 0.01);
+    });
+    // Tiny nose & mischievous fanged grin
+    addBox(headGroup, 0.09, 0.06, 0.05, matSkinDark, 0, 0.27, 0.38, 0.02);
+    const mouth = addBox(headGroup, 0.34, 0.11, 0.06, matVoidBlack, 0, 0.16, 0.36, 0.02);
+    addBox(headGroup, 0.055, 0.075, 0.04, matBone, -0.10, 0.18, 0.39, 0.01);
+    addBox(headGroup, 0.055, 0.075, 0.04, matBone, 0.10, 0.18, 0.39, 0.01);
+
+    return {
+      id: 'tuyul',
+      root,
+      contactShadow,
+      baseShadowScaleX: 0.68,
+      baseShadowScaleZ: 0.68,
+      targetX: 0,
+      targetZ: 0,
+      targetRotY: 0,
+      update(dt, elapsed, pose, expr, talking) {
+        const t = elapsed;
+        if (pose === 'walk') {
+          const w = t * 8.2;
+          hipsGroup.position.y = damp(hipsGroup.position.y, 0.46 + Math.abs(Math.sin(w)) * 0.09, 12, dt);
+          legL.rotation.x = damp(legL.rotation.x, Math.sin(w) * 0.68, 14, dt);
+          legR.rotation.x = damp(legR.rotation.x, -Math.sin(w) * 0.68, 14, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, 0.26, 10, dt);
+          spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(w) * 0.12, 10, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, -0.65 - Math.sin(w) * 0.45, 12, dt);
+          armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.65 + Math.sin(w) * 0.45, 12, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, 0.35, 10, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.35, 10, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.45, 10, dt);
+          armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.45, 10, dt);
+        } else if (pose === 'wave') {
+          const g = t * 7.5;
+          hipsGroup.position.y = damp(hipsGroup.position.y, 0.44 + Math.abs(Math.sin(g)) * 0.06, 10, dt);
+          legL.rotation.x = damp(legL.rotation.x, -0.18, 10, dt);
+          legR.rotation.x = damp(legR.rotation.x, 0.18, 10, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, 0.16, 10, dt);
+          spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(g) * 0.14, 10, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, -1.55 + Math.sin(g) * 0.28, 12, dt);
+          armR.sg.rotation.x = damp(armR.sg.rotation.x, -1.55 - Math.sin(g) * 0.28, 12, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, 0.28, 10, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.28, 10, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.32, 10, dt);
+          armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.32, 10, dt);
+        } else {
+          hipsGroup.position.y = damp(hipsGroup.position.y, 0.45 + Math.sin(t * 2.8) * 0.025, 8, dt);
+          legL.rotation.x = damp(legL.rotation.x, -0.08, 8, dt);
+          legR.rotation.x = damp(legR.rotation.x, 0.08, 8, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, 0.14 + Math.sin(t * 2.2) * 0.04, 8, dt);
+          spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(t * 1.9) * 0.05, 8, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, -0.38 + Math.sin(t * 2.5) * 0.08, 8, dt);
+          armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.38 - Math.sin(t * 2.5) * 0.08, 8, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, 0.22, 8, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.22, 8, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.58, 8, dt);
+          armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.58, 8, dt);
+        }
+        headGroup.rotation.y = damp(headGroup.rotation.y, Math.sin(t * 1.65) * 0.34, 8, dt);
+        headGroup.rotation.z = damp(headGroup.rotation.z, Math.sin(t * 2.1) * 0.10, 8, dt);
+        mouth.scale.y = damp(
+          mouth.scale.y,
+          talking ? 1.2 + Math.abs(Math.sin(t * 15)) * 1.1 : expr === 'surprised' ? 1.9 : expr === 'angry' ? 1.4 : 1.0,
+          14,
+          dt,
+        );
+      },
+    };
+  }
+
+  // =========================================================================
+  // 9. MAOP (Makhluk besar seram, bahu lebar, mata gede menyala, bertaring)
+  // =========================================================================
+  function buildMaop(): HorrorRig {
+    const root = new THREE.Group();
+    root.name = 'Seram_Maop';
+    scene.add(root);
+    const contactShadow = makeShadow(2.45, 2.05);
+
+    const matHide = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: trackTex(
+          makeGrimeTexture(
+            '#2d242a',
+            ['rgba(14,10,12,0.68)', 'rgba(72,40,46,0.42)', 'rgba(84,18,18,0.22)'],
+            maxAniso,
+            9901,
+            { blotchCount: 52, bottomMud: true, stripes: 'fur' },
+          ),
+        ),
+        roughness: 0.9,
+      }),
+    );
+    const matHideDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x191318, roughness: 0.95 }));
+    const matChest = trackMat(new THREE.MeshStandardMaterial({ color: 0x4b353c, roughness: 0.84 }));
+    const matLoin = trackMat(new THREE.MeshStandardMaterial({ color: 0x221b18, roughness: 0.96 }));
+    const matEyeBig = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xff4224,
+        emissive: 0xd91f0b,
+        emissiveIntensity: 2.15,
+        roughness: 0.12,
+      }),
+    );
+    const matEyeCore = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfff07a,
+        emissive: 0xffbe1f,
+        emissiveIntensity: 2.4,
+        roughness: 0.1,
+      }),
+    );
+    const matMaw = trackMat(new THREE.MeshStandardMaterial({ color: 0x0d0608, roughness: 0.95 }));
+
+    const hipsGroup = new THREE.Group();
+    hipsGroup.position.set(0, 1.48, 0);
+    root.add(hipsGroup);
+
+    // Massive monstrous legs grounded flush at y = 0 (1.48 - 1.48 = 0)
+    const buildLeg = (side: 1 | -1) => {
+      const lj = new THREE.Group();
+      lj.position.set(side * 0.72, -0.06, 0);
+      hipsGroup.add(lj);
+      addBox(lj, 0.70, 0.84, 0.74, matHide, 0, -0.34, 0, 0.11);
+      addBox(lj, 0.42, 0.24, 0.22, matHideDark, 0, -0.68, 0.34, 0.05);
+      addBox(lj, 0.74, 0.68, 0.76, matHideDark, 0, -0.94, 0.02, 0.10);
+      // Giant clawed feet resting flush at y = 0 (-0.06 - 1.42 = -1.48)
+      addBox(lj, 0.84, 0.30, 1.12, matHide, 0, -1.27, 0.20, 0.07);
+      [-0.24, 0, 0.24].forEach((cx) => {
+        addBox(lj, 0.12, 0.14, 0.26, matBone, cx, -1.33, 0.82, 0.02, 0.24, 0, 0);
+      });
+      return lj;
+    };
+    const legL = buildLeg(1);
+    const legR = buildLeg(-1);
+
+    // Tattered dark loincloth
+    addBox(hipsGroup, 1.98, 0.56, 1.18, matHideDark, 0, 0.04, 0, 0.1);
+    addBox(hipsGroup, 1.38, 0.62, 0.24, matLoin, 0, -0.18, 0.58, 0.04);
+    addBox(hipsGroup, 1.28, 0.54, 0.22, matLoin, 0, -0.16, -0.58, 0.04);
+
+    // Towering hulking hunched torso
+    const spineGroup = new THREE.Group();
+    spineGroup.position.set(0, 0.12, -0.06);
+    hipsGroup.add(spineGroup);
+    addBox(spineGroup, 2.46, 1.88, 1.42, matHide, 0, 0.98, 0, 0.2);
+    addBox(spineGroup, 1.84, 1.12, 0.38, matChest, 0, 1.16, 0.62, 0.12);
+    // Hump & dorsal bone spikes
+    addBox(spineGroup, 2.02, 0.82, 0.94, matHideDark, 0, 1.86, -0.34, 0.16);
+    for (let si = 0; si < 4; si++) {
+      addBox(
+        spineGroup,
+        0.22,
+        0.38 - si * 0.04,
+        0.26,
+        matBone,
+        0,
+        1.98 - si * 0.36,
+        -0.78 - (si === 0 ? 0.02 : 0),
+        0.04,
+        -0.45,
+        0,
+        0,
+      );
+    }
+
+    // Long terrifying clawed arms
+    const buildArm = (side: 1 | -1) => {
+      const sg = new THREE.Group();
+      sg.position.set(side * 1.56, 1.62, 0.08);
+      spineGroup.add(sg);
+      addBox(sg, 0.94, 0.84, 0.92, matHideDark, 0, 0.12, 0, 0.16);
+      addBox(sg, 0.22, 0.34, 0.22, matBone, side * 0.36, 0.56, 0, 0.04, 0, 0, side * -0.45);
+      addBox(sg, 0.78, 1.18, 0.78, matHide, 0, -0.68, 0, 0.12);
+      const eg = new THREE.Group();
+      eg.position.set(0, -1.26, 0);
+      sg.add(eg);
+      addBox(eg, 0.86, 1.26, 0.86, matHideDark, 0, -0.58, 0.06, 0.13);
+      addBox(eg, 0.78, 0.56, 0.74, matHide, 0, -1.30, 0.10, 0.11);
+      [-0.22, 0, 0.22].forEach((cx) => {
+        addBox(eg, 0.11, 0.42, 0.14, matBone, cx, -1.66, 0.28, 0.02, 0.38, 0, 0);
+      });
+      return { sg, eg };
+    };
+    const armL = buildArm(1);
+    const armR = buildArm(-1);
+
+    // Huge scary head (total height ~4.95 units!) with GIANT glowing eyes & MASSIVE fangs
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 2.02, 0.42);
+    spineGroup.add(headGroup);
+    addBox(headGroup, 1.44, 1.24, 1.24, matHide, 0, 0.62, 0, 0.18);
+    // Jagged dark skull crest & side horns
+    addBox(headGroup, 1.16, 0.42, 0.94, matHideDark, 0, 1.24, -0.10, 0.12);
+    addBox(headGroup, 0.24, 0.64, 0.24, matBone, -0.68, 1.22, 0.02, 0.05, 0.12, 0, 0.48);
+    addBox(headGroup, 0.24, 0.64, 0.24, matBone, 0.68, 1.22, 0.02, 0.05, 0.12, 0, -0.48);
+    // Heavy angry brow ridge
+    addBox(headGroup, 1.38, 0.24, 0.34, matHideDark, 0, 0.98, 0.56, 0.06);
+
+    // GIANT glowing scary eyes
+    [-0.36, 0.36].forEach((ex) => {
+      addBox(headGroup, 0.44, 0.40, 0.12, matVoidBlack, ex, 0.72, 0.58, 0.06);
+      addBox(headGroup, 0.36, 0.32, 0.12, matEyeBig, ex, 0.72, 0.62, 0.05);
+      addBox(headGroup, 0.17, 0.17, 0.08, matEyeCore, ex, 0.72, 0.67, 0.03);
+    });
+
+    // Upper mouth cavity & MASSIVE downward-curving upper fangs
+    addBox(headGroup, 1.04, 0.30, 0.46, matMaw, 0, 0.32, 0.50, 0.05);
+    addBox(headGroup, 0.15, 0.48, 0.15, matBone, -0.34, 0.16, 0.72, 0.03, 0.14, 0, 0.06);
+    addBox(headGroup, 0.15, 0.48, 0.15, matBone, 0.34, 0.16, 0.72, 0.03, 0.14, 0, -0.06);
+    [-0.18, 0, 0.18].forEach((tx) => {
+      addBox(headGroup, 0.10, 0.18, 0.09, matBone, tx, 0.32, 0.70, 0.02);
+    });
+
+    // Articulated heavy lower jaw with MASSIVE upward tusks
+    const jaw = new THREE.Group();
+    jaw.position.set(0, 0.24, 0.38);
+    headGroup.add(jaw);
+    addBox(jaw, 1.12, 0.36, 0.76, matHideDark, 0, -0.14, 0.24, 0.07);
+    addBox(jaw, 0.13, 0.38, 0.13, matBone, -0.38, 0.14, 0.54, 0.025, -0.12, 0, -0.08);
+    addBox(jaw, 0.13, 0.38, 0.13, matBone, 0.38, 0.14, 0.54, 0.025, -0.12, 0, 0.08);
+    [-0.20, 0, 0.20].forEach((tx) => {
+      addBox(jaw, 0.09, 0.15, 0.08, matBone, tx, 0.08, 0.52, 0.02);
+    });
+
+    return {
+      id: 'maop',
+      root,
+      contactShadow,
+      baseShadowScaleX: 2.45,
+      baseShadowScaleZ: 2.05,
+      targetX: 0,
+      targetZ: 0,
+      targetRotY: 0,
+      update(dt, elapsed, pose, expr, talking) {
+        const t = elapsed;
+        if (pose === 'wave') {
+          hipsGroup.position.y = damp(hipsGroup.position.y, 1.44, 8, dt);
+          legL.rotation.x = damp(legL.rotation.x, -0.16, 8, dt);
+          legR.rotation.x = damp(legR.rotation.x, 0.16, 8, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, -0.10 + Math.sin(t * 5) * 0.04, 8, dt);
+          spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(t * 6) * 0.04, 8, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, -2.05 + Math.sin(t * 6) * 0.14, 10, dt);
+          armR.sg.rotation.x = damp(armR.sg.rotation.x, -2.05 - Math.sin(t * 6) * 0.14, 10, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, 0.42, 10, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.42, 10, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.52, 10, dt);
+          armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.52, 10, dt);
+          jaw.rotation.x = damp(jaw.rotation.x, 0.56 + Math.abs(Math.sin(t * 7)) * 0.16, 12, dt);
+        } else if (pose === 'walk') {
+          const w = t * 2.9;
+          hipsGroup.position.y = damp(hipsGroup.position.y, 1.48 + Math.abs(Math.sin(w)) * 0.14, 9, dt);
+          legL.rotation.x = damp(legL.rotation.x, Math.sin(w) * 0.42, 9, dt);
+          legR.rotation.x = damp(legR.rotation.x, -Math.sin(w) * 0.42, 9, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, 0.24, 8, dt);
+          spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(w) * 0.09, 8, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, -0.32 - Math.sin(w) * 0.42, 8, dt);
+          armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.32 + Math.sin(w) * 0.42, 8, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, 0.18, 8, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.18, 8, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.22, 8, dt);
+          armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.22, 8, dt);
+          jaw.rotation.x = damp(jaw.rotation.x, talking ? 0.42 : expr === 'angry' ? 0.48 : 0.22, 12, dt);
+        } else {
+          hipsGroup.position.y = damp(hipsGroup.position.y, 1.48 + Math.sin(t * 1.7) * 0.045, 7, dt);
+          legL.rotation.x = damp(legL.rotation.x, 0, 8, dt);
+          legR.rotation.x = damp(legR.rotation.x, 0, 8, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, 0.16 + Math.sin(t * 1.6) * 0.04, 6, dt);
+          spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(t * 1.1) * 0.04, 6, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, -0.24 + Math.sin(t * 1.5) * 0.07, 6, dt);
+          armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.24 - Math.sin(t * 1.5) * 0.07, 6, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, 0.22, 6, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.22, 6, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.20, 6, dt);
+          armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.20, 6, dt);
+          jaw.rotation.x = damp(
+            jaw.rotation.x,
+            talking ? 0.28 + Math.abs(Math.sin(t * 10)) * 0.34 : expr === 'angry' ? 0.48 : 0.18 + Math.sin(t * 1.7) * 0.06,
+            12,
+            dt,
+          );
+        }
+        matEyeBig.emissiveIntensity = 1.9 + Math.sin(t * 3.8) * 0.35;
+        matEyeCore.emissiveIntensity = 2.2 + Math.sin(t * 4.5) * 0.35;
+        headGroup.rotation.y = damp(headGroup.rotation.y, Math.sin(t * 0.8) * 0.18, 6, dt);
+        headGroup.rotation.z = damp(headGroup.rotation.z, Math.sin(t * 1.3) * 0.05, 6, dt);
+      },
+    };
+  }
+
   const pocong = buildPocong();
   const kuntilanak = buildKuntilanak();
   const zombie = buildZombie();
@@ -1204,8 +1591,20 @@ export function buildHorrorGroup(
   const alien = buildAlien();
   const anjing = buildAnjing();
   const kingkong = buildKingKong();
+  const tuyul = buildTuyul();
+  const maop = buildMaop();
 
-  const rigs: HorrorRig[] = [pocong, kuntilanak, zombie, suster, alien, anjing, kingkong];
+  const rigs: HorrorRig[] = [
+    pocong,
+    kuntilanak,
+    zombie,
+    suster,
+    alien,
+    anjing,
+    kingkong,
+    tuyul,
+    maop,
+  ];
   const byId: Record<HorrorCharacterId, HorrorRig> = {
     pocong,
     kuntilanak,
@@ -1214,6 +1613,8 @@ export function buildHorrorGroup(
     alien,
     anjing,
     kingkong,
+    tuyul,
+    maop,
   };
 
   return {
