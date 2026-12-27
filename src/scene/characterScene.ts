@@ -2,9 +2,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type {
   CharacterController,
   CharacterId,
+  EnvironmentPreset,
   Expression,
   Pose,
   ShipBoardingState,
@@ -12,6 +18,14 @@ import type {
   ThemeMode,
   TimeOfDay,
 } from './types';
+import { buildSkyBodies } from '../environments/skyBodies';
+import { createMountainHorizon } from '../environments/terrainShared';
+import { buildVillageEnvironment } from '../environments/village';
+import { buildCityEnvironment } from '../environments/city';
+import { buildMountainUpgrade } from '../environments/mountainUpgrade';
+import { buildWorldConnector } from '../environments/worldConnector';
+import { buildSolarSystem } from '../props/planets';
+import { buildWeaponsFxSet } from '../props/weaponsFx';
 import {
   isArmadaId,
   isArmadaView,
@@ -170,58 +184,70 @@ const THEME_PALETTES = {
 
 const TIME_PALETTES = {
   siang: {
-    bg: 0x9ec8ea,
-    fog: 0x9ec8ea,
-    floor: 0xdde6ed,
+    bg: 0x8ec3f0,
+    fog: 0xb3d6f5,
+    floor: 0x4b7f40,
     hemiSky: 0xe3f1ff,
-    hemiGround: 0xb3a89a,
-    hemiIntensity: 1.12,
-    keyColor: 0xfff5e6,
+    hemiGround: 0x82946a,
+    hemiIntensity: 1.08,
+    keyColor: 0xfff5e3,
     keyIntensity: 2.35,
     fillColor: 0xc9e0f8,
-    fillIntensity: 0.86,
+    fillIntensity: 0.85,
     rimColor: 0xffffff,
-    rimIntensity: 1.2,
+    rimIntensity: 1.15,
     shadowOpacity: 0.36,
     starOpacity: 0.0,
     sunColor: 0xffe259,
     sunCorona: 0xff9922,
+    fogNear: 90,
+    fogFar: 520,
+    bloomStrength: 0.18,
+    buildingGlow: 0.04,
   },
   sore: {
-    bg: 0xd46f4d,
-    fog: 0xd46f4d,
-    floor: 0xc49d8e,
-    hemiSky: 0xfca57c,
-    hemiGround: 0x5e382b,
-    hemiIntensity: 0.95,
-    keyColor: 0xff8838,
-    keyIntensity: 2.1,
-    fillColor: 0x8a4f6e,
+    bg: 0xdf9064,
+    fog: 0xebb07c,
+    floor: 0x466d3c,
+    hemiSky: 0xfca87c,
+    hemiGround: 0x5c3c2e,
+    hemiIntensity: 0.94,
+    keyColor: 0xff9347,
+    keyIntensity: 2.15,
+    fillColor: 0x7b5c8a,
     fillIntensity: 0.65,
     rimColor: 0xffd099,
     rimIntensity: 1.25,
     shadowOpacity: 0.42,
-    starOpacity: 0.12,
-    sunColor: 0xff6b2b,
-    sunCorona: 0xdb3612,
+    starOpacity: 0.14,
+    sunColor: 0xff8038,
+    sunCorona: 0xdb4218,
+    fogNear: 60,
+    fogFar: 440,
+    bloomStrength: 0.32,
+    buildingGlow: 0.55,
   },
   malam: {
-    bg: 0x0c121c,
-    fog: 0x0c121c,
-    floor: 0x141822,
-    hemiSky: 0x243954,
-    hemiGround: 0x0e1218,
-    hemiIntensity: 0.48,
-    keyColor: 0x9bc2e8,
-    keyIntensity: 0.85,
-    fillColor: 0x1b293d,
-    fillIntensity: 0.35,
-    rimColor: 0x5e8bb5,
-    rimIntensity: 0.75,
-    shadowOpacity: 0.58,
+    bg: 0x0d1529,
+    fog: 0x15223d,
+    floor: 0x1d2b28,
+    hemiSky: 0x263d61,
+    hemiGround: 0x0e141c,
+    hemiIntensity: 0.52,
+    keyColor: 0x9ec4eb,
+    keyIntensity: 0.88,
+    fillColor: 0x1c2b42,
+    fillIntensity: 0.38,
+    rimColor: 0x6290bf,
+    rimIntensity: 0.78,
+    shadowOpacity: 0.56,
     starOpacity: 0.92,
     sunColor: 0x442211,
     sunCorona: 0x221105,
+    fogNear: 50,
+    fogFar: 420,
+    bloomStrength: 0.62,
+    buildingGlow: 1.0,
   },
 };
 
@@ -490,9 +516,35 @@ export interface CreateCharacterSceneOptions {
   initialTheme: ThemeMode;
   initialTimeOfDay?: TimeOfDay;
   initialCharacter?: CharacterId;
+  initialEnvironment?: EnvironmentPreset;
   onContextLost?: () => void;
   onContextRestored?: () => void;
 }
+
+const SaturationShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uSaturation: { value: 1.06 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uSaturation;
+    varying vec2 vUv;
+    void main() {
+      vec4 texel = texture2D(tDiffuse, vUv);
+      float luma = dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722));
+      vec3 saturated = mix(vec3(luma), texel.rgb, uSaturation);
+      gl_FragColor = vec4(max(vec3(0.0), saturated), texel.a);
+    }
+  `,
+};
 
 export function createCharacterScene(options: CreateCharacterSceneOptions): CharacterController {
   const {
@@ -500,6 +552,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     initialTheme,
     initialTimeOfDay = 'siang',
     initialCharacter = 'bayu',
+    initialEnvironment = 'full',
     onContextLost,
     onContextRestored,
   } = options;
@@ -511,7 +564,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.06;
   renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = !isSoftwareGl;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -537,16 +590,62 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const timePalette0 = TIME_PALETTES[initialTimeOfDay];
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(timePalette0.bg);
-  scene.fog = new THREE.Fog(timePalette0.fog, 28, 72);
+  scene.fog = new THREE.Fog(timePalette0.fog, timePalette0.fogNear, timePalette0.fogFar);
 
+  // Build Sky-Dome PMREM Environment Maps (IBL per atmosphere mode + studio RoomEnvironment)
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = envTex;
+  const buildSkyPmrem = (zenithHex: number, horizonHex: number) => {
+    const miniScene = new THREE.Scene();
+    const domeMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uZ: { value: new THREE.Color(zenithHex) },
+        uH: { value: new THREE.Color(horizonHex) },
+      },
+      vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 uZ; uniform vec3 uH; varying vec3 vDir; void main(){ float f = pow(1.0 - clamp(vDir.y, 0.0, 1.0), 1.6); gl_FragColor = vec4(mix(uZ, uH, f), 1.0); }`,
+    });
+    const domeGeo = new THREE.SphereGeometry(20, 16, 12);
+    miniScene.add(new THREE.Mesh(domeGeo, domeMat));
+    const tex = pmrem.fromScene(miniScene, 0.04).texture;
+    domeGeo.dispose();
+    domeMat.dispose();
+    return tex;
+  };
+  const skyEnvSiang = buildSkyPmrem(0x3f87d6, 0xbfdcfa);
+  const skyEnvSore = buildSkyPmrem(0x4a5d9c, 0xffae66);
+  const skyEnvMalam = buildSkyPmrem(0x060b1c, 0x1b2b4a);
+  scene.environment =
+    initialEnvironment === 'studio'
+      ? envTex
+      : initialTimeOfDay === 'malam'
+        ? skyEnvMalam
+        : initialTimeOfDay === 'sore'
+          ? skyEnvSore
+          : skyEnvSiang;
   pmrem.dispose();
 
   const width = container.clientWidth || window.innerWidth;
   const height = container.clientHeight || window.innerHeight;
-  const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 920);
+  const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 1600);
+
+  let composer: EffectComposer | null = null;
+  let bloomPass: UnrealBloomPass | null = null;
+  if (!isSoftwareGl) {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(width, height),
+      timePalette0.bloomStrength,
+      0.46,
+      0.82,
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new ShaderPass(SaturationShader));
+    composer.addPass(new OutputPass());
+  }
 
   const soloCamPos = new THREE.Vector3(3.15, 2.38, 6.35);
   const soloTarget = new THREE.Vector3(0, 1.48, 0);
@@ -681,9 +780,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   let shipCameraMode: ShipCameraMode = 'exterior';
   let lastCockpitShipY = 0;
   let armadaGroupRef: ReturnType<typeof buildArmadaGroup> | null = null;
+  let currentEnvPreset: EnvironmentPreset = initialEnvironment;
   const applyControlsNavMode = (id: CharacterId) => {
     controls.enablePan =
-      id === 'all' || id === 'seram' || id === 'armada' || id === 'senjata';
+      currentEnvPreset !== 'studio' ||
+      id === 'all' ||
+      id === 'seram' ||
+      id === 'armada' ||
+      id === 'senjata';
     controls.minDistance =
       shipCameraMode === 'cockpit'
         ? id === 'roket'
@@ -692,14 +796,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
             ? 1.1 * ROBOT_SCALE
             : 2.6
         : 2.6;
-    controls.maxDistance = 120.0;
+    controls.maxDistance = currentEnvPreset === 'space' ? 480.0 : currentEnvPreset === 'studio' ? 120.0 : 420.0;
     controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
     controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
     controls.touches.ONE = THREE.TOUCH.ROTATE;
     controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
   };
   applyControlsNavMode(initialCharacter);
-  controls.minPolarAngle = 0.14;
+  controls.minPolarAngle = 0.12;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.update();
 
@@ -799,7 +903,13 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
   const geometries: THREE.BufferGeometry[] = [floorGeo, ringGeo, contactGeo];
   const materials: THREE.Material[] = [floorMat, ringMat];
-  const textures: THREE.Texture[] = [envTex, contactTex];
+  const textures: THREE.Texture[] = [
+    envTex,
+    skyEnvSiang,
+    skyEnvSore,
+    skyEnvMalam,
+    contactTex,
+  ];
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -814,105 +924,130 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     return t;
   };
 
-  // --- Dynamic Celestial System: Matahari (Sun), Bulan (Moon), and Bintang (Stars) ---
-  const sunGroup = new THREE.Group();
-  sunGroup.name = 'Sun';
-  scene.add(sunGroup);
+  // --- Stylized Low-Poly PBR Sky Bodies, Horizon Mountains & Modular Worlds ---
+  const skyBodies = buildSkyBodies();
+  scene.add(skyBodies.group);
 
-  const sunCoreGeo = trackGeo(new THREE.SphereGeometry(20, 20, 20));
-  const sunCoreMat = trackMat(
-    new THREE.MeshBasicMaterial({ color: 0xffe259, fog: false }),
+  const mountainHorizon = createMountainHorizon(geometries, materials);
+  scene.add(mountainHorizon.group);
+
+  const worldContainer = new THREE.Group();
+  worldContainer.name = 'WorldContainer';
+  scene.add(worldContainer);
+
+  const villageEnv = buildVillageEnvironment();
+  const cityEnv = buildCityEnvironment();
+  const mountainEnv = buildMountainUpgrade();
+  const worldConnector = buildWorldConnector();
+  const solarSystem = buildSolarSystem();
+  const weaponsFx = buildWeaponsFxSet();
+  weaponsFx.group.position.set(6.5, 0.2, -3.5);
+  weaponsFx.group.scale.setScalar(0.85);
+
+  worldContainer.add(
+    villageEnv.group,
+    cityEnv.group,
+    mountainEnv.group,
+    worldConnector.group,
+    weaponsFx.group,
   );
-  const sunCore = new THREE.Mesh(sunCoreGeo, sunCoreMat);
-  sunGroup.add(sunCore);
+  scene.add(solarSystem.group);
 
-  const sunCoronaGeo = trackGeo(new THREE.SphereGeometry(32, 20, 20));
-  const sunCoronaMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xff9426,
-      transparent: true,
-      opacity: 0.38,
-      depthWrite: false,
-      fog: false,
+  // Small lunar/orbital platform pad when inspecting characters in Outer Space
+  const spacePadGeo = trackGeo(new THREE.CylinderGeometry(7.2, 8.0, 0.3, 18));
+  const spacePadMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x3b485c,
+      roughness: 0.84,
+      metalness: 0.22,
+      flatShading: true,
     }),
   );
-  const sunCorona = new THREE.Mesh(sunCoronaGeo, sunCoronaMat);
-  sunGroup.add(sunCorona);
+  const spacePadMesh = new THREE.Mesh(spacePadGeo, spacePadMat);
+  spacePadMesh.position.set(0, -0.15, 0);
+  spacePadMesh.receiveShadow = true;
+  scene.add(spacePadMesh);
 
-  const moonGroup = new THREE.Group();
-  moonGroup.name = 'Moon';
-  scene.add(moonGroup);
+  let spaceOrbitEnabled = true;
 
-  const moonCoreGeo = trackGeo(new THREE.SphereGeometry(15, 20, 20));
-  const moonCoreMat = trackMat(
-    new THREE.MeshBasicMaterial({ color: 0xe8f1fa, fog: false }),
-  );
-  const moonCore = new THREE.Mesh(moonCoreGeo, moonCoreMat);
-  moonGroup.add(moonCore);
+  const syncEnvironmentLayout = (preset: EnvironmentPreset, snapCamera = false) => {
+    currentEnvPreset = preset;
+    const isSpace = preset === 'space';
+    const isStudio = preset === 'studio';
 
-  const moonCoronaGeo = trackGeo(new THREE.SphereGeometry(24, 20, 20));
-  const moonCoronaMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0x82b9e6,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-      fog: false,
-    }),
-  );
-  const moonCorona = new THREE.Mesh(moonCoronaGeo, moonCoronaMat);
-  moonGroup.add(moonCorona);
+    floorMesh.visible = !isSpace;
+    spacePadMesh.visible = isSpace;
+    mountainHorizon.group.visible = !isSpace && !isStudio;
+    solarSystem.group.visible = isSpace;
+    solarSystem.group.position.set(0, 6, -56);
 
-  const matCrater = trackMat(
-    new THREE.MeshBasicMaterial({ color: 0xb0c7db, fog: false }),
-  );
-  const crater1 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.0, 3.0, 0.4, 10)), matCrater);
-  crater1.position.set(3.5, 3.2, 14.5);
-  crater1.rotation.x = Math.PI / 2;
-  moonGroup.add(crater1);
+    if (preset === 'full') {
+      worldContainer.visible = true;
+      worldContainer.position.set(0, -0.19, -22);
+      worldConnector.group.visible = true;
+      villageEnv.group.visible = true;
+      villageEnv.group.position.set(-62, 0, 34);
+      cityEnv.group.visible = true;
+      cityEnv.group.position.set(66, 0, 30);
+      mountainEnv.group.visible = true;
+      mountainEnv.group.position.set(0, 0, -40);
+      weaponsFx.group.visible = true;
+    } else if (preset === 'village') {
+      worldContainer.visible = true;
+      worldContainer.position.set(0, 0, 0);
+      worldConnector.group.visible = false;
+      cityEnv.group.visible = false;
+      mountainEnv.group.visible = false;
+      villageEnv.group.visible = true;
+      villageEnv.group.position.set(0, 0, -4.5);
+      weaponsFx.group.visible = false;
+    } else if (preset === 'city') {
+      worldContainer.visible = true;
+      worldContainer.position.set(0, 0, 0);
+      worldConnector.group.visible = false;
+      villageEnv.group.visible = false;
+      mountainEnv.group.visible = false;
+      cityEnv.group.visible = true;
+      cityEnv.group.position.set(0, -0.02, -6);
+      weaponsFx.group.visible = false;
+    } else if (preset === 'mountain') {
+      worldContainer.visible = true;
+      worldContainer.position.set(0, 0, 0);
+      worldConnector.group.visible = false;
+      villageEnv.group.visible = false;
+      cityEnv.group.visible = false;
+      mountainEnv.group.visible = true;
+      mountainEnv.group.position.set(0, -6.325, -4.5);
+      weaponsFx.group.visible = false;
+    } else {
+      worldContainer.visible = false;
+      worldConnector.group.visible = false;
+      villageEnv.group.visible = false;
+      cityEnv.group.visible = false;
+      mountainEnv.group.visible = false;
+      weaponsFx.group.visible = false;
+    }
 
-  const crater2 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.2, 2.2, 0.4, 10)), matCrater);
-  crater2.position.set(-4.2, -2.1, 14.2);
-  crater2.rotation.x = Math.PI / 2;
-  moonGroup.add(crater2);
-
-  const crater3 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.6, 1.6, 0.4, 10)), matCrater);
-  crater3.position.set(-1.2, 5.0, 14.0);
-  crater3.rotation.x = Math.PI / 2;
-  moonGroup.add(crater3);
-
-  // 420 stars particle system across celestial sky dome
-  const starCount = 420;
-  const starPositions = new Float32Array(starCount * 3);
-  let starSeed = 54321;
-  const starRand = () => {
-    starSeed = (starSeed * 16807) % 2147483647;
-    return (starSeed - 1) / 2147483646;
+    if (snapCamera) {
+      if (preset === 'full') {
+        transitionGoalPos.set(14, 34, 96);
+        transitionGoalTarget.set(0, 5, -20);
+      } else if (preset === 'village') {
+        transitionGoalPos.set(6.5, 4.6, 15.8);
+        transitionGoalTarget.set(0, 2.0, -3.5);
+      } else if (preset === 'city') {
+        transitionGoalPos.set(12.5, 11.5, 29.0);
+        transitionGoalTarget.set(0, 6.2, -10.0);
+      } else if (preset === 'mountain') {
+        transitionGoalPos.set(14.5, 8.8, 22.5);
+        transitionGoalTarget.set(0, 2.4, -4.2);
+      } else if (preset === 'space') {
+        transitionGoalPos.set(0, 32, 92);
+        transitionGoalTarget.set(0, 4, -52);
+      }
+      camTransitioning = true;
+    }
   };
-  for (let i = 0; i < starCount; i++) {
-    const az = starRand() * Math.PI * 2;
-    const el = 0.08 + starRand() * (Math.PI * 0.46);
-    const sr = 370 + starRand() * 90;
-    starPositions[i * 3] = Math.cos(az) * Math.cos(el) * sr;
-    starPositions[i * 3 + 1] = Math.sin(el) * sr;
-    starPositions[i * 3 + 2] = Math.sin(az) * Math.cos(el) * sr;
-  }
-  const starGeo = trackGeo(new THREE.BufferGeometry());
-  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-  const starMat = trackMat(
-    new THREE.PointsMaterial({
-      size: 2.6,
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.0,
-      fog: false,
-      depthWrite: false,
-      sizeAttenuation: false,
-    }),
-  );
-  const starsMesh = new THREE.Points(starGeo, starMat);
-  starsMesh.visible = false;
-  scene.add(starsMesh);
 
 
   const bumpFabric = trackTex(createVoxelBumpTexture('fabric', maxAniso));
@@ -3814,53 +3949,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   hideAllSenjata();
   const rigs: CharacterRig[] = [bayu, risma, zezen, dekdun, omyek, budi, nekdin, cekdan, walimah];
 
-  const createVoxelClouds = (): THREE.Group => {
-    const cg = new THREE.Group();
-    cg.name = 'VoxelClouds';
-    scene.add(cg);
-
-    const matCloud = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.9,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.88,
-    });
-    trackMat(matCloud);
-
-    const cloudConfigs = [
-      { x: -90, y: 56, z: 40, s: 1.3 },
-      { x: -30, y: 64, z: -20, s: 1.5 },
-      { x: 40, y: 60, z: 80, s: 1.2 },
-      { x: 100, y: 68, z: -50, s: 1.6 },
-      { x: -140, y: 54, z: 90, s: 1.1 },
-      { x: 15, y: 70, z: 20, s: 1.4 },
-      { x: 160, y: 62, z: 60, s: 1.3 },
-      { x: -60, y: 72, z: -90, s: 1.5 },
-    ];
-
-    cloudConfigs.forEach((cfg) => {
-      const cloud = new THREE.Group();
-      cloud.position.set(cfg.x, cfg.y, cfg.z);
-      cloud.scale.setScalar(cfg.s);
-      cg.add(cloud);
-
-      const m1 = new THREE.Mesh(trackGeo(new RoundedBoxGeometry(10, 3.2, 7, 2, 0.4)), matCloud);
-      cloud.add(m1);
-      const m2 = new THREE.Mesh(trackGeo(new RoundedBoxGeometry(7, 2.8, 6, 2, 0.4)), matCloud);
-      m2.position.set(3.5, 1.2, 0.8);
-      cloud.add(m2);
-      const m3 = new THREE.Mesh(trackGeo(new RoundedBoxGeometry(6, 2.4, 5, 2, 0.35)), matCloud);
-      m3.position.set(-3.2, 0.8, -0.6);
-      cloud.add(m3);
-      const m4 = new THREE.Mesh(trackGeo(new RoundedBoxGeometry(4.5, 2.0, 4, 2, 0.3)), matCloud);
-      m4.position.set(1.0, 2.1, -0.4);
-      cloud.add(m4);
-    });
-
-    return cg;
-  };
-  const cloudsGroup = createVoxelClouds();
+  syncEnvironmentLayout(initialEnvironment, false);
 
   let currentShadowMode: 'small' | 'medium' | 'large' = 'small';
   const updateShadowBounds = (mode: 'small' | 'medium' | 'large') => {
@@ -4030,9 +4119,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     currentTimeOfDay === 'malam'
       ? Math.PI * 1.5
       : currentTimeOfDay === 'sore'
-        ? Math.PI * 0.92
+        ? Math.PI * 0.922
         : Math.PI * 0.5;
   let targetCycleAngle = currentCycleAngle;
+  let currentBuildingGlow = timePalette0.buildingGlow;
+  let currentNightFactor = currentTimeOfDay === 'malam' ? 1 : currentTimeOfDay === 'sore' ? 0.35 : 0;
 
   const _c1 = new THREE.Color();
   const _c2 = new THREE.Color();
@@ -4046,9 +4137,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const _targetFillColor = new THREE.Color();
   const _targetRimColor = new THREE.Color();
   const _celDir = new THREE.Vector3();
+  const _sunDir = new THREE.Vector3();
 
   const updateThemeColors = (dt: number) => {
-    // Dynamic Orbit Arc calculation
     if (autoCycle) {
       currentCycleAngle = (currentCycleAngle + dt * ((Math.PI * 2) / 80.0)) % (Math.PI * 2);
     } else {
@@ -4058,43 +4149,35 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       currentCycleAngle += diff * (1 - Math.exp(-4.5 * dt));
     }
 
-    const orbitR = 380.0;
+    const orbitR = 395.0;
     const sx = Math.cos(currentCycleAngle) * orbitR;
     const sy = Math.sin(currentCycleAngle) * orbitR;
     const sz =
       Math.sin(currentCycleAngle) * (orbitR * 0.28) +
       Math.cos(currentCycleAngle) * (orbitR * 0.15);
+    _sunDir.set(sx, sy, sz).normalize();
 
-    sunGroup.position.set(sx, sy, sz);
-    moonGroup.position.set(-sx, -sy, -sz);
-
-    sunGroup.visible = sy > -35.0;
-    moonGroup.visible = -sy > -35.0;
-    moonGroup.lookAt(0, 0, 0);
-
-    // DirectionalLight follows Sun during day/sunset and Moon during night
     const sunDominant = sy >= -12.0;
     const celX = sunDominant ? sx : -sx;
     const celY = Math.max(sunDominant ? sy : -sy, 14.0);
     const celZ = sunDominant ? sz : -sz;
     _celDir.set(celX, celY, celZ).normalize();
 
-    const shadowDist = currentShadowMode === 'medium' ? 52.0 : 11.5;
+    const shadowDist = currentShadowMode === 'medium' ? 52.0 : 12.5;
     keyLight.position.copy(keyLight.target.position).addScaledVector(_celDir, shadowDist);
     keyLight.target.updateMatrixWorld();
 
-    // Weights interpolation based on sun elevation
     const syNorm = sy / orbitR;
     let wSiang = 0;
     let wSore = 0;
     let wMalam = 0;
 
-    if (syNorm > 0.22) {
-      wSore = THREE.MathUtils.clamp((0.68 - syNorm) / 0.46, 0, 1);
+    if (syNorm > 0.24) {
+      wSore = THREE.MathUtils.clamp((0.68 - syNorm) / 0.44, 0, 1);
       wSiang = 1 - wSore;
       wMalam = 0;
-    } else if (syNorm >= -0.16) {
-      const t = (syNorm - -0.16) / (0.22 - -0.16);
+    } else if (syNorm >= -0.14) {
+      const t = (syNorm - -0.14) / (0.24 - -0.14);
       wSore = t;
       wMalam = 1 - t;
       wSiang = 0;
@@ -4107,6 +4190,29 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const pDay = TIME_PALETTES.siang;
     const pDusk = TIME_PALETTES.sore;
     const pNight = TIME_PALETTES.malam;
+    const isSpace = currentEnvPreset === 'space';
+    const isStudio = currentEnvPreset === 'studio';
+
+    skyBodies.update(dt, elapsedTime, {
+      wSiang,
+      wSore,
+      wMalam,
+      sunDir: _sunDir,
+      sunElevationSin: syNorm,
+      isSpaceMode: isSpace,
+    });
+
+    // Sync PMREM IBL cleanly to dominant sky state (or studio RoomEnvironment)
+    const desiredEnv = isStudio
+      ? envTex
+      : wMalam >= wSore && wMalam >= wSiang
+        ? skyEnvMalam
+        : wSore >= wSiang
+          ? skyEnvSore
+          : skyEnvSiang;
+    if (scene.environment !== desiredEnv) {
+      scene.environment = desiredEnv;
+    }
 
     _c1.setHex(pDay.bg).multiplyScalar(wSiang);
     _c2.setHex(pDusk.bg).multiplyScalar(wSore);
@@ -4117,11 +4223,20 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     _c2.setHex(pDusk.fog).multiplyScalar(wSore);
     _c3.setHex(pNight.fog).multiplyScalar(wMalam);
     _targetFog.copy(_c1).add(_c2).add(_c3);
+    if (isSpace) {
+      _targetBg.setHex(0x050914);
+      _targetFog.setHex(0x050914);
+    }
 
-    _c1.setHex(pDay.floor).multiplyScalar(wSiang);
-    _c2.setHex(pDusk.floor).multiplyScalar(wSore);
-    _c3.setHex(pNight.floor).multiplyScalar(wMalam);
-    _targetFloor.copy(_c1).add(_c2).add(_c3);
+    if (isStudio) {
+      const studioFloor = currentTheme === 'dark' ? 0x1a1f28 : 0xe2e8ed;
+      _targetFloor.setHex(studioFloor);
+    } else {
+      _c1.setHex(pDay.floor).multiplyScalar(wSiang);
+      _c2.setHex(pDusk.floor).multiplyScalar(wSore);
+      _c3.setHex(pNight.floor).multiplyScalar(wMalam);
+      _targetFloor.copy(_c1).add(_c2).add(_c3);
+    }
 
     _c1.setHex(pDay.hemiSky).multiplyScalar(wSiang);
     _c2.setHex(pDusk.hemiSky).multiplyScalar(wSore);
@@ -4168,10 +4283,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       pDay.shadowOpacity * wSiang +
       pDusk.shadowOpacity * wSore +
       pNight.shadowOpacity * wMalam;
-    const targetStarOpacity =
-      pDay.starOpacity * wSiang +
-      pDusk.starOpacity * wSore +
-      pNight.starOpacity * wMalam;
+    const targetBuildingGlow =
+      pDay.buildingGlow * wSiang +
+      pDusk.buildingGlow * wSore +
+      pNight.buildingGlow * wMalam;
+    const targetBloomStrength = isSpace
+      ? 0.65
+      : pDay.bloomStrength * wSiang +
+        pDusk.bloomStrength * wSore +
+        pNight.bloomStrength * wMalam;
 
     const k = 1 - Math.exp(-6.5 * dt);
     (scene.background as THREE.Color).lerp(_targetBg, k);
@@ -4187,20 +4307,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rimLight.color.lerp(_targetRimColor, k);
     rimLight.intensity = damp(rimLight.intensity, targetRimIntensity, 6.5, dt);
 
-    // Sun corona / core color shifting
-    _c1.setHex(pDay.sunColor).multiplyScalar(wSiang);
-    _c2.setHex(pDusk.sunColor).multiplyScalar(wSore);
-    _c3.setHex(pNight.sunColor).multiplyScalar(wMalam);
-    sunCoreMat.color.copy(_c1).add(_c2).add(_c3);
+    currentBuildingGlow = damp(currentBuildingGlow, targetBuildingGlow, 5.5, dt);
+    currentNightFactor = damp(currentNightFactor, wMalam + wSore * 0.35, 5.5, dt);
 
-    _c1.setHex(pDay.sunCorona).multiplyScalar(wSiang);
-    _c2.setHex(pDusk.sunCorona).multiplyScalar(wSore);
-    _c3.setHex(pNight.sunCorona).multiplyScalar(wMalam);
-    sunCoronaMat.color.copy(_c1).add(_c2).add(_c3);
+    if (bloomPass) {
+      bloomPass.strength = damp(bloomPass.strength, targetBloomStrength, 5.5, dt);
+    }
 
-    // Stars particle system fade in/out
-    starMat.opacity = damp(starMat.opacity, targetStarOpacity, 4.0, dt);
-    starsMesh.visible = starMat.opacity > 0.01;
+    mountainHorizon.updateAtmosphere((scene.fog as THREE.Fog).color);
 
     rigs.forEach((rig) => {
       (rig.contactShadow.material as THREE.MeshBasicMaterial).opacity = damp(
@@ -4260,13 +4374,16 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     scoopy.headSpot.intensity = damp(scoopy.headSpot.intensity, lampOn ? 2.4 : 0.55, 6.0, dt);
 
     const fog = scene.fog as THREE.Fog;
-    const groupView =
-      activeCharacter === 'all' ||
-      activeCharacter === 'seram' ||
-      activeCharacter === 'armada' ||
-      activeCharacter === 'senjata';
-    const targetFogNear = groupView ? 48 : 28;
-    const targetFogFar = groupView ? 128 : 72;
+    const targetFogNear = isSpace
+      ? 360
+      : isStudio
+        ? 48
+        : pDay.fogNear * wSiang + pDusk.fogNear * wSore + pNight.fogNear * wMalam;
+    const targetFogFar = isSpace
+      ? 1400
+      : isStudio
+        ? 145
+        : pDay.fogFar * wSiang + pDusk.fogFar * wSore + pNight.fogFar * wMalam;
     fog.near = damp(fog.near, targetFogNear, 4.5, dt);
     fog.far = damp(fog.far, targetFogFar, 4.5, dt);
   };
@@ -4993,8 +5110,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     updateThemeColors(dt);
 
-    scaleRing.visible = activeCharacter !== 'all';
-    gridHelper.visible = true;
+    scaleRing.visible = currentEnvPreset === 'studio' && activeCharacter !== 'all';
+    gridHelper.visible = currentEnvPreset === 'studio';
     const ringScaleTarget =
       activeCharacter === 'armada'
         ? 12.5
@@ -5035,11 +5152,24 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
     }
 
-    // Drifting voxel clouds in the sky
-    for (let i = 0; i < cloudsGroup.children.length; i++) {
-      const c = cloudsGroup.children[i];
-      c.position.x += dt * 1.5;
-      if (c.position.x > 220) c.position.x = -220;
+    // Update visible modular environments, vehicles, train & solar system
+    if (villageEnv.group.visible) {
+      villageEnv.update(dt, elapsedTime, currentBuildingGlow, currentNightFactor);
+    }
+    if (cityEnv.group.visible) {
+      cityEnv.update(dt, elapsedTime, currentBuildingGlow, currentNightFactor);
+    }
+    if (mountainEnv.group.visible) {
+      mountainEnv.update(dt, elapsedTime, currentBuildingGlow, currentNightFactor);
+    }
+    if (worldConnector.group.visible) {
+      worldConnector.update(dt, elapsedTime, currentNightFactor);
+    }
+    if (weaponsFx.group.visible) {
+      weaponsFx.update(dt, elapsedTime);
+    }
+    if (solarSystem.group.visible) {
+      solarSystem.update(dt, elapsedTime, spaceOrbitEnabled);
     }
 
     // Alternating conversation turns when speaking in Semua mode or with Bayu & Zezen at ship!
@@ -5182,7 +5312,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     }
 
     controls.update();
-    renderer.render(scene, camera);
+    if (!isSoftwareGl && composer) {
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
 
     if (isSoftwareGl) {
       afterDraw(tick);
@@ -5200,6 +5334,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    if (composer) {
+      composer.setSize(w, h);
+    }
+    if (bloomPass) {
+      bloomPass.resolution.set(w, h);
+    }
   };
   window.addEventListener('resize', handleResize);
   const resizeObserver = new ResizeObserver(handleResize);
@@ -5258,11 +5398,24 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       currentTimeOfDay = time;
       autoCycle = false;
       if (time === 'siang') targetCycleAngle = Math.PI * 0.5;
-      else if (time === 'sore') targetCycleAngle = Math.PI * 0.92;
+      else if (time === 'sore') targetCycleAngle = Math.PI * 0.922;
       else targetCycleAngle = Math.PI * 1.5;
     },
     setAutoCycle(auto: boolean) {
       autoCycle = auto;
+    },
+    setEnvironmentPreset(preset: EnvironmentPreset) {
+      syncEnvironmentLayout(preset, true);
+      applyControlsNavMode(activeCharacter);
+      if (preset === 'studio') {
+        const [goalPos, goalTarget] = getDefaultCameraView(activeCharacter);
+        transitionGoalPos.copy(goalPos);
+        transitionGoalTarget.copy(goalTarget);
+        camTransitioning = true;
+      }
+    },
+    setSpaceOrbitEnabled(enabled: boolean) {
+      spaceOrbitEnabled = enabled;
     },
     setShipBoarding(state: ShipBoardingState) {
       if (activeCharacter !== 'roket' && activeCharacter !== 'robot') return;
@@ -5343,6 +5496,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       horrorGroup.dispose();
       armadaGroup.dispose();
       senjataGroup.dispose();
+      skyBodies.dispose();
+      villageEnv.dispose();
+      cityEnv.dispose();
+      mountainEnv.dispose();
+      worldConnector.dispose();
+      solarSystem.dispose();
+      weaponsFx.dispose();
+      composer?.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
