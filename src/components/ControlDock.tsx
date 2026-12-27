@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
+  Armchair,
   ChevronDown,
   ChevronUp,
   Download,
+  Eye,
+  EyeOff,
+  LogOut,
   MessageSquare,
   Moon,
   RefreshCw,
@@ -26,6 +30,8 @@ import {
   type DownloadableHtmlId,
   type Expression,
   type Pose,
+  type ShipBoardingState,
+  type ShipCameraMode,
   type TimeOfDay,
 } from '../scene/types';
 
@@ -36,6 +42,8 @@ interface ControlDockProps {
   talking: boolean;
   timeOfDay: TimeOfDay;
   autoCycle: boolean;
+  shipBoarding: ShipBoardingState;
+  shipCameraMode: ShipCameraMode;
   collapsed: boolean;
   onCharacterChange: (id: CharacterId) => void;
   onExpressionChange: (expr: Expression) => void;
@@ -43,6 +51,8 @@ interface ControlDockProps {
   onTalkingToggle: () => void;
   onTimeOfDayChange: (time: TimeOfDay) => void;
   onAutoCycleToggle: () => void;
+  onShipBoardingChange: (state: ShipBoardingState) => void;
+  onShipCameraModeChange: (mode: ShipCameraMode) => void;
   onToggleCollapse: () => void;
   onDownloadCharacterHtml: (target: DownloadableHtmlId) => void;
 }
@@ -54,6 +64,8 @@ export function ControlDock({
   talking,
   timeOfDay,
   autoCycle,
+  shipBoarding,
+  shipCameraMode,
   collapsed,
   onCharacterChange,
   onExpressionChange,
@@ -61,6 +73,8 @@ export function ControlDock({
   onTalkingToggle,
   onTimeOfDayChange,
   onAutoCycleToggle,
+  onShipBoardingChange,
+  onShipCameraModeChange,
   onToggleCollapse,
   onDownloadCharacterHtml,
 }: ControlDockProps) {
@@ -299,6 +313,63 @@ export function ControlDock({
                 </button>
               )}
             </div>
+            {(activeCharacter === 'roket' || activeCharacter === 'robot') && (
+              <div
+                role="group"
+                aria-label={
+                  activeCharacter === 'robot'
+                    ? 'Kontrol pilot dan kokpit robot'
+                    : 'Kontrol penumpang dan kokpit pesawat'
+                }
+                className="mt-1.5 flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                <button
+                  type="button"
+                  onClick={() => onShipBoardingChange('inside')}
+                  aria-pressed={shipBoarding === 'inside'}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                    shipBoarding === 'inside'
+                      ? 'bg-[#1d4ed8] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                  }`}
+                >
+                  <Armchair className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                  <span>{activeCharacter === 'robot' ? 'Duduk di Robot' : 'Duduk di Pesawat'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onShipBoardingChange('outside')}
+                  aria-pressed={shipBoarding === 'outside'}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                    shipBoarding === 'outside'
+                      ? 'bg-[#1d4ed8] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                  }`}
+                >
+                  <LogOut className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                  <span>Turun</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onShipCameraModeChange(shipCameraMode === 'cockpit' ? 'exterior' : 'cockpit')
+                  }
+                  aria-pressed={shipCameraMode === 'cockpit'}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                    shipCameraMode === 'cockpit'
+                      ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                  }`}
+                >
+                  {shipCameraMode === 'cockpit' ? (
+                    <EyeOff className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                  )}
+                  <span>{shipCameraMode === 'cockpit' ? 'Lihat Luar' : 'Lihat Dalam'}</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -496,6 +567,85 @@ export function ControlDock({
                 );
               })}
             </div>
+            {(activeCharacter === 'roket' || activeCharacter === 'robot') && (
+              <>
+                <div className="h-5 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
+                <div
+                  role="group"
+                  aria-label={
+                    activeCharacter === 'robot'
+                      ? 'Kontrol pilot dan kokpit robot'
+                      : 'Kontrol penumpang dan kokpit pesawat'
+                  }
+                  className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onShipBoardingChange('inside')}
+                    aria-pressed={shipBoarding === 'inside'}
+                    title={
+                      activeCharacter === 'robot'
+                        ? 'Tempatkan Bayu & Zezen duduk di dalam kokpit robot'
+                        : 'Tempatkan Bayu & Zezen duduk di dalam pesawat'
+                    }
+                    className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                      shipBoarding === 'inside'
+                        ? 'bg-[#1d4ed8] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                    }`}
+                  >
+                    <Armchair className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                    <span>{activeCharacter === 'robot' ? 'Duduk di Robot' : 'Duduk di Pesawat'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onShipBoardingChange('outside')}
+                    aria-pressed={shipBoarding === 'outside'}
+                    title={
+                      activeCharacter === 'robot'
+                        ? 'Turunkan Bayu & Zezen ke samping robot'
+                        : 'Turunkan Bayu & Zezen ke samping pesawat'
+                    }
+                    className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                      shipBoarding === 'outside'
+                        ? 'bg-[#1d4ed8] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                    }`}
+                  >
+                    <LogOut className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                    <span>Turun</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onShipCameraModeChange(shipCameraMode === 'cockpit' ? 'exterior' : 'cockpit')
+                    }
+                    aria-pressed={shipCameraMode === 'cockpit'}
+                    title={
+                      shipCameraMode === 'cockpit'
+                        ? activeCharacter === 'robot'
+                          ? 'Kembali ke tampilan luar robot'
+                          : 'Kembali ke tampilan luar pesawat'
+                        : activeCharacter === 'robot'
+                          ? 'Buka palka dan lihat bagian dalam kokpit robot'
+                          : 'Buka kanopi dan lihat bagian dalam kokpit'
+                    }
+                    className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                      shipCameraMode === 'cockpit'
+                        ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                    }`}
+                  >
+                    {shipCameraMode === 'cockpit' ? (
+                      <EyeOff className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                    )}
+                    <span>{shipCameraMode === 'cockpit' ? 'Lihat Luar' : 'Lihat Dalam'}</span>
+                  </button>
+                </div>
+              </>
+            )}
             {activeArmadaItem && (
               <button
                 type="button"

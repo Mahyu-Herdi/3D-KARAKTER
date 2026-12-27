@@ -9,6 +9,8 @@ import {
   type DownloadableHtmlId,
   type Expression,
   type Pose,
+  type ShipBoardingState,
+  type ShipCameraMode,
   type ThemeMode,
   type TimeOfDay,
 } from './scene/types';
@@ -24,6 +26,8 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>('dark');
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('malam');
   const [autoCycle, setAutoCycle] = useState(false);
+  const [shipBoarding, setShipBoarding] = useState<ShipBoardingState>('hidden');
+  const [shipCameraMode, setShipCameraMode] = useState<ShipCameraMode>('exterior');
   const [collapsed, setCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
@@ -88,7 +92,21 @@ export default function App() {
 
   const handleCharacterChange = (id: CharacterId) => {
     setActiveCharacter(id);
+    if (id !== activeCharacter) {
+      setShipBoarding('hidden');
+      setShipCameraMode('exterior');
+    }
     controllerRef.current?.setActiveCharacter(id);
+  };
+
+  const handleShipBoardingChange = (next: ShipBoardingState) => {
+    setShipBoarding(next);
+    controllerRef.current?.setShipBoarding?.(next);
+  };
+
+  const handleShipCameraModeChange = (next: ShipCameraMode) => {
+    setShipCameraMode(next);
+    controllerRef.current?.setShipCameraMode?.(next);
   };
 
   const handleExpression = (expr: Expression) => {
@@ -248,6 +266,8 @@ export default function App() {
         talking={talking}
         timeOfDay={timeOfDay}
         autoCycle={autoCycle}
+        shipBoarding={shipBoarding}
+        shipCameraMode={shipCameraMode}
         collapsed={collapsed}
         onCharacterChange={handleCharacterChange}
         onExpressionChange={handleExpression}
@@ -255,6 +275,8 @@ export default function App() {
         onTalkingToggle={handleTalkingToggle}
         onTimeOfDayChange={handleTimeOfDayChange}
         onAutoCycleToggle={handleAutoCycleToggle}
+        onShipBoardingChange={handleShipBoardingChange}
+        onShipCameraModeChange={handleShipCameraModeChange}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
         onDownloadCharacterHtml={handleDownloadCharacterHtml}
       />

@@ -21,6 +21,15 @@ export interface ArmadaRig {
 export interface ArmadaGroupController {
   rigs: ArmadaRig[];
   byId: Record<ArmadaId, ArmadaRig>;
+  roketParts?: {
+    shipPivot: THREE.Group;
+    setForceCanopyOpen: (open: boolean) => void;
+  };
+  robotParts?: {
+    spineGroup: THREE.Group;
+    hipsGroup: THREE.Group;
+    setForceHatchOpen: (open: boolean) => void;
+  };
   dispose: () => void;
 }
 
@@ -437,11 +446,16 @@ export function buildArmadaGroup(
   // =========================================================================
   // 2. PESAWAT ANGKASA ERBEA (Skala 1:1 Muat Bayu & Zezen!)
   // =========================================================================
-  function buildRoket(): ArmadaRig {
+  function buildRoket(): {
+    rig: ArmadaRig;
+    shipPivot: THREE.Group;
+    setForceCanopyOpen: (open: boolean) => void;
+  } {
     const root = new THREE.Group();
     root.name = 'Armada_Pesawat_Angkasa_ERBEA';
     scene.add(root);
     const contactShadow = makeShadow(4.2, 3.6);
+    let forceCanopyOpen = false;
 
     const matTitanium = trackMat(
       new THREE.MeshStandardMaterial({ color: 0xc2cad4, roughness: 0.22, metalness: 0.72 }),
@@ -851,7 +865,7 @@ export function buildArmadaGroup(
       exhaustFlames.push(flame);
     }
 
-    return {
+    const rig: ArmadaRig = {
       id: 'roket',
       root,
       contactShadow,
@@ -860,7 +874,7 @@ export function buildArmadaGroup(
       targetRotY: 0,
       update(dt, elapsed, pose) {
         const flying = pose === 'walk';
-        const openCockpit = pose === 'wave';
+        const openCockpit = forceCanopyOpen || pose === 'wave';
 
         const targetY = flying
           ? 1.75 + Math.sin(elapsed * 2.4) * 0.16
@@ -894,6 +908,14 @@ export function buildArmadaGroup(
 
         const shadowScale = Math.max(0.66, 1.0 - targetY * 0.16);
         contactShadow.scale.set(4.2 * shadowScale, 3.6 * shadowScale, 1);
+      },
+    };
+
+    return {
+      rig,
+      shipPivot,
+      setForceCanopyOpen(open: boolean) {
+        forceCanopyOpen = open;
       },
     };
   }
@@ -1031,7 +1053,12 @@ export function buildArmadaGroup(
   // =========================================================================
   // 4. ROBOT TEMPUR ERBEA (Super Mecha Lengkap dengan Kokpit Kosong Taktis)
   // =========================================================================
-  function buildRobotTempur(): ArmadaRig {
+  function buildRobotTempur(): {
+    rig: ArmadaRig;
+    spineGroup: THREE.Group;
+    hipsGroup: THREE.Group;
+    setForceHatchOpen: (open: boolean) => void;
+  } {
     const root = new THREE.Group();
     root.name = 'Armada_RobotTempur';
     scene.add(root);
@@ -1328,7 +1355,8 @@ export function buildArmadaGroup(
     const armL = buildArm(1);
     const armR = buildArm(-1);
 
-    return {
+    let forceHatchOpen = false;
+    const rig: ArmadaRig = {
       id: 'robot',
       root,
       contactShadow,
@@ -1337,7 +1365,7 @@ export function buildArmadaGroup(
       targetRotY: 0,
       update(dt, elapsed, pose) {
         const t = elapsed;
-        const hatchOpen = pose === 'wave';
+        const hatchOpen = forceHatchOpen || pose === 'wave';
         hatchPivot.rotation.x = damp(hatchPivot.rotation.x, hatchOpen ? -1.85 : 0, 6.5, dt);
 
         if (pose === 'walk') {
@@ -1392,12 +1420,22 @@ export function buildArmadaGroup(
         headGroup.rotation.y = Math.sin(t * 0.9) * 0.14;
       },
     };
+    return {
+      rig,
+      spineGroup,
+      hipsGroup,
+      setForceHatchOpen(open: boolean) {
+        forceHatchOpen = open;
+      },
+    };
   }
 
   const ufo = buildUfo();
-  const roket = buildRoket();
+  const roketBuilt = buildRoket();
+  const roket = roketBuilt.rig;
   const astronot = buildAstronot();
-  const robot = buildRobotTempur();
+  const robotBuilt = buildRobotTempur();
+  const robot = robotBuilt.rig;
 
   const rigs: ArmadaRig[] = [ufo, roket, astronot, robot];
   const byId: Record<ArmadaId, ArmadaRig> = {
@@ -1410,6 +1448,15 @@ export function buildArmadaGroup(
   return {
     rigs,
     byId,
+    roketParts: {
+      shipPivot: roketBuilt.shipPivot,
+      setForceCanopyOpen: roketBuilt.setForceCanopyOpen,
+    },
+    robotParts: {
+      spineGroup: robotBuilt.spineGroup,
+      hipsGroup: robotBuilt.hipsGroup,
+      setForceHatchOpen: robotBuilt.setForceHatchOpen,
+    },
     dispose() {
       rigs.forEach((r) => {
         scene.remove(r.root);

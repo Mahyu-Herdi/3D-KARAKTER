@@ -7,6 +7,8 @@ import type {
   CharacterId,
   Expression,
   Pose,
+  ShipBoardingState,
+  ShipCameraMode,
   ThemeMode,
   TimeOfDay,
 } from './types';
@@ -575,10 +577,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const ufoTarget = new THREE.Vector3(0, 2.15, 0);
   const roketCamPos = new THREE.Vector3(7.6, 4.8, 12.8);
   const roketTarget = new THREE.Vector3(0, 1.25, -0.35);
+  const roketCockpitCamPos = new THREE.Vector3(1.55, 2.08, 2.15);
+  const roketCockpitTarget = new THREE.Vector3(0, 1.24, -0.05);
   const astronotCamPos = new THREE.Vector3(3.2, 2.45, 6.4);
   const astronotTarget = new THREE.Vector3(0, 1.55, 0);
   const robotCamPos = new THREE.Vector3(5.4, 4.5, 11.8);
   const robotTarget = new THREE.Vector3(0, 3.3, 0);
+  const robotCockpitCamPos = new THREE.Vector3(1.1, 4.18, 3.05);
+  const robotCockpitTarget = new THREE.Vector3(0, 3.92, 0.22);
   const senjataCamPos = new THREE.Vector3(1.2, 4.2, 16.4);
   const senjataTarget = new THREE.Vector3(0, 1.5, 0);
   const pistolCamPos = new THREE.Vector3(1.2, 1.55, 3.6);
@@ -608,9 +614,27 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (id === 'kingkong') return [kingkongCamPos, kingkongTarget];
     if (id === 'armada') return [armadaCamPos, armadaTarget];
     if (id === 'ufo') return [ufoCamPos, ufoTarget];
-    if (id === 'roket') return [roketCamPos, roketTarget];
+    if (id === 'roket') {
+      if (shipCameraMode === 'cockpit') {
+        const yOff = armadaGroupRef?.roketParts?.shipPivot.position.y ?? 0;
+        return [
+          roketCockpitCamPos.clone().add(new THREE.Vector3(0, yOff, 0)),
+          roketCockpitTarget.clone().add(new THREE.Vector3(0, yOff, 0)),
+        ];
+      }
+      return [roketCamPos, roketTarget];
+    }
     if (id === 'astronot') return [astronotCamPos, astronotTarget];
-    if (id === 'robot') return [robotCamPos, robotTarget];
+    if (id === 'robot') {
+      if (shipCameraMode === 'cockpit') {
+        const yOff = (armadaGroupRef?.robotParts?.hipsGroup.position.y ?? 2.58) - 2.58;
+        return [
+          robotCockpitCamPos.clone().add(new THREE.Vector3(0, yOff, 0)),
+          robotCockpitTarget.clone().add(new THREE.Vector3(0, yOff, 0)),
+        ];
+      }
+      return [robotCamPos, robotTarget];
+    }
     if (id === 'senjata') return [senjataCamPos, senjataTarget];
     if (id === 'pistol') return [pistolCamPos, pistolTarget];
     if (id === 'ak47') return [ak47CamPos, ak47Target];
@@ -637,10 +661,21 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   controls.enableDamping = !isSoftwareGl;
   controls.dampingFactor = 0.065;
   controls.screenSpacePanning = false;
+  let shipBoarding: ShipBoardingState = 'hidden';
+  let shipCameraMode: ShipCameraMode = 'exterior';
+  let lastCockpitShipY = 0;
+  let armadaGroupRef: ReturnType<typeof buildArmadaGroup> | null = null;
   const applyControlsNavMode = (id: CharacterId) => {
     controls.enablePan =
       id === 'all' || id === 'seram' || id === 'armada' || id === 'senjata';
-    controls.minDistance = 2.6;
+    controls.minDistance =
+      shipCameraMode === 'cockpit'
+        ? id === 'roket'
+          ? 0.9
+          : id === 'robot'
+            ? 1.1
+            : 2.6
+        : 2.6;
     controls.maxDistance = 80.0;
     controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
     controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
@@ -2843,6 +2878,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   };
   hideAllHorror();
   const armadaGroup = buildArmadaGroup(scene, contactTex, maxAniso, palette0.shadowOpacity);
+  armadaGroupRef = armadaGroup;
   const setArmadaVisible = (rig: ArmadaRig, visible: boolean) => {
     rig.root.visible = visible;
     rig.contactShadow.visible = visible;
@@ -3361,13 +3397,102 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     ringMat.color.setHex(p.gridMain);
   };
 
-  const updateRig = (rig: CharacterRig, dt: number, rigTalking: boolean) => {
+  const syncShipPassengers = (snap: boolean) => {
+    const roketParts = armadaGroup.roketParts;
+    const robotParts = armadaGroup.robotParts;
+    if (activeCharacter === 'roket' && shipBoarding === 'inside' && roketParts) {
+      if (bayu.root.parent !== roketParts.shipPivot) {
+        roketParts.shipPivot.add(bayu.root);
+      }
+      if (zezen.root.parent !== roketParts.shipPivot) {
+        roketParts.shipPivot.add(zezen.root);
+      }
+      bayu.root.visible = true;
+      bayu.contactShadow.visible = false;
+      bayu.root.scale.setScalar(0.46);
+      bayu.root.position.set(0, 0.312, 0.46);
+      bayu.root.rotation.set(0, 0, 0);
+
+      zezen.root.visible = true;
+      zezen.contactShadow.visible = false;
+      zezen.root.scale.setScalar(0.5);
+      zezen.root.position.set(0, 0.545, -0.74);
+      zezen.root.rotation.set(0, 0, 0);
+      return;
+    }
+
+    if (activeCharacter === 'robot' && shipBoarding === 'inside' && robotParts) {
+      if (bayu.root.parent !== robotParts.spineGroup) {
+        robotParts.spineGroup.add(bayu.root);
+      }
+      if (zezen.root.parent !== robotParts.spineGroup) {
+        robotParts.spineGroup.add(zezen.root);
+      }
+      bayu.root.visible = true;
+      bayu.contactShadow.visible = false;
+      bayu.root.scale.setScalar(0.4);
+      bayu.root.position.set(-0.38, 0.374, 0.24);
+      bayu.root.rotation.set(0, 0, 0);
+
+      zezen.root.visible = true;
+      zezen.contactShadow.visible = false;
+      zezen.root.scale.setScalar(0.43);
+      zezen.root.position.set(0.38, 0.51, 0.26);
+      zezen.root.rotation.set(0, 0, 0);
+      return;
+    }
+
+    if (bayu.root.parent !== scene) scene.add(bayu.root);
+    if (zezen.root.parent !== scene) scene.add(zezen.root);
+    bayu.root.scale.setScalar(1);
+    zezen.root.scale.setScalar(1);
+    bayu.root.rotation.x = 0;
+    bayu.root.rotation.z = 0;
+    zezen.root.rotation.x = 0;
+    zezen.root.rotation.z = 0;
+
+    if (activeCharacter === 'roket' && shipBoarding === 'outside') {
+      bayu.targetX = -2.35;
+      bayu.targetZ = 2.95;
+      bayu.targetRotY = 0.32;
+      zezen.targetX = -1.25;
+      zezen.targetZ = 3.25;
+      zezen.targetRotY = 0.16;
+      if (snap) {
+        bayu.root.position.set(bayu.targetX, 0, bayu.targetZ);
+        bayu.root.rotation.y = bayu.targetRotY;
+        zezen.root.position.set(zezen.targetX, 0, zezen.targetZ);
+        zezen.root.rotation.y = zezen.targetRotY;
+      }
+      setRigVisible(bayu, true);
+      setRigVisible(zezen, true);
+    } else if (activeCharacter === 'robot' && shipBoarding === 'outside') {
+      bayu.targetX = -2.15;
+      bayu.targetZ = 2.25;
+      bayu.targetRotY = 0.28;
+      zezen.targetX = -1.05;
+      zezen.targetZ = 2.65;
+      zezen.targetRotY = 0.14;
+      if (snap) {
+        bayu.root.position.set(bayu.targetX, 0, bayu.targetZ);
+        bayu.root.rotation.y = bayu.targetRotY;
+        zezen.root.position.set(zezen.targetX, 0, zezen.targetZ);
+        zezen.root.rotation.y = zezen.targetRotY;
+      }
+      setRigVisible(bayu, true);
+      setRigVisible(zezen, true);
+    }
+  };
+
+  const updateRig = (rig: CharacterRig, dt: number, rigTalking: boolean, seated = false) => {
     const t = elapsedTime + rig.phaseOffset;
 
-    // Smooth horizontal layout shift
-    rig.root.position.x = damp(rig.root.position.x, rig.targetX, 7.0, dt);
-    rig.root.position.z = damp(rig.root.position.z, rig.targetZ, 7.0, dt);
-    rig.root.rotation.y = damp(rig.root.rotation.y, rig.targetRotY, 7.0, dt);
+    if (!seated) {
+      // Smooth horizontal layout shift
+      rig.root.position.x = damp(rig.root.position.x, rig.targetX, 7.0, dt);
+      rig.root.position.z = damp(rig.root.position.z, rig.targetZ, 7.0, dt);
+      rig.root.rotation.y = damp(rig.root.rotation.y, rig.targetRotY, 7.0, dt);
+    }
 
     // Decay expression impulses
     rig.happyImpulse = damp(rig.happyImpulse, 0, 5.0, dt);
@@ -3620,6 +3745,43 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.mouthCornerRight.rotation.z = -rig.faceState.cornerRot * 0.45;
     rig.mouthCornerRight.scale.set(1, 1, 1);
 
+    if (seated) {
+      // Keep passenger locked tightly to cockpit seat with subtle breathing & control grip
+      rig.hipsGroup.position.x = 0;
+      rig.hipsGroup.rotation.set(0, 0, 0);
+      rig.spineGroup.rotation.set(-0.08 + breath * 0.015, 0, 0);
+      rig.torsoGroup.scale.set(1 + breath * 0.008, 1 + breath * 0.012, 1 + breath * 0.018);
+
+      rig.neckGroup.rotation.y = rig.headYaw * 0.25;
+      rig.headGroup.rotation.y = rig.headYaw * 0.45;
+      rig.headGroup.rotation.x = rig.headPitch + rig.faceState.headTiltX + talkNod;
+      rig.headGroup.rotation.z = breathSlow * 0.02;
+
+      const lTalkSeat = rigTalking && !rig.talkPause ? Math.sin(t * 5.8) * 0.06 : 0;
+      const rTalkSeat = rigTalking && !rig.talkPause ? Math.sin(t * 5.8 + 1.4) * 0.06 : 0;
+      if (rig.id === 'bayu') {
+        rig.leftArm.shoulderGroup.rotation.set(-0.78 - lTalkSeat, 0.14, 0.14);
+        rig.leftArm.elbowGroup.rotation.set(-0.62, 0, -0.18);
+        rig.rightArm.shoulderGroup.rotation.set(-0.78 - rTalkSeat, -0.14, -0.14);
+        rig.rightArm.elbowGroup.rotation.set(-0.62, 0, 0.18);
+      } else {
+        rig.leftArm.shoulderGroup.rotation.set(-0.60 - lTalkSeat, 0.1, 0.18);
+        rig.leftArm.elbowGroup.rotation.set(-0.72, 0, -0.12);
+        rig.rightArm.shoulderGroup.rotation.set(-0.60 - rTalkSeat, -0.1, -0.18);
+        rig.rightArm.elbowGroup.rotation.set(-0.72, 0, 0.12);
+      }
+      rig.leftArm.shoulderGroup.position.y = rig.leftArm.shoulderY + breath * 0.012;
+      rig.rightArm.shoulderGroup.position.y = rig.rightArm.shoulderY + breath * 0.012;
+
+      rig.leftLeg.hipJoint.rotation.set(-1.48, 0, 0.04);
+      rig.leftLeg.kneeJoint.rotation.set(1.42, 0, 0);
+      rig.leftLeg.ankleJoint.rotation.set(-0.08, 0, 0);
+      rig.rightLeg.hipJoint.rotation.set(-1.48, 0, -0.04);
+      rig.rightLeg.kneeJoint.rotation.set(1.42, 0, 0);
+      rig.rightLeg.ankleJoint.rotation.set(-0.08, 0, 0);
+      return;
+    }
+
     // Body Kinematics
     const sw = Math.sin(rig.walkPhase);
     const cw = Math.cos(rig.walkPhase);
@@ -3749,7 +3911,19 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   };
 
   const applyActiveCharacter = (id: CharacterId) => {
+    const changed = id !== activeCharacter;
     activeCharacter = id;
+    if (changed || (id !== 'roket' && id !== 'robot')) {
+      shipBoarding = 'hidden';
+      shipCameraMode = 'exterior';
+      armadaGroup.roketParts?.setForceCanopyOpen(false);
+      armadaGroup.robotParts?.setForceHatchOpen(false);
+    } else if (id === 'roket') {
+      armadaGroup.robotParts?.setForceHatchOpen(false);
+    } else {
+      armadaGroup.roketParts?.setForceCanopyOpen(false);
+    }
+    syncShipPassengers(true);
     hideAllHorror();
     hideAllArmada();
     hideAllSenjata();
@@ -3811,6 +3985,13 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const ar = armadaGroup.byId[id];
       setArmadaVisible(ar, true);
       ar.targetX = 0; ar.targetZ = 0; ar.targetRotY = 0;
+      if (id === 'roket') {
+        syncShipPassengers(true);
+        armadaGroup.roketParts?.setForceCanopyOpen(shipCameraMode === 'cockpit');
+      } else if (id === 'robot') {
+        syncShipPassengers(true);
+        armadaGroup.robotParts?.setForceHatchOpen(shipCameraMode === 'cockpit');
+      }
       updateShadowBounds('medium');
     } else if (id === 'senjata') {
       setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
@@ -3918,7 +4099,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       if (c.position.x > 220) c.position.x = -220;
     }
 
-    // Alternating conversation turns when speaking in Semua mode!
+    // Alternating conversation turns when speaking in Semua mode or with Bayu & Zezen at ship!
     if (isTalking && activeCharacter === 'all') {
       speakerSwitchTimer -= dt;
       if (speakerSwitchTimer <= 0) {
@@ -3926,18 +4107,40 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         activeSpeaker = speakerOrder[(idx + 1) % speakerOrder.length];
         speakerSwitchTimer = THREE.MathUtils.randFloat(2.2, 3.4);
       }
+    } else if (
+      isTalking &&
+      (activeCharacter === 'roket' || activeCharacter === 'robot') &&
+      shipBoarding !== 'hidden'
+    ) {
+      speakerSwitchTimer -= dt;
+      if (speakerSwitchTimer <= 0) {
+        activeSpeaker = activeSpeaker === 'bayu' ? 'zezen' : 'bayu';
+        speakerSwitchTimer = THREE.MathUtils.randFloat(2.0, 3.0);
+      }
     }
 
-    const bayuTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'bayu');
+    const isCockpitVehicle = activeCharacter === 'roket' || activeCharacter === 'robot';
+    const isShipSeated = isCockpitVehicle && shipBoarding === 'inside';
+    const isShipCrewVisible =
+      isCockpitVehicle && (shipBoarding === 'inside' || shipBoarding === 'outside');
+    const bayuTalk =
+      isTalking &&
+      (activeCharacter !== 'all' && !isShipCrewVisible
+        ? true
+        : activeSpeaker === 'bayu');
     const rismaTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'risma');
-    const zezenTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'zezen');
+    const zezenTalk =
+      isTalking &&
+      (activeCharacter !== 'all' && !isShipCrewVisible
+        ? true
+        : activeSpeaker === 'zezen');
     const dekdunTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'dekdun');
     const omyekTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'omyek');
     const budiTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'budi');
 
-    if (bayu.root.visible) updateRig(bayu, dt, bayuTalk);
+    if (bayu.root.visible) updateRig(bayu, dt, bayuTalk, isShipSeated);
     if (risma.root.visible) updateRig(risma, dt, rismaTalk);
-    if (zezen.root.visible) updateRig(zezen, dt, zezenTalk);
+    if (zezen.root.visible) updateRig(zezen, dt, zezenTalk, isShipSeated);
     if (dekdun.root.visible) updateRig(dekdun, dt, dekdunTalk);
     if (omyek.root.visible) updateRig(omyek, dt, omyekTalk);
     if (budi.root.visible) updateRig(budi, dt, budiTalk);
@@ -3960,6 +4163,35 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       ar.contactShadow.position.z = ar.root.position.z;
       ar.update(dt, elapsedTime, currentPose, currentExpression, isTalking);
     });
+    if (activeCharacter === 'roket' && shipCameraMode === 'cockpit' && armadaGroup.roketParts) {
+      const curShipY = armadaGroup.roketParts.shipPivot.position.y;
+      const dy = curShipY - lastCockpitShipY;
+      lastCockpitShipY = curShipY;
+      if (Math.abs(dy) > 0.0001) {
+        camera.position.y += dy;
+        controls.target.y += dy;
+        transitionGoalPos.y += dy;
+        transitionGoalTarget.y += dy;
+      }
+    } else if (
+      activeCharacter === 'robot' &&
+      shipCameraMode === 'cockpit' &&
+      armadaGroup.robotParts
+    ) {
+      const curHipY = armadaGroup.robotParts.hipsGroup.position.y;
+      const dy = curHipY - lastCockpitShipY;
+      lastCockpitShipY = curHipY;
+      if (Math.abs(dy) > 0.0001) {
+        camera.position.y += dy;
+        controls.target.y += dy;
+        transitionGoalPos.y += dy;
+        transitionGoalTarget.y += dy;
+      }
+    } else if (activeCharacter === 'robot' && armadaGroup.robotParts) {
+      lastCockpitShipY = armadaGroup.robotParts.hipsGroup.position.y;
+    } else if (armadaGroup.roketParts) {
+      lastCockpitShipY = armadaGroup.roketParts.shipPivot.position.y;
+    }
     senjataGroup.rigs.forEach((sr) => {
       if (!sr.root.visible) return;
       sr.root.position.x = damp(sr.root.position.x, sr.targetX, 7.0, dt);
@@ -4065,6 +4297,45 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     setAutoCycle(auto: boolean) {
       autoCycle = auto;
     },
+    setShipBoarding(state: ShipBoardingState) {
+      if (activeCharacter !== 'roket' && activeCharacter !== 'robot') return;
+      shipBoarding = state;
+      if (state === 'outside') {
+        if (activeCharacter === 'roket') {
+          armadaGroup.roketParts?.setForceCanopyOpen(shipCameraMode === 'cockpit');
+        } else {
+          armadaGroup.robotParts?.setForceHatchOpen(shipCameraMode === 'cockpit');
+        }
+        setRigVisible(bayu, true);
+        setRigVisible(zezen, true);
+      } else if (state === 'inside') {
+        if (activeCharacter === 'roket') {
+          armadaGroup.roketParts?.setForceCanopyOpen(shipCameraMode === 'cockpit');
+        } else {
+          armadaGroup.robotParts?.setForceHatchOpen(shipCameraMode === 'cockpit');
+        }
+      } else {
+        setRigVisible(bayu, false);
+        setRigVisible(zezen, false);
+      }
+      syncShipPassengers(true);
+    },
+    setShipCameraMode(mode: ShipCameraMode) {
+      if (activeCharacter !== 'roket' && activeCharacter !== 'robot') return;
+      shipCameraMode = mode;
+      if (activeCharacter === 'roket') {
+        armadaGroup.roketParts?.setForceCanopyOpen(mode === 'cockpit');
+        lastCockpitShipY = armadaGroup.roketParts?.shipPivot.position.y ?? 0;
+      } else {
+        armadaGroup.robotParts?.setForceHatchOpen(mode === 'cockpit');
+        lastCockpitShipY = armadaGroup.robotParts?.hipsGroup.position.y ?? 2.58;
+      }
+      applyControlsNavMode(activeCharacter);
+      const [goalPos, goalTarget] = getDefaultCameraView(activeCharacter);
+      transitionGoalPos.copy(goalPos);
+      transitionGoalTarget.copy(goalTarget);
+      camTransitioning = true;
+    },
     resetCamera() {
       const [goalPos, goalTarget] = getDefaultCameraView(activeCharacter);
       transitionGoalPos.copy(goalPos);
@@ -4083,6 +4354,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
+      if (bayu.root.parent !== scene) scene.add(bayu.root);
+      if (zezen.root.parent !== scene) scene.add(zezen.root);
       scoopy.dispose();
       horrorGroup.dispose();
       armadaGroup.dispose();

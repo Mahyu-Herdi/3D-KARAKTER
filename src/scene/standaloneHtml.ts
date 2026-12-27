@@ -1634,7 +1634,12 @@ export function downloadCharacterHtml(target: DownloadableHtmlId): string {
   } else if (target === 'seram' || isHorrorCharacterId(target)) {
     html = buildSeramHtml(target);
   } else if (target === 'armada' || isArmadaId(target)) {
-    html = buildArmadaHtml(target);
+    html = buildArmadaHtml(
+      target,
+      target === 'roket' || target === 'robot'
+        ? { bayuSnippet: buildBayuSnippet(), zezenSnippet: buildZezenSnippet() }
+        : undefined,
+    );
   } else if (target === 'senjata' || isSenjataId(target)) {
     html = buildSenjataHtml(target);
   } else {

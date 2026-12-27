@@ -47,6 +47,10 @@ export type ThemeMode = 'light' | 'dark';
 
 export type TimeOfDay = 'siang' | 'sore' | 'malam';
 
+export type ShipBoardingState = 'hidden' | 'outside' | 'inside';
+
+export type ShipCameraMode = 'exterior' | 'cockpit';
+
 export interface CharacterController {
   setActiveCharacter: (id: CharacterId) => void;
   setExpression: (expr: Expression) => void;
@@ -55,6 +59,8 @@ export interface CharacterController {
   setTheme: (theme: ThemeMode) => void;
   setTimeOfDay: (time: TimeOfDay) => void;
   setAutoCycle: (auto: boolean) => void;
+  setShipBoarding?: (state: ShipBoardingState) => void;
+  setShipCameraMode?: (mode: ShipCameraMode) => void;
   resetCamera: () => void;
   dispose: () => void;
 }
