@@ -2,27 +2,28 @@ import { useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
-  Lightbulb,
+  Download,
   MessageSquare,
   Moon,
-  Move,
   RefreshCw,
-  RotateCw,
   SlidersHorizontal,
   Sun,
   Sunset,
   X,
 } from 'lucide-react';
 import {
-  CAMERA_FOCUSES,
-  CAR_COLORS,
+  ARMADA_ITEMS,
   CHARACTERS,
   EXPRESSIONS,
+  HORROR_CHARACTERS,
   POSES,
+  SENJATA_ITEMS,
   TIME_OF_DAY_LIST,
-  type CameraFocusId,
-  type CameraNavMode,
+  isArmadaView,
+  isHorrorView,
+  isSenjataView,
   type CharacterId,
+  type DownloadableHtmlId,
   type Expression,
   type Pose,
   type TimeOfDay,
@@ -33,9 +34,6 @@ interface ControlDockProps {
   expression: Expression;
   pose: Pose;
   talking: boolean;
-  carColor: string;
-  cameraFocus: CameraFocusId;
-  navMode: CameraNavMode;
   timeOfDay: TimeOfDay;
   autoCycle: boolean;
   collapsed: boolean;
@@ -43,12 +41,10 @@ interface ControlDockProps {
   onExpressionChange: (expr: Expression) => void;
   onPoseChange: (pose: Pose) => void;
   onTalkingToggle: () => void;
-  onCarColorChange: (hex: string) => void;
-  onFocusArea: (focus: CameraFocusId) => void;
-  onNavModeChange: (mode: CameraNavMode) => void;
   onTimeOfDayChange: (time: TimeOfDay) => void;
   onAutoCycleToggle: () => void;
   onToggleCollapse: () => void;
+  onDownloadCharacterHtml: (target: DownloadableHtmlId) => void;
 }
 
 export function ControlDock({
@@ -56,9 +52,6 @@ export function ControlDock({
   expression,
   pose,
   talking,
-  carColor,
-  cameraFocus,
-  navMode,
   timeOfDay,
   autoCycle,
   collapsed,
@@ -66,21 +59,18 @@ export function ControlDock({
   onExpressionChange,
   onPoseChange,
   onTalkingToggle,
-  onCarColorChange,
-  onFocusArea,
-  onNavModeChange,
   onTimeOfDayChange,
   onAutoCycleToggle,
   onToggleCollapse,
+  onDownloadCharacterHtml,
 }: ControlDockProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const showCarColors = activeCharacter === 'mobil' || activeCharacter === 'all';
-  const showAreaFocus = activeCharacter === 'jalan' || activeCharacter === 'all';
-  const isRoadOnly = activeCharacter === 'jalan';
-  const lampLit = pose === 'walk';
-  const activeColorMeta = CAR_COLORS.find(
-    (c) => c.hex.toLowerCase() === carColor.toLowerCase(),
-  );
+  const showHorrorBar = isHorrorView(activeCharacter);
+  const showArmadaBar = isArmadaView(activeCharacter);
+  const showSenjataBar = isSenjataView(activeCharacter);
+  const activeHorrorItem = HORROR_CHARACTERS.find((i) => i.id === activeCharacter);
+  const activeArmadaItem = ARMADA_ITEMS.find((i) => i.id === activeCharacter);
+  const activeSenjataItem = SENJATA_ITEMS.find((i) => i.id === activeCharacter);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -93,9 +83,9 @@ export function ControlDock({
 
   return (
     <>
-      {/* Mobile (< md): slim bottom nav + always-visible area strip + expandable sheet */}
+      {/* Mobile (< md): slim bottom nav + expandable sheet */}
       <div className="fixed inset-x-0 bottom-0 z-20 md:hidden">
-        {mobileOpen && !isRoadOnly && (
+        {mobileOpen && (
           <div
             role="region"
             aria-label="Pengaturan ekspresi dan pose"
@@ -140,53 +130,6 @@ export function ControlDock({
                         }`}
                       >
                         {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Waktu Langit
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onAutoCycleToggle}
-                    aria-pressed={autoCycle}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                      autoCycle
-                        ? 'bg-[#2c6e7a] text-white dark:bg-[#4c9aa8] dark:text-[#0e1419]'
-                        : 'bg-slate-200/80 text-slate-700 dark:bg-[#313b4a] dark:text-slate-200'
-                    }`}
-                  >
-                    <RefreshCw className={`h-3 w-3 ${autoCycle ? 'animate-spin' : ''}`} strokeWidth={2} />
-                    <span>Auto-Cycle</span>
-                  </button>
-                </div>
-                <div
-                  role="group"
-                  aria-label="Pilih waktu langit"
-                  className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
-                >
-                  {TIME_OF_DAY_LIST.map((item) => {
-                    const active = !autoCycle && timeOfDay === item.id;
-                    const Icon = item.id === 'siang' ? Sun : item.id === 'sore' ? Sunset : Moon;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => onTimeOfDayChange(item.id)}
-                        aria-pressed={active}
-                        className={`inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors ${
-                          active
-                            ? 'bg-[#d96b43] text-white shadow-xs'
-                            : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-                        }`}
-                      >
-                        <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                        <span>{item.label}</span>
                       </button>
                     );
                   })}
@@ -269,93 +212,29 @@ export function ControlDock({
                   })}
                 </div>
               </div>
-              {showCarColors && (
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      Warna Mobil
-                    </span>
-                    {activeColorMeta && (
-                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
-                        {activeColorMeta.label}
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    role="group"
-                    aria-label="Pilih warna cat mobil"
-                    className="flex items-center justify-between rounded-xl bg-slate-100 px-2.5 py-2 dark:bg-[#262e3a]"
-                  >
-                    {CAR_COLORS.map((c) => {
-                      const active = carColor.toLowerCase() === c.hex.toLowerCase();
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => onCarColorChange(c.hex)}
-                          aria-pressed={active}
-                          aria-label={`Warna ${c.label}`}
-                          title={c.label}
-                          className={`h-8 w-8 shrink-0 rounded-full border transition-transform ${
-                            active
-                              ? 'border-slate-900 ring-2 ring-[#d96b43] ring-offset-2 ring-offset-slate-100 dark:border-white dark:ring-offset-[#262e3a]'
-                              : 'border-slate-900/20 hover:border-slate-900/45 dark:border-white/25 dark:hover:border-white/60'
-                          }`}
-                          style={{ backgroundColor: c.hex }}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         )}
 
-        {showAreaFocus && (
+        {showHorrorBar && (
           <div
             role="region"
-            aria-label="Fokus area dan mode kamera"
+            aria-label="Pilih karakter seram"
             className="border-t border-slate-900/10 bg-white px-2.5 py-1.5 transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] sm:px-4"
           >
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onNavModeChange(navMode === 'orbit' ? 'pan' : 'orbit')}
-                aria-pressed={navMode === 'pan'}
-                title={navMode === 'pan' ? 'Geser 1 jari: Pindah Posisi' : 'Geser 1 jari: Putar Kamera'}
-                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[11px] font-semibold transition-colors ${
-                  navMode === 'pan'
-                    ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white dark:border-[#4c9aa8] dark:bg-[#4c9aa8] dark:text-[#0e1419]'
-                    : 'border-slate-900/10 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-200'
-                }`}
-              >
-                {navMode === 'pan' ? (
-                  <Move className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                ) : (
-                  <RotateCw className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                )}
-                <span>{navMode === 'pan' ? 'Geser' : 'Putar'}</span>
-              </button>
-
-              <div className="h-5 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
-
-              <div
-                role="group"
-                aria-label="Fokus area desa"
-                className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              >
-                {CAMERA_FOCUSES.map((item) => {
-                  const active = cameraFocus === item.id;
+              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {HORROR_CHARACTERS.map((item) => {
+                  const active = activeCharacter === item.id;
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => onFocusArea(item.id)}
+                      onClick={() => onCharacterChange(item.id)}
                       aria-pressed={active}
                       className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
                         active
-                          ? 'bg-[#d96b43] text-white shadow-xs'
+                          ? 'bg-[#991b1b] text-white shadow-xs'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
                       }`}
                     >
@@ -363,43 +242,105 @@ export function ControlDock({
                     </button>
                   );
                 })}
+              </div>
+              {activeHorrorItem && (
+                <button
+                  type="button"
+                  onClick={() => onDownloadCharacterHtml(activeHorrorItem.id as DownloadableHtmlId)}
+                  aria-label={`Unduh HTML ${activeHorrorItem.label}`}
+                  title={`Unduh HTML ${activeHorrorItem.label}`}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-red-900/15 bg-red-50 px-2 text-[11px] font-semibold text-red-800 transition-colors hover:bg-red-100 dark:border-red-400/20 dark:bg-red-950/50 dark:text-red-200 dark:hover:bg-red-900/60"
+                >
+                  <Download className="h-3 w-3 shrink-0" strokeWidth={2} />
+                  <span>Unduh</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
-                <div className="h-5 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
-
-                {TIME_OF_DAY_LIST.map((item) => {
-                  const active = !autoCycle && timeOfDay === item.id;
-                  const Icon = item.id === 'siang' ? Sun : item.id === 'sore' ? Sunset : Moon;
+        {showArmadaBar && (
+          <div
+            role="region"
+            aria-label="Pilih properti armada"
+            className="border-t border-slate-900/10 bg-white px-2.5 py-1.5 transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] sm:px-4"
+          >
+            <div className="flex items-center gap-1.5">
+              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {ARMADA_ITEMS.map((item) => {
+                  const active = activeCharacter === item.id;
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => onTimeOfDayChange(item.id)}
+                      onClick={() => onCharacterChange(item.id)}
                       aria-pressed={active}
-                      className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-[11px] font-semibold transition-colors ${
+                      className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
                         active
-                          ? 'bg-[#d96b43] text-white shadow-xs'
+                          ? 'bg-[#1d4ed8] text-white shadow-xs'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
                       }`}
                     >
-                      <Icon className="h-3 w-3 shrink-0" strokeWidth={2} />
-                      <span>{item.label}</span>
+                      {item.label}
                     </button>
                   );
                 })}
+              </div>
+              {activeArmadaItem && (
                 <button
                   type="button"
-                  onClick={onAutoCycleToggle}
-                  aria-pressed={autoCycle}
-                  className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-[11px] font-semibold transition-colors ${
-                    autoCycle
-                      ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
-                  }`}
+                  onClick={() => onDownloadCharacterHtml(activeArmadaItem.id as DownloadableHtmlId)}
+                  aria-label={`Unduh HTML ${activeArmadaItem.label}`}
+                  title={`Unduh HTML ${activeArmadaItem.label}`}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-blue-900/15 bg-blue-50 px-2 text-[11px] font-semibold text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-400/20 dark:bg-blue-950/50 dark:text-blue-200 dark:hover:bg-blue-900/60"
                 >
-                  <RefreshCw className={`h-3 w-3 shrink-0 ${autoCycle ? 'animate-spin' : ''}`} strokeWidth={2} />
-                  <span>Auto</span>
+                  <Download className="h-3 w-3 shrink-0" strokeWidth={2} />
+                  <span>Unduh</span>
                 </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {showSenjataBar && (
+          <div
+            role="region"
+            aria-label="Pilih properti senjata"
+            className="border-t border-slate-900/10 bg-white px-2.5 py-1.5 transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] sm:px-4"
+          >
+            <div className="flex items-center gap-1.5">
+              <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {SENJATA_ITEMS.map((item) => {
+                  const active = activeCharacter === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onCharacterChange(item.id)}
+                      aria-pressed={active}
+                      className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-[#3f6212] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
               </div>
+              {activeSenjataItem && (
+                <button
+                  type="button"
+                  onClick={() => onDownloadCharacterHtml(activeSenjataItem.id as DownloadableHtmlId)}
+                  aria-label={`Unduh HTML ${activeSenjataItem.label}`}
+                  title={`Unduh HTML ${activeSenjataItem.label}`}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-lime-900/15 bg-lime-50 px-2 text-[11px] font-semibold text-lime-900 transition-colors hover:bg-lime-100 dark:border-lime-400/20 dark:bg-lime-950/50 dark:text-lime-200 dark:hover:bg-lime-900/60"
+                >
+                  <Download className="h-3 w-3 shrink-0" strokeWidth={2} />
+                  <span>Unduh</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -416,7 +357,11 @@ export function ControlDock({
               className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:bg-[#262e3a]"
             >
               {CHARACTERS.map((item) => {
-                const active = activeCharacter === item.id;
+                const active =
+                  activeCharacter === item.id ||
+                  (item.id === 'seram' && isHorrorView(activeCharacter)) ||
+                  (item.id === 'armada' && isArmadaView(activeCharacter)) ||
+                  (item.id === 'senjata' && isSenjataView(activeCharacter));
                 return (
                   <button
                     key={item.id}
@@ -425,7 +370,13 @@ export function ControlDock({
                     aria-pressed={active}
                     className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
                       active
-                        ? 'bg-[#d96b43] text-white shadow-xs'
+                        ? item.id === 'seram'
+                          ? 'bg-[#991b1b] text-white shadow-xs'
+                          : item.id === 'armada'
+                            ? 'bg-[#1d4ed8] text-white shadow-xs'
+                            : item.id === 'senjata'
+                              ? 'bg-[#3f6212] text-white shadow-xs'
+                              : 'bg-[#d96b43] text-white shadow-xs'
                         : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
                     }`}
                   >
@@ -437,56 +388,35 @@ export function ControlDock({
 
             {/* Quick actions */}
             <div className="flex shrink-0 items-center gap-1.5">
-              {isRoadOnly ? (
-                <button
-                  type="button"
-                  onClick={() => onPoseChange(lampLit ? 'idle' : 'walk')}
-                  aria-pressed={lampLit}
-                  aria-label={lampLit ? 'Lampu jalan menyala' : 'Lampu jalan otomatis'}
-                  className={`inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
-                    lampLit
-                      ? 'border-[#d96b43] bg-[#d96b43] text-white'
-                      : 'border-slate-900/10 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
-                  }`}
-                >
-                  <Lightbulb className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                  <span className="hidden min-[420px]:inline">
-                    {lampLit ? 'Lampu: Nyala' : 'Lampu'}
-                  </span>
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={onTalkingToggle}
-                    aria-pressed={talking}
-                    aria-label={talking ? 'Matikan bicara' : 'Aktifkan bicara'}
-                    title={talking ? 'Bicara: Aktif' : 'Bicara'}
-                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
-                      talking
-                        ? 'border-[#d96b43] bg-[#d96b43] text-white'
-                        : 'border-slate-900/10 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
-                    }`}
-                  >
-                    <MessageSquare className="h-4 w-4" strokeWidth={2} />
-                  </button>
+              <button
+                type="button"
+                onClick={onTalkingToggle}
+                aria-pressed={talking}
+                aria-label={talking ? 'Matikan bicara' : 'Aktifkan bicara'}
+                title={talking ? 'Bicara: Aktif' : 'Bicara'}
+                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                  talking
+                    ? 'border-[#d96b43] bg-[#d96b43] text-white'
+                    : 'border-slate-900/10 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                }`}
+              >
+                <MessageSquare className="h-4 w-4" strokeWidth={2} />
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setMobileOpen((prev) => !prev)}
-                    aria-expanded={mobileOpen}
-                    aria-label="Kontrol ekspresi dan pose"
-                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border text-xs font-semibold transition-colors min-[420px]:w-auto min-[420px]:px-2.5 ${
-                      mobileOpen
-                        ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white dark:border-[#4c9aa8] dark:bg-[#4c9aa8] dark:text-[#0e1419]'
-                        : 'border-slate-900/10 bg-slate-100 text-slate-800 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100 dark:hover:bg-[#313b4a]'
-                    }`}
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                    <span className="hidden min-[420px]:inline">Kontrol</span>
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={() => setMobileOpen((prev) => !prev)}
+                aria-expanded={mobileOpen}
+                aria-label="Kontrol ekspresi dan pose"
+                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border text-xs font-semibold transition-colors min-[420px]:w-auto min-[420px]:px-2.5 ${
+                  mobileOpen
+                    ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white dark:border-[#4c9aa8] dark:bg-[#4c9aa8] dark:text-[#0e1419]'
+                    : 'border-slate-900/10 bg-slate-100 text-slate-800 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100 dark:hover:bg-[#313b4a]'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span className="hidden min-[420px]:inline">Kontrol</span>
+              </button>
             </div>
           </div>
         </nav>
@@ -494,27 +424,27 @@ export function ControlDock({
 
       {/* Desktop / Tablet (>= md): single-row floating dock */}
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 hidden flex-col items-center gap-2 px-4 md:flex">
-        {!collapsed && showAreaFocus && (
+        {!collapsed && showHorrorBar && (
           <div
             role="group"
-            aria-label="Fokus area desa dan mode navigasi"
+            aria-label="Pilih kelompok karakter seram"
             className="pointer-events-auto inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-slate-900/10 bg-white px-3 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.08)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
           >
-            <span className="whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300">
-              Fokus Area
+            <span className="whitespace-nowrap text-xs font-semibold text-[#991b1b] dark:text-red-400">
+              Kelompok Seram
             </span>
             <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]">
-              {CAMERA_FOCUSES.map((item) => {
-                const active = cameraFocus === item.id;
+              {HORROR_CHARACTERS.map((item) => {
+                const active = activeCharacter === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => onFocusArea(item.id)}
+                    onClick={() => onCharacterChange(item.id)}
                     aria-pressed={active}
                     className={`h-7 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
                       active
-                        ? 'bg-[#d96b43] text-white shadow-xs'
+                        ? 'bg-[#991b1b] text-white shadow-xs'
                         : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
                     }`}
                   >
@@ -523,156 +453,102 @@ export function ControlDock({
                 );
               })}
             </div>
-
-            <div className="h-5 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
-
-            <div
-              role="group"
-              aria-label="Mode geser kamera"
-              className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
-            >
+            {activeHorrorItem && (
               <button
                 type="button"
-                onClick={() => onNavModeChange('orbit')}
-                aria-pressed={navMode === 'orbit'}
-                title="Klik kiri untuk putar kamera"
-                className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                  navMode === 'orbit'
-                    ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
-                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-                }`}
+                onClick={() => onDownloadCharacterHtml(activeHorrorItem.id as DownloadableHtmlId)}
+                title={`Unduh HTML ${activeHorrorItem.label}`}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-red-900/15 bg-red-50 px-2.5 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100 dark:border-red-400/20 dark:bg-red-950/50 dark:text-red-200 dark:hover:bg-red-900/60"
               >
-                <RotateCw className="h-3 w-3 shrink-0" strokeWidth={2} />
-                <span>Putar</span>
+                <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span>Unduh {activeHorrorItem.label}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => onNavModeChange('pan')}
-                aria-pressed={navMode === 'pan'}
-                title="Klik kiri untuk geser posisi ke mana saja"
-                className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                  navMode === 'pan'
-                    ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
-                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-                }`}
-              >
-                <Move className="h-3 w-3 shrink-0" strokeWidth={2} />
-                <span>Geser</span>
-              </button>
-            </div>
-
-            <div className="h-5 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
-
-            <div
-              role="group"
-              aria-label="Siklus waktu langit"
-              className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
-            >
-              {TIME_OF_DAY_LIST.map((item) => {
-                const active = !autoCycle && timeOfDay === item.id;
-                const Icon = item.id === 'siang' ? Sun : item.id === 'sore' ? Sunset : Moon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onTimeOfDayChange(item.id)}
-                    aria-pressed={active}
-                    title={`Waktu ${item.label}`}
-                    className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-[#d96b43] text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={onAutoCycleToggle}
-                aria-pressed={autoCycle}
-                title="Siklus waktu otomatis berputar mulus"
-                className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-xs font-medium transition-colors ${
-                  autoCycle
-                    ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
-                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-                }`}
-              >
-                <RefreshCw className={`h-3 w-3 shrink-0 ${autoCycle ? 'animate-spin' : ''}`} strokeWidth={2} />
-                <span>Auto</span>
-              </button>
-            </div>
-
-            {isRoadOnly && (
-              <>
-                <div className="h-5 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
-                <button
-                  type="button"
-                  onClick={() => onPoseChange(lampLit ? 'idle' : 'walk')}
-                  aria-pressed={lampLit}
-                  className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
-                    lampLit
-                      ? 'border-[#d96b43] bg-[#d96b43] text-white'
-                      : 'border-slate-900/10 bg-slate-100 text-slate-800 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100 dark:hover:bg-[#313b4a]'
-                  }`}
-                >
-                  <Lightbulb className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                  <span>{lampLit ? 'Lampu: Nyala' : 'Lampu: Otomatis'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleCollapse}
-                  aria-expanded={true}
-                  aria-label="Sembunyikan kontrol"
-                  title="Sembunyikan Kontrol (H)"
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-[#262e3a] dark:hover:text-white"
-                >
-                  <ChevronDown className="h-4 w-4" strokeWidth={2} />
-                </button>
-              </>
             )}
           </div>
         )}
 
-        {!collapsed && showCarColors && (
+        {!collapsed && showArmadaBar && (
           <div
             role="group"
-            aria-label="Pilih warna cat mobil"
-            className="pointer-events-auto inline-flex items-center gap-3 rounded-2xl border border-slate-900/10 bg-white px-3.5 py-2 shadow-[0_8px_24px_rgba(15,23,42,0.08)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
+            aria-label="Pilih kelompok armada"
+            className="pointer-events-auto inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-slate-900/10 bg-white px-3 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.08)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
           >
-            <span className="whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300">
-              Warna Mobil
+            <span className="whitespace-nowrap text-xs font-semibold text-[#1d4ed8] dark:text-blue-400">
+              Kelompok Armada
             </span>
-            <div className="flex items-center gap-2">
-              {CAR_COLORS.map((c) => {
-                const active = carColor.toLowerCase() === c.hex.toLowerCase();
+            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]">
+              {ARMADA_ITEMS.map((item) => {
+                const active = activeCharacter === item.id;
                 return (
                   <button
-                    key={c.id}
+                    key={item.id}
                     type="button"
-                    onClick={() => onCarColorChange(c.hex)}
+                    onClick={() => onCharacterChange(item.id)}
                     aria-pressed={active}
-                    aria-label={`Warna ${c.label}`}
-                    title={c.label}
-                    className={`h-6 w-6 shrink-0 rounded-full border transition-colors ${
+                    className={`h-7 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
                       active
-                        ? 'border-slate-900 ring-2 ring-[#d96b43] ring-offset-2 ring-offset-white dark:border-white dark:ring-offset-[#1c222c]'
-                        : 'border-slate-900/20 hover:border-slate-900/50 dark:border-white/25 dark:hover:border-white/60'
+                        ? 'bg-[#1d4ed8] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
                     }`}
-                    style={{ backgroundColor: c.hex }}
-                  />
+                  >
+                    {item.label}
+                  </button>
                 );
               })}
             </div>
-            {activeColorMeta && (
-              <>
-                <div className="h-4 w-px bg-slate-200 dark:bg-white/10" aria-hidden="true" />
-                <span className="min-w-[92px] whitespace-nowrap text-xs font-medium text-slate-800 dark:text-slate-100">
-                  {activeColorMeta.label}
-                </span>
-              </>
+            {activeArmadaItem && (
+              <button
+                type="button"
+                onClick={() => onDownloadCharacterHtml(activeArmadaItem.id as DownloadableHtmlId)}
+                title={`Unduh HTML ${activeArmadaItem.label}`}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-900/15 bg-blue-50 px-2.5 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 dark:border-blue-400/20 dark:bg-blue-950/50 dark:text-blue-200 dark:hover:bg-blue-900/60"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span>Unduh {activeArmadaItem.label}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {!collapsed && showSenjataBar && (
+          <div
+            role="group"
+            aria-label="Pilih kelompok senjata"
+            className="pointer-events-auto inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-slate-900/10 bg-white px-3 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.08)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
+          >
+            <span className="whitespace-nowrap text-xs font-semibold text-[#3f6212] dark:text-lime-400">
+              Kelompok Senjata
+            </span>
+            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]">
+              {SENJATA_ITEMS.map((item) => {
+                const active = activeCharacter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onCharacterChange(item.id)}
+                    aria-pressed={active}
+                    className={`h-7 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                      active
+                        ? 'bg-[#3f6212] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+            {activeSenjataItem && (
+              <button
+                type="button"
+                onClick={() => onDownloadCharacterHtml(activeSenjataItem.id as DownloadableHtmlId)}
+                title={`Unduh HTML ${activeSenjataItem.label}`}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-lime-900/15 bg-lime-50 px-2.5 text-xs font-semibold text-lime-900 transition-colors hover:bg-lime-100 dark:border-lime-400/20 dark:bg-lime-950/50 dark:text-lime-200 dark:hover:bg-lime-900/60"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span>Unduh {activeSenjataItem.label}</span>
+              </button>
             )}
           </div>
         )}
@@ -688,7 +564,7 @@ export function ControlDock({
             <ChevronUp className="h-3.5 w-3.5" strokeWidth={2} />
             <span>Tampilkan Kontrol</span>
           </button>
-        ) : !isRoadOnly ? (
+        ) : (
           <div
             role="region"
             aria-label="Kontrol ekspresi, pose, dan bicara"
@@ -794,68 +670,6 @@ export function ControlDock({
               </button>
             </div>
 
-            <div className="h-6 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
-
-            {/* Siklus Waktu Langit */}
-            <div
-              role="group"
-              aria-label="Siklus waktu langit"
-              className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
-            >
-              {TIME_OF_DAY_LIST.map((item) => {
-                const active = !autoCycle && timeOfDay === item.id;
-                const Icon = item.id === 'siang' ? Sun : item.id === 'sore' ? Sunset : Moon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onTimeOfDayChange(item.id)}
-                    aria-pressed={active}
-                    title={`Waktu ${item.label}`}
-                    className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-[#d96b43] text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={onAutoCycleToggle}
-                aria-pressed={autoCycle}
-                title="Siklus waktu otomatis berputar mulus"
-                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-xs font-medium transition-colors ${
-                  autoCycle
-                    ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
-                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-                }`}
-              >
-                <RefreshCw className={`h-3 w-3 shrink-0 ${autoCycle ? 'animate-spin' : ''}`} strokeWidth={2} />
-                <span>Auto</span>
-              </button>
-            </div>
-
-            <div className="h-6 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
-
-            {/* Talking toggle */}
-            <button
-              type="button"
-              onClick={onTalkingToggle}
-              aria-pressed={talking}
-              className={`inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold transition-colors ${
-                talking
-                  ? 'border-[#d96b43] bg-[#d96b43] text-white hover:bg-[#c55d37]'
-                  : 'border-slate-900/10 bg-slate-100 text-slate-800 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100 dark:hover:bg-[#313b4a]'
-              }`}
-            >
-              <MessageSquare className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-              <span>{talking ? 'Bicara: Aktif' : 'Bicara'}</span>
-            </button>
-
             {/* Hide dock */}
             <button
               type="button"
@@ -868,7 +682,7 @@ export function ControlDock({
               <ChevronDown className="h-4 w-4" strokeWidth={2} />
             </button>
           </div>
-        ) : null}
+        )}
       </div>
     </>
   );

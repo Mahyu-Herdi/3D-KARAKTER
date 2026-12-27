@@ -4,14 +4,11 @@ import { TopNav } from './components/TopNav';
 import { createCharacterScene } from './scene/characterScene';
 import { downloadCharacterHtml } from './scene/standaloneHtml';
 import {
-  CAR_COLORS,
-  type CameraFocusId,
-  type CameraNavMode,
   type CharacterController,
   type CharacterId,
+  type DownloadableHtmlId,
   type Expression,
   type Pose,
-  type SoloCharacterId,
   type ThemeMode,
   type TimeOfDay,
 } from './scene/types';
@@ -24,11 +21,8 @@ export default function App() {
   const [expression, setExpression] = useState<Expression>('normal');
   const [pose, setPose] = useState<Pose>('idle');
   const [talking, setTalking] = useState(false);
-  const [carColor, setCarColor] = useState<string>(CAR_COLORS[0].hex);
-  const [cameraFocus, setCameraFocus] = useState<CameraFocusId>('desa');
-  const [navMode, setNavMode] = useState<CameraNavMode>('orbit');
-  const [theme, setTheme] = useState<ThemeMode>('light');
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('siang');
+  const [theme, setTheme] = useState<ThemeMode>('dark');
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('malam');
   const [autoCycle, setAutoCycle] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
@@ -45,7 +39,8 @@ export default function App() {
 
     const controller = createCharacterScene({
       container: el,
-      initialTheme: 'light',
+      initialTheme: 'dark',
+      initialTimeOfDay: 'malam',
       initialCharacter: 'bayu',
       onContextLost: () => setContextLost(true),
       onContextRestored: () => setContextLost(false),
@@ -65,7 +60,6 @@ export default function App() {
       if (key === 'h') {
         setCollapsed((prev) => !prev);
       } else if (key === 'r') {
-        setCameraFocus('desa');
         controllerRef.current?.resetCamera();
       } else if (key === ' ') {
         e.preventDefault();
@@ -94,11 +88,6 @@ export default function App() {
 
   const handleCharacterChange = (id: CharacterId) => {
     setActiveCharacter(id);
-    setCameraFocus('desa');
-    if (id !== 'jalan' && id !== 'all') {
-      setNavMode('orbit');
-      controllerRef.current?.setNavMode('orbit');
-    }
     controllerRef.current?.setActiveCharacter(id);
   };
 
@@ -120,28 +109,12 @@ export default function App() {
     });
   };
 
-  const handleCarColorChange = (hex: string) => {
-    setCarColor(hex);
-    controllerRef.current?.setCarColor(hex);
-  };
-
   const handleThemeToggle = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
 
   const handleResetCamera = () => {
-    setCameraFocus('desa');
     controllerRef.current?.resetCamera();
-  };
-
-  const handleFocusArea = (focus: CameraFocusId) => {
-    setCameraFocus(focus);
-    controllerRef.current?.focusArea(focus);
-  };
-
-  const handleNavModeChange = (mode: CameraNavMode) => {
-    setNavMode(mode);
-    controllerRef.current?.setNavMode(mode);
   };
 
   const handleTimeOfDayChange = (time: TimeOfDay) => {
@@ -158,7 +131,7 @@ export default function App() {
     });
   };
 
-  const handleDownloadCharacterHtml = (target: SoloCharacterId) => {
+  const handleDownloadCharacterHtml = (target: DownloadableHtmlId) => {
     const filename = downloadCharacterHtml(target);
     setDownloadNotice(`File ${filename} siap dipakai.`);
     window.setTimeout(() => setDownloadNotice(null), 2800);
@@ -175,15 +148,53 @@ export default function App() {
             ? 'Dek Dun'
             : activeCharacter === 'omyek'
               ? 'Om Yek'
-              : activeCharacter === 'scoopy'
-                ? 'Motor Scoopy'
-                : activeCharacter === 'mobil'
-                  ? 'Mobil'
-                  : activeCharacter === 'jalan'
-                    ? 'Jalan & Desa Kampung'
-                    : activeCharacter === 'rumah'
-                      ? 'Rumah Mewah 2 Lantai'
-                      : 'Bayu, Risma, Zezen, Dek Dun, Om Yek, Scoopy, Mobil & Jalan';
+              : activeCharacter === 'budi'
+                ? 'Ustad Budi'
+                : activeCharacter === 'seram'
+                  ? 'Kelompok Seram'
+                  : activeCharacter === 'pocong'
+                    ? 'Pocong'
+                    : activeCharacter === 'kuntilanak'
+                      ? 'Kuntilanak'
+                      : activeCharacter === 'zombie'
+                        ? 'Zombie'
+                        : activeCharacter === 'suster'
+                          ? 'Suster Ngesot'
+                          : activeCharacter === 'alien'
+                            ? 'Alien'
+                            : activeCharacter === 'anjing'
+                              ? 'Anjing Gila'
+                              : activeCharacter === 'kingkong'
+                                ? 'Kingkong Gila'
+                                : activeCharacter === 'armada'
+                                  ? 'Armada Antariksa & Robot'
+                                  : activeCharacter === 'ufo'
+                                    ? 'UFO'
+                                    : activeCharacter === 'roket'
+                                      ? 'Pesawat Mandalorian'
+                                      : activeCharacter === 'astronot'
+                                        ? 'Baju Astronot ERBEA'
+                                        : activeCharacter === 'robot'
+                                          ? 'Robot Tempur ERBEA'
+                                          : activeCharacter === 'senjata'
+                                            ? 'Koleksi Senjata'
+                                            : activeCharacter === 'pistol'
+                                              ? 'Pistol Taktis'
+                                              : activeCharacter === 'ak47'
+                                                ? 'AK-47'
+                                                : activeCharacter === 'sniper'
+                                                  ? 'Sniper'
+                                                  : activeCharacter === 'm14'
+                                                    ? 'M14'
+                                                    : activeCharacter === 'pisau'
+                                                      ? 'Pisau Army'
+                                                      : activeCharacter === 'tombak'
+                                                        ? 'Pedang Tombak'
+                                                        : activeCharacter === 'plasma'
+                                                          ? 'Senjata Plasma'
+                                                          : activeCharacter === 'scoopy'
+                                                            ? 'Motor Scoopy'
+                                                            : 'Bayu, Risma, Zezen, Dek Dun, Om Yek, Budi & Scoopy';
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#eaeff2] transition-colors duration-300 dark:bg-[#14181f]">
@@ -200,10 +211,11 @@ export default function App() {
       />
 
       <p className="pointer-events-none fixed left-5 top-[calc(3.5rem+0.75rem+env(safe-area-inset-top))] z-10 hidden select-none text-[11px] text-slate-600/85 dark:text-slate-400/80 md:block">
-        {activeCharacter === 'jalan' || activeCharacter === 'all'
-          ? navMode === 'pan'
-            ? 'Mode Geser: klik kiri geser posisi · klik kanan putar · WASD/Panah terbang · gulir zoom'
-            : 'Mode Putar: klik kiri putar · klik kanan geser posisi · WASD/Panah terbang · gulir zoom'
+        {activeCharacter === 'all' ||
+        activeCharacter === 'seram' ||
+        activeCharacter === 'armada' ||
+        activeCharacter === 'senjata'
+          ? 'Klik kiri putar · klik kanan geser · gulir untuk zoom · tekan H untuk kontrol'
           : 'Geser untuk putar · gulir untuk zoom · tekan H untuk kontrol'}
       </p>
 
@@ -234,9 +246,6 @@ export default function App() {
         expression={expression}
         pose={pose}
         talking={talking}
-        carColor={carColor}
-        cameraFocus={cameraFocus}
-        navMode={navMode}
         timeOfDay={timeOfDay}
         autoCycle={autoCycle}
         collapsed={collapsed}
@@ -244,12 +253,10 @@ export default function App() {
         onExpressionChange={handleExpression}
         onPoseChange={handlePose}
         onTalkingToggle={handleTalkingToggle}
-        onCarColorChange={handleCarColorChange}
-        onFocusArea={handleFocusArea}
-        onNavModeChange={handleNavModeChange}
         onTimeOfDayChange={handleTimeOfDayChange}
         onAutoCycleToggle={handleAutoCycleToggle}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
+        onDownloadCharacterHtml={handleDownloadCharacterHtml}
       />
     </main>
   );

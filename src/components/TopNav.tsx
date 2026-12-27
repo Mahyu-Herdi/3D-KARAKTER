@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Moon, RotateCcw, Sun } from 'lucide-react';
+import { ChevronDown, Download, Moon, RotateCcw, Sun } from 'lucide-react';
 import {
+  ARMADA_ITEMS,
   CHARACTERS,
+  HORROR_CHARACTERS,
+  SENJATA_ITEMS,
+  isArmadaView,
+  isHorrorView,
+  isSenjataView,
   type CharacterId,
-  type SoloCharacterId,
+  type DownloadableHtmlId,
   type ThemeMode,
 } from '../scene/types';
 
@@ -14,8 +20,82 @@ interface TopNavProps {
   onCharacterChange: (id: CharacterId) => void;
   onThemeToggle: () => void;
   onResetCamera: () => void;
-  onDownloadCharacterHtml: (target: SoloCharacterId) => void;
+  onDownloadCharacterHtml: (target: DownloadableHtmlId) => void;
 }
+
+const HTML_LABELS: Record<DownloadableHtmlId, string> = {
+  bayu: 'HTML Bayu',
+  risma: 'HTML Risma',
+  zezen: 'HTML Zezen',
+  dekdun: 'HTML Dek Dun',
+  omyek: 'HTML Om Yek',
+  budi: 'HTML Budi',
+  scoopy: 'HTML Scoopy',
+  seram: 'Semua Seram (Kelompok)',
+  pocong: 'HTML Pocong',
+  kuntilanak: 'HTML Kuntilanak',
+  zombie: 'HTML Zombie',
+  suster: 'HTML Suster Ngesot',
+  alien: 'HTML Alien',
+  anjing: 'HTML Anjing Gila',
+  kingkong: 'HTML Kingkong',
+  armada: 'Semua Armada (Kelompok)',
+  ufo: 'HTML UFO',
+  roket: 'HTML Pesawat Mandalorian',
+  astronot: 'HTML Astronot',
+  robot: 'HTML Robot Tempur',
+  senjata: 'Semua Senjata (Kelompok)',
+  pistol: 'HTML Pistol',
+  ak47: 'HTML AK-47',
+  sniper: 'HTML Sniper',
+  m14: 'HTML M14',
+  pisau: 'HTML Pisau Army',
+  tombak: 'HTML Pedang Tombak',
+  plasma: 'HTML Plasma',
+};
+
+const SOLO_CHARACTER_DOWNLOADS: DownloadableHtmlId[] = [
+  'bayu',
+  'risma',
+  'zezen',
+  'dekdun',
+  'omyek',
+  'budi',
+];
+
+interface DownloadSection {
+  key: string;
+  heading: string;
+  accentClass: string;
+  items: DownloadableHtmlId[];
+}
+
+const ALL_SECTIONS: DownloadSection[] = [
+  {
+    key: 'karakter',
+    heading: 'Karakter',
+    accentClass: 'text-slate-400',
+    items: SOLO_CHARACTER_DOWNLOADS,
+  },
+  {
+    key: 'seram',
+    heading: 'Kelompok Seram',
+    accentClass: 'text-red-500 dark:text-red-400',
+    items: HORROR_CHARACTERS.map((item) => item.id as DownloadableHtmlId),
+  },
+  {
+    key: 'armada',
+    heading: 'Kelompok Armada',
+    accentClass: 'text-blue-600 dark:text-blue-400',
+    items: ARMADA_ITEMS.map((item) => item.id as DownloadableHtmlId),
+  },
+  {
+    key: 'senjata',
+    heading: 'Kelompok Senjata',
+    accentClass: 'text-lime-700 dark:text-lime-400',
+    items: SENJATA_ITEMS.map((item) => item.id as DownloadableHtmlId),
+  },
+];
 
 export function TopNav({
   title,
@@ -47,53 +127,35 @@ export function TopNav({
     };
   }, [menuOpen]);
 
-  const handleDownloadClick = () => {
-    if (activeCharacter !== 'all') {
-      onDownloadCharacterHtml(activeCharacter);
-      return;
-    }
-    setMenuOpen((prev) => !prev);
-  };
+  const isGroupView =
+    activeCharacter === 'all' ||
+    activeCharacter === 'seram' ||
+    activeCharacter === 'armada' ||
+    activeCharacter === 'senjata';
+
+  const priorityKey = isHorrorView(activeCharacter)
+    ? 'seram'
+    : isArmadaView(activeCharacter)
+      ? 'armada'
+      : isSenjataView(activeCharacter)
+        ? 'senjata'
+        : 'karakter';
+
+  const orderedSections = [
+    ...ALL_SECTIONS.filter((s) => s.key === priorityKey),
+    ...ALL_SECTIONS.filter((s) => s.key !== priorityKey),
+  ];
 
   const downloadLabel =
-    activeCharacter === 'bayu'
-      ? 'HTML Bayu'
-      : activeCharacter === 'risma'
-        ? 'HTML Risma'
-        : activeCharacter === 'zezen'
-          ? 'HTML Zezen'
-          : activeCharacter === 'dekdun'
-            ? 'HTML Dek Dun'
-            : activeCharacter === 'omyek'
-              ? 'HTML Om Yek'
-              : activeCharacter === 'scoopy'
-                ? 'HTML Scoopy'
-                : activeCharacter === 'mobil'
-                  ? 'HTML Mobil'
-                  : activeCharacter === 'jalan'
-                    ? 'HTML Jalan'
-                    : activeCharacter === 'rumah'
-                      ? 'HTML Rumah'
-                      : 'Unduh HTML';
-
-  const getItemLabel = (cid: SoloCharacterId) =>
-    cid === 'bayu'
-      ? 'HTML Bayu'
-      : cid === 'risma'
-        ? 'HTML Risma'
-        : cid === 'zezen'
-          ? 'HTML Zezen'
-          : cid === 'dekdun'
-            ? 'HTML Dek Dun'
-            : cid === 'omyek'
-              ? 'HTML Om Yek'
-              : cid === 'scoopy'
-                ? 'HTML Scoopy'
-                : cid === 'mobil'
-                  ? 'HTML Mobil'
-                  : cid === 'jalan'
-                    ? 'HTML Jalan'
-                    : 'HTML Rumah Mewah';
+    activeCharacter === 'all'
+      ? 'Unduh HTML'
+      : activeCharacter === 'seram'
+        ? 'Unduh Seram'
+        : activeCharacter === 'armada'
+          ? 'Unduh Armada'
+          : activeCharacter === 'senjata'
+            ? 'Unduh Senjata'
+            : HTML_LABELS[activeCharacter];
 
   return (
     <header className="fixed inset-x-0 top-0 z-30 border-b border-slate-900/10 bg-white pt-[env(safe-area-inset-top)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c]">
@@ -110,7 +172,11 @@ export function TopNav({
           className="hidden items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a] md:flex"
         >
           {CHARACTERS.map((item) => {
-            const active = activeCharacter === item.id;
+            const active =
+              activeCharacter === item.id ||
+              (item.id === 'seram' && isHorrorView(activeCharacter)) ||
+              (item.id === 'armada' && isArmadaView(activeCharacter)) ||
+              (item.id === 'senjata' && isSenjataView(activeCharacter));
             return (
               <button
                 key={item.id}
@@ -122,7 +188,13 @@ export function TopNav({
                 aria-pressed={active}
                 className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors lg:px-3 ${
                   active
-                    ? 'bg-[#d96b43] text-white shadow-xs'
+                    ? item.id === 'seram'
+                      ? 'bg-[#991b1b] text-white shadow-xs'
+                      : item.id === 'armada'
+                        ? 'bg-[#1d4ed8] text-white shadow-xs'
+                        : item.id === 'senjata'
+                          ? 'bg-[#3f6212] text-white shadow-xs'
+                          : 'bg-[#d96b43] text-white shadow-xs'
                     : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
                 }`}
               >
@@ -159,44 +231,92 @@ export function TopNav({
           </button>
 
           <div className="relative" ref={menuRef}>
-            {menuOpen && activeCharacter === 'all' && (
+            {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-11 flex min-w-[172px] flex-col gap-1 rounded-xl border border-slate-900/10 bg-white p-1.5 shadow-[0_10px_28px_rgba(15,23,42,0.14)] dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+                className="absolute right-0 top-11 flex max-h-[72vh] w-60 flex-col gap-0.5 overflow-y-auto rounded-xl border border-slate-900/10 bg-white p-1.5 shadow-[0_10px_28px_rgba(15,23,42,0.14)] dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
               >
-                {(['bayu', 'risma', 'zezen', 'dekdun', 'omyek', 'scoopy', 'mobil', 'jalan', 'rumah'] as SoloCharacterId[]).map((cid) => (
-                  <button
-                    key={cid}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onDownloadCharacterHtml(cid);
-                    }}
-                    className="flex items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-[#262e3a]"
-                  >
-                    <span>{getItemLabel(cid)}</span>
-                    <Download className="h-3.5 w-3.5 text-slate-400" strokeWidth={1.8} />
-                  </button>
+                {orderedSections.map((section, idx) => (
+                  <div key={section.key}>
+                    {idx > 0 && <div className="my-1 h-px bg-slate-200/80 dark:bg-white/10" />}
+                    <span
+                      className={`block px-2.5 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wider ${section.accentClass}`}
+                    >
+                      {section.heading}
+                    </span>
+                    {section.items.map((cid) => {
+                      const isCurrent = activeCharacter === cid;
+                      return (
+                        <button
+                          key={cid}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            onDownloadCharacterHtml(cid);
+                          }}
+                          className={`flex w-full items-center justify-between gap-3 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                            isCurrent
+                              ? 'bg-slate-100 text-slate-950 dark:bg-[#262e3a] dark:text-white'
+                              : 'text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-[#262e3a]'
+                          }`}
+                        >
+                          <span>{HTML_LABELS[cid]}</span>
+                          <Download className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.8} />
+                        </button>
+                      );
+                    })}
+                  </div>
                 ))}
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleDownloadClick}
-              aria-label={downloadLabel}
-              aria-expanded={activeCharacter === 'all' ? menuOpen : undefined}
-              title={
-                activeCharacter === 'all'
-                  ? 'Pilih file HTML Bayu, Risma, Zezen, Dek Dun, Om Yek, Scoopy, Mobil, Jalan, atau Rumah Mewah'
-                  : `Unduh file ${getItemLabel(activeCharacter)} mandiri`
-              }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 text-xs font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white sm:w-auto sm:px-3"
-            >
-              <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-              <span className="hidden sm:inline">{downloadLabel}</span>
-            </button>
+            {isGroupView ? (
+              <button
+                type="button"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-label="Pilih file HTML untuk diunduh"
+                aria-expanded={menuOpen}
+                title="Unduh per properti atau per kelompok"
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white sm:px-3"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span className="hidden sm:inline">{downloadLabel}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${menuOpen ? 'rotate-180' : ''}`}
+                  strokeWidth={2}
+                />
+              </button>
+            ) : (
+              <div className="inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onDownloadCharacterHtml(activeCharacter);
+                  }}
+                  aria-label={downloadLabel}
+                  title={`Unduh ${HTML_LABELS[activeCharacter]} mandiri`}
+                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-semibold transition-colors hover:bg-slate-800 dark:hover:bg-white sm:px-3"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                  <span className="hidden sm:inline">{downloadLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                  aria-label="Pilih properti lain untuk diunduh"
+                  aria-expanded={menuOpen}
+                  title="Pilih properti lain untuk diunduh"
+                  className="inline-flex w-7 items-center justify-center border-l border-white/15 transition-colors hover:bg-slate-800 dark:border-slate-900/15 dark:hover:bg-white"
+                >
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform ${menuOpen ? 'rotate-180' : ''}`}
+                    strokeWidth={2}
+                  />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

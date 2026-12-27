@@ -1,6 +1,43 @@
-export type CharacterId = 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'scoopy' | 'mobil' | 'jalan' | 'rumah' | 'all';
+export type HorrorCharacterId =
+  | 'pocong'
+  | 'kuntilanak'
+  | 'zombie'
+  | 'suster'
+  | 'alien'
+  | 'anjing'
+  | 'kingkong';
 
-export type SoloCharacterId = 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'scoopy' | 'mobil' | 'jalan' | 'rumah';
+export type ArmadaId = 'ufo' | 'roket' | 'astronot' | 'robot';
+
+export type SenjataId =
+  | 'pistol'
+  | 'ak47'
+  | 'sniper'
+  | 'm14'
+  | 'pisau'
+  | 'tombak'
+  | 'plasma';
+
+export type SoloCharacterId =
+  | 'bayu'
+  | 'risma'
+  | 'zezen'
+  | 'dekdun'
+  | 'omyek'
+  | 'budi'
+  | 'scoopy';
+
+export type CharacterId =
+  | SoloCharacterId
+  | HorrorCharacterId
+  | ArmadaId
+  | SenjataId
+  | 'seram'
+  | 'armada'
+  | 'senjata'
+  | 'all';
+
+export type DownloadableHtmlId = Exclude<CharacterId, 'all'>;
 
 export type Expression = 'normal' | 'happy' | 'angry' | 'surprised';
 
@@ -10,35 +47,6 @@ export type ThemeMode = 'light' | 'dark';
 
 export type TimeOfDay = 'siang' | 'sore' | 'malam';
 
-export type CameraNavMode = 'orbit' | 'pan';
-
-export type CameraFocusId =
-  | 'desa'
-  | 'lapangan'
-  | 'rumahMewah'
-  | 'sawah'
-  | 'kampung'
-  | 'kampung2'
-  | 'kolam'
-  | 'perkebunan'
-  | 'bukit'
-  | 'kedai';
-
-export interface CarColorMeta {
-  id: string;
-  label: string;
-  hex: string;
-}
-
-export const CAR_COLORS: CarColorMeta[] = [
-  { id: 'merah', label: 'Merah Bata', hex: '#b93a32' },
-  { id: 'putih', label: 'Putih Mutiara', hex: '#ecebe6' },
-  { id: 'biru', label: 'Biru Samudra', hex: '#2b5d8a' },
-  { id: 'hijau', label: 'Hijau Sage', hex: '#476e5c' },
-  { id: 'kuning', label: 'Kuning Mustard', hex: '#d89b2d' },
-  { id: 'hitam', label: 'Abu Grafit', hex: '#2e3540' },
-];
-
 export interface CharacterController {
   setActiveCharacter: (id: CharacterId) => void;
   setExpression: (expr: Expression) => void;
@@ -47,9 +55,6 @@ export interface CharacterController {
   setTheme: (theme: ThemeMode) => void;
   setTimeOfDay: (time: TimeOfDay) => void;
   setAutoCycle: (auto: boolean) => void;
-  setCarColor: (hex: string) => void;
-  focusArea: (focus: CameraFocusId) => void;
-  setNavMode: (mode: CameraNavMode) => void;
   resetCamera: () => void;
   dispose: () => void;
 }
@@ -70,17 +75,94 @@ export interface PoseMeta {
   label: string;
 }
 
+export const HORROR_IDS: HorrorCharacterId[] = [
+  'pocong',
+  'kuntilanak',
+  'zombie',
+  'suster',
+  'alien',
+  'anjing',
+  'kingkong',
+];
+
+export const ARMADA_IDS: ArmadaId[] = ['ufo', 'roket', 'astronot', 'robot'];
+
+export const SENJATA_IDS: SenjataId[] = [
+  'pistol',
+  'ak47',
+  'sniper',
+  'm14',
+  'pisau',
+  'tombak',
+  'plasma',
+];
+
+export function isHorrorCharacterId(id: CharacterId): id is HorrorCharacterId {
+  return (HORROR_IDS as string[]).includes(id);
+}
+
+export function isHorrorView(id: CharacterId): boolean {
+  return id === 'seram' || isHorrorCharacterId(id);
+}
+
+export function isArmadaId(id: CharacterId): id is ArmadaId {
+  return (ARMADA_IDS as string[]).includes(id);
+}
+
+export function isArmadaView(id: CharacterId): boolean {
+  return id === 'armada' || isArmadaId(id) || id === 'scoopy';
+}
+
+export function isSenjataId(id: CharacterId): id is SenjataId {
+  return (SENJATA_IDS as string[]).includes(id);
+}
+
+export function isSenjataView(id: CharacterId): boolean {
+  return id === 'senjata' || isSenjataId(id);
+}
+
 export const CHARACTERS: CharacterMeta[] = [
   { id: 'bayu', label: 'Bayu' },
   { id: 'risma', label: 'Risma' },
   { id: 'zezen', label: 'Zezen' },
   { id: 'dekdun', label: 'Dek Dun' },
   { id: 'omyek', label: 'Om Yek' },
-  { id: 'scoopy', label: 'Scoopy' },
-  { id: 'mobil', label: 'Mobil' },
-  { id: 'jalan', label: 'Jalan' },
-  { id: 'rumah', label: 'Rumah' },
+  { id: 'budi', label: 'Budi' },
+  { id: 'seram', label: 'Seram' },
+  { id: 'armada', label: 'Armada' },
+  { id: 'senjata', label: 'Senjata' },
   { id: 'all', label: 'Semua' },
+];
+
+export const HORROR_CHARACTERS: CharacterMeta[] = [
+  { id: 'seram', label: 'Semua Seram' },
+  { id: 'pocong', label: 'Pocong' },
+  { id: 'kuntilanak', label: 'Kuntilanak' },
+  { id: 'zombie', label: 'Zombie' },
+  { id: 'suster', label: 'Suster Ngesot' },
+  { id: 'alien', label: 'Alien' },
+  { id: 'anjing', label: 'Anjing Gila' },
+  { id: 'kingkong', label: 'Kingkong Gila' },
+];
+
+export const ARMADA_ITEMS: CharacterMeta[] = [
+  { id: 'armada', label: 'Semua Armada' },
+  { id: 'scoopy', label: 'Scoopy' },
+  { id: 'ufo', label: 'UFO' },
+  { id: 'roket', label: 'Pesawat Mandalorian' },
+  { id: 'astronot', label: 'Baju Astronot' },
+  { id: 'robot', label: 'Robot Tempur' },
+];
+
+export const SENJATA_ITEMS: CharacterMeta[] = [
+  { id: 'senjata', label: 'Semua Senjata' },
+  { id: 'pistol', label: 'Pistol' },
+  { id: 'ak47', label: 'AK-47' },
+  { id: 'sniper', label: 'Sniper' },
+  { id: 'm14', label: 'M14' },
+  { id: 'pisau', label: 'Pisau Army' },
+  { id: 'tombak', label: 'Pedang Tombak' },
+  { id: 'plasma', label: 'Plasma' },
 ];
 
 export const EXPRESSIONS: ExpressionMeta[] = [
@@ -96,19 +178,6 @@ export const POSES: PoseMeta[] = [
   { id: 'wave', label: 'Melambai' },
 ];
 
-export const CAMERA_FOCUSES: { id: CameraFocusId; label: string }[] = [
-  { id: 'desa', label: 'Desa' },
-  { id: 'lapangan', label: 'Lapangan' },
-  { id: 'rumahMewah', label: 'Rumah Mewah' },
-  { id: 'sawah', label: 'Sawah' },
-  { id: 'kampung', label: 'Kampung' },
-  { id: 'kampung2', label: 'Kampung 2' },
-  { id: 'kolam', label: 'Kolam' },
-  { id: 'perkebunan', label: 'Perkebunan' },
-  { id: 'bukit', label: 'Bukit' },
-  { id: 'kedai', label: 'Kedai Cek Dan' },
-];
-
 export interface TimeOfDayMeta {
   id: TimeOfDay;
   label: string;
@@ -119,5 +188,3 @@ export const TIME_OF_DAY_LIST: TimeOfDayMeta[] = [
   { id: 'sore', label: 'Sore' },
   { id: 'malam', label: 'Malam' },
 ];
-
-

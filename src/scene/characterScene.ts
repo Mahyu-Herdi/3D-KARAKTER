@@ -3,8 +3,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type {
-  CameraFocusId,
-  CameraNavMode,
   CharacterController,
   CharacterId,
   Expression,
@@ -12,10 +10,18 @@ import type {
   ThemeMode,
   TimeOfDay,
 } from './types';
+import {
+  isArmadaId,
+  isArmadaView,
+  isHorrorCharacterId,
+  isHorrorView,
+  isSenjataId,
+  isSenjataView,
+} from './types';
 import { buildScoopyProp } from './scoopyProp';
-import { buildCarProp } from './carProp';
-import { buildRoadProp } from './roadProp';
-import { buildLuxuryHouseProp } from './luxuryHouseProp';
+import { buildHorrorGroup, type HorrorRig } from './horrorCharacters';
+import { buildArmadaGroup, type ArmadaRig } from './armadaGroup';
+import { buildSenjataGroup, type SenjataRig } from './senjataGroup';
 
 interface ExpressionParams {
   browY: number;
@@ -232,7 +238,7 @@ interface LegRig {
 }
 
 interface CharacterRig {
-  id: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek';
+  id: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'budi';
   root: THREE.Group;
   contactShadow: THREE.Mesh;
   hipsGroup: THREE.Group;
@@ -519,9 +525,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
   const palette0 = THEME_PALETTES[initialTheme];
+  const timePalette0 = TIME_PALETTES[initialTimeOfDay];
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(palette0.bg);
-  scene.fog = new THREE.Fog(palette0.fog, 28, 72);
+  scene.background = new THREE.Color(timePalette0.bg);
+  scene.fog = new THREE.Fog(timePalette0.fog, 28, 72);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -540,42 +547,83 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const dekdunTarget = new THREE.Vector3(0, 1.32, 0);
   const omyekCamPos = new THREE.Vector3(3.65, 2.72, 7.35);
   const omyekTarget = new THREE.Vector3(0, 1.72, 0);
+  const budiCamPos = new THREE.Vector3(3.15, 2.38, 6.45);
+  const budiTarget = new THREE.Vector3(0, 1.50, 0);
   const scoopyCamPos = new THREE.Vector3(4.7, 2.75, 7.2);
   const scoopyTarget = new THREE.Vector3(0, 1.25, 0);
-  const carCamPos = new THREE.Vector3(10.8, 5.1, 14.2);
-  const carTarget = new THREE.Vector3(0, 1.88, 0);
-  const roadCamPos = new THREE.Vector3(-8.0, 68.0, 96.0);
-  const roadTarget = new THREE.Vector3(10.0, 2.5, -42.0);
-  const rumahCamPos = new THREE.Vector3(17.5, 10.2, 26.5);
-  const rumahTarget = new THREE.Vector3(-0.5, 4.1, 0.2);
-  const trioCamPos = new THREE.Vector3(6.8, 5.2, 22.0);
-  const trioTarget = new THREE.Vector3(0.0, 1.8, -0.8);
-
-  const FOCUS_PRESETS: Record<
-    CameraFocusId,
-    { pos: [number, number, number]; target: [number, number, number] }
-  > = {
-    desa: { pos: [-8.0, 68.0, 96.0], target: [10.0, 2.5, -42.0] },
-    lapangan: { pos: [22.0, 26.0, 66.0], target: [0.0, 1.5, 34.0] },
-    rumahMewah: { pos: [-16.0, 19.0, 56.0], target: [-43.0, 5.5, 34.0] },
-    sawah: { pos: [-18.0, 26.0, 108.0], target: [2.0, 1.8, 66.0] },
-    kampung: { pos: [-42.0, 24.0, -18.0], target: [2.0, 3.2, -50.0] },
-    kampung2: { pos: [128.0, 32.0, 22.0], target: [188.0, 2.5, -20.0] },
-    kolam: { pos: [32.0, 18.5, -2.0], target: [53.0, 1.5, -25.0] },
-    perkebunan: { pos: [40.0, 21.0, 66.0], target: [64.0, 2.0, 37.0] },
-    bukit: { pos: [-65.0, 74.0, 138.0], target: [0.0, 14.0, -88.0] },
-    kedai: { pos: [38.0, 15.0, -56.0], target: [45.5, 2.2, -72.0] },
-  };
+  const trioCamPos = new THREE.Vector3(-2.6, 4.3, 17.6);
+  const trioTarget = new THREE.Vector3(-4.2, 1.65, 1.2);
+  const seramCamPos = new THREE.Vector3(0.4, 3.8, 16.5);
+  const seramTarget = new THREE.Vector3(0, 1.65, 0.2);
+  const pocongCamPos = new THREE.Vector3(3.1, 2.5, 6.4);
+  const pocongTarget = new THREE.Vector3(0, 1.6, 0);
+  const kuntilanakCamPos = new THREE.Vector3(3.2, 2.6, 6.7);
+  const kuntilanakTarget = new THREE.Vector3(0, 1.65, 0);
+  const zombieCamPos = new THREE.Vector3(3.15, 2.35, 6.35);
+  const zombieTarget = new THREE.Vector3(0, 1.48, 0);
+  const susterCamPos = new THREE.Vector3(2.85, 1.85, 5.4);
+  const susterTarget = new THREE.Vector3(0, 0.72, -0.1);
+  const alienCamPos = new THREE.Vector3(3.15, 2.6, 6.7);
+  const alienTarget = new THREE.Vector3(0, 1.68, 0);
+  const anjingCamPos = new THREE.Vector3(2.8, 1.65, 4.9);
+  const anjingTarget = new THREE.Vector3(0, 0.72, 0.15);
+  const kingkongCamPos = new THREE.Vector3(5.2, 3.8, 10.6);
+  const kingkongTarget = new THREE.Vector3(0, 1.95, 0.1);
+  const armadaCamPos = new THREE.Vector3(2.2, 6.8, 27.6);
+  const armadaTarget = new THREE.Vector3(0.6, 2.45, 0.25);
+  const ufoCamPos = new THREE.Vector3(4.8, 3.9, 8.2);
+  const ufoTarget = new THREE.Vector3(0, 2.15, 0);
+  const roketCamPos = new THREE.Vector3(7.6, 4.8, 12.8);
+  const roketTarget = new THREE.Vector3(0, 1.25, -0.35);
+  const astronotCamPos = new THREE.Vector3(3.2, 2.45, 6.4);
+  const astronotTarget = new THREE.Vector3(0, 1.55, 0);
+  const robotCamPos = new THREE.Vector3(5.4, 4.5, 11.8);
+  const robotTarget = new THREE.Vector3(0, 3.3, 0);
+  const senjataCamPos = new THREE.Vector3(1.2, 4.2, 16.4);
+  const senjataTarget = new THREE.Vector3(0, 1.5, 0);
+  const pistolCamPos = new THREE.Vector3(1.2, 1.55, 3.6);
+  const pistolTarget = new THREE.Vector3(0.05, 1.05, 0);
+  const ak47CamPos = new THREE.Vector3(1.8, 1.9, 5.4);
+  const ak47Target = new THREE.Vector3(0.05, 1.15, 0);
+  const sniperCamPos = new THREE.Vector3(2.2, 2.05, 6.8);
+  const sniperTarget = new THREE.Vector3(0.1, 1.2, 0);
+  const m14CamPos = new THREE.Vector3(1.9, 1.9, 5.8);
+  const m14Target = new THREE.Vector3(0.1, 1.15, 0);
+  const pisauCamPos = new THREE.Vector3(1.4, 1.55, 3.6);
+  const pisauTarget = new THREE.Vector3(0.0, 1.05, 0);
+  const tombakCamPos = new THREE.Vector3(2.6, 2.8, 7.6);
+  const tombakTarget = new THREE.Vector3(0.0, 2.05, 0);
+  const plasmaCamPos = new THREE.Vector3(1.8, 1.9, 5.6);
+  const plasmaTarget = new THREE.Vector3(0.08, 1.15, 0);
 
   const getDefaultCameraView = (id: CharacterId): [THREE.Vector3, THREE.Vector3] => {
     if (id === 'all') return [trioCamPos, trioTarget];
+    if (id === 'seram') return [seramCamPos, seramTarget];
+    if (id === 'pocong') return [pocongCamPos, pocongTarget];
+    if (id === 'kuntilanak') return [kuntilanakCamPos, kuntilanakTarget];
+    if (id === 'zombie') return [zombieCamPos, zombieTarget];
+    if (id === 'suster') return [susterCamPos, susterTarget];
+    if (id === 'alien') return [alienCamPos, alienTarget];
+    if (id === 'anjing') return [anjingCamPos, anjingTarget];
+    if (id === 'kingkong') return [kingkongCamPos, kingkongTarget];
+    if (id === 'armada') return [armadaCamPos, armadaTarget];
+    if (id === 'ufo') return [ufoCamPos, ufoTarget];
+    if (id === 'roket') return [roketCamPos, roketTarget];
+    if (id === 'astronot') return [astronotCamPos, astronotTarget];
+    if (id === 'robot') return [robotCamPos, robotTarget];
+    if (id === 'senjata') return [senjataCamPos, senjataTarget];
+    if (id === 'pistol') return [pistolCamPos, pistolTarget];
+    if (id === 'ak47') return [ak47CamPos, ak47Target];
+    if (id === 'sniper') return [sniperCamPos, sniperTarget];
+    if (id === 'm14') return [m14CamPos, m14Target];
+    if (id === 'pisau') return [pisauCamPos, pisauTarget];
+    if (id === 'tombak') return [tombakCamPos, tombakTarget];
+    if (id === 'plasma') return [plasmaCamPos, plasmaTarget];
     if (id === 'zezen') return [zezenCamPos, zezenTarget];
     if (id === 'dekdun') return [dekdunCamPos, dekdunTarget];
     if (id === 'omyek') return [omyekCamPos, omyekTarget];
+    if (id === 'budi') return [budiCamPos, budiTarget];
     if (id === 'scoopy') return [scoopyCamPos, scoopyTarget];
-    if (id === 'mobil') return [carCamPos, carTarget];
-    if (id === 'jalan') return [roadCamPos, roadTarget];
-    if (id === 'rumah') return [rumahCamPos, rumahTarget];
     return [soloCamPos, soloTarget];
   };
 
@@ -589,23 +637,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   controls.enableDamping = !isSoftwareGl;
   controls.dampingFactor = 0.065;
   controls.screenSpacePanning = false;
-  let currentNavMode: CameraNavMode = 'orbit';
   const applyControlsNavMode = (id: CharacterId) => {
-    const isWide = id === 'jalan' || id === 'all';
-    controls.enablePan = isWide || id === 'rumah';
-    controls.minDistance = isWide ? 4.2 : 2.6;
-    controls.maxDistance = isWide ? 380.0 : id === 'rumah' ? 90.0 : 80.0;
-    if (isWide && currentNavMode === 'pan') {
-      controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
-      controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
-      controls.touches.ONE = THREE.TOUCH.PAN;
-      controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
-    } else {
-      controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
-      controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
-      controls.touches.ONE = THREE.TOUCH.ROTATE;
-      controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
-    }
+    controls.enablePan =
+      id === 'all' || id === 'seram' || id === 'armada' || id === 'senjata';
+    controls.minDistance = 2.6;
+    controls.maxDistance = 80.0;
+    controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+    controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+    controls.touches.ONE = THREE.TOUCH.ROTATE;
+    controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
   };
   applyControlsNavMode(initialCharacter);
   controls.minPolarAngle = 0.14;
@@ -625,13 +665,13 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
   // --- Studio Lighting Rig ---
   const hemiLight = new THREE.HemisphereLight(
-    palette0.hemiSky,
-    palette0.hemiGround,
-    palette0.hemiIntensity,
+    timePalette0.hemiSky,
+    timePalette0.hemiGround,
+    timePalette0.hemiIntensity,
   );
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(palette0.keyColor, palette0.keyIntensity);
+  const keyLight = new THREE.DirectionalLight(timePalette0.keyColor, timePalette0.keyIntensity);
   keyLight.position.set(4.8, 7.8, 5.4);
   keyLight.castShadow = !isSoftwareGl;
   keyLight.shadow.mapSize.width = 2048;
@@ -648,18 +688,18 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   scene.add(keyLight);
   scene.add(keyLight.target);
 
-  const fillLight = new THREE.DirectionalLight(palette0.fillColor, palette0.fillIntensity);
+  const fillLight = new THREE.DirectionalLight(timePalette0.fillColor, timePalette0.fillIntensity);
   fillLight.position.set(-5.2, 3.6, 3.2);
   scene.add(fillLight);
 
-  const rimLight = new THREE.DirectionalLight(palette0.rimColor, palette0.rimIntensity);
+  const rimLight = new THREE.DirectionalLight(timePalette0.rimColor, timePalette0.rimIntensity);
   rimLight.position.set(-2.5, 5.2, -5.8);
   scene.add(rimLight);
 
   // --- Floor & Grid ---
   const floorGeo = new THREE.CircleGeometry(520, 72);
   const floorMat = new THREE.MeshStandardMaterial({
-    color: palette0.floor,
+    color: timePalette0.floor,
     roughness: 0.94,
     metalness: 0.0,
   });
@@ -691,17 +731,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   scaleRing.scale.setScalar(
     initialCharacter === 'all'
       ? 6.4
-      : initialCharacter === 'mobil'
-        ? 5.4
-        : initialCharacter === 'scoopy'
-          ? 2.15
-          : initialCharacter === 'zezen'
-            ? 0.8
-            : initialCharacter === 'dekdun'
-              ? 0.86
-              : initialCharacter === 'omyek'
-                ? 1.18
-                : 1.0,
+      : initialCharacter === 'scoopy'
+        ? 2.15
+        : initialCharacter === 'zezen'
+          ? 0.8
+          : initialCharacter === 'dekdun'
+            ? 0.86
+            : initialCharacter === 'omyek'
+              ? 1.18
+              : 1.0,
   );
   scene.add(scaleRing);
 
@@ -935,13 +973,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const lipTop = addBox(mouthGroup, 1, 0.026, 0.036, matMouthLip, 0, 0.02, 0.006, 0.0, false);
     const lipBottom = addBox(mouthGroup, 1, 0.026, 0.036, matMouthLip, 0, -0.02, 0.006, 0.0, false);
 
+    // Compact flush mouth corner caps (never sticking out as stray side dashes)
     const mouthCornerLeft = new THREE.Group();
     mouthGroup.add(mouthCornerLeft);
-    addBox(mouthCornerLeft, 0.08, 0.034, 0.034, matMouthLip, 0.03, 0, 0.006, 0.008, false);
+    addBox(mouthCornerLeft, 0.026, 0.024, 0.032, matMouthLip, 0, 0, 0.006, 0.006, false);
 
     const mouthCornerRight = new THREE.Group();
     mouthGroup.add(mouthCornerRight);
-    addBox(mouthCornerRight, 0.08, 0.034, 0.034, matMouthLip, -0.03, 0, 0.006, 0.008, false);
+    addBox(mouthCornerRight, 0.026, 0.024, 0.032, matMouthLip, 0, 0, 0.006, 0.006, false);
 
     return {
       leftEye,
@@ -973,8 +1012,351 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     return mesh;
   }
 
+  // Helper: stylize attached ERBEA Coffee Shop logo (/assets/aistudio/icon_c8eca378.png)
+  // into a crisp screen-printed voxel/animated chest graphic blended with fabric weave.
+  function createStylizedErbeaLogoTexture(): THREE.CanvasTexture {
+    const W = 512;
+    const H = 208;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAniso;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+
+    const applyFabricWeaveAndEdge = () => {
+      if (!ctx) return;
+      const imgData = ctx.getImageData(0, 0, W, H);
+      const d = imgData.data;
+      for (let y = 0; y < H; y++) {
+        const weaveRow = (y % 4 === 0) ? -10 : (y % 4 === 2) ? 6 : 0;
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4;
+          const a = d[i + 3];
+          if (a < 80) {
+            d[i + 3] = 0;
+            continue;
+          }
+          // Crisp animated screen-print alpha edge
+          d[i + 3] = 255;
+          const weaveCol = ((x + y) % 6 === 0) ? -8 : 0;
+          const mod = weaveRow + weaveCol;
+          // Boost warm cream-beige & roasted coffee tones slightly for punchy cartoon readability
+          let r = d[i];
+          let g = d[i + 1];
+          let b = d[i + 2];
+          if (r > 130 && g > 110) {
+            // Warm cream-latte letters & rocket
+            r = Math.min(255, Math.round(r * 1.12 + mod));
+            g = Math.min(255, Math.round(g * 1.09 + mod));
+            b = Math.min(255, Math.round(b * 1.06 + mod));
+          } else {
+            // Rich roasted coffee bean contrast
+            r = Math.min(255, Math.max(0, Math.round(r * 1.24 + mod * 0.6)));
+            g = Math.min(255, Math.max(0, Math.round(g * 1.18 + mod * 0.6)));
+            b = Math.min(255, Math.max(0, Math.round(b * 1.12 + mod * 0.6)));
+          }
+          d[i] = r;
+          d[i + 1] = g;
+          d[i + 2] = b;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    };
+
+    const drawStylizedFallback = () => {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#ddd0b4';
+      ctx.font = '900 112px "Plus Jakarta Sans", sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('E', 24, 88);
+      // Rocket silhouette
+      ctx.beginPath();
+      ctx.moveTo(164, 14);
+      ctx.quadraticCurveTo(204, 52, 198, 126);
+      ctx.lineTo(130, 126);
+      ctx.quadraticCurveTo(124, 52, 164, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(108, 108, 22, 26);
+      ctx.fillRect(198, 108, 22, 26);
+      // Coffee bean inside rocket
+      ctx.fillStyle = '#6c422a';
+      ctx.beginPath();
+      ctx.ellipse(164, 78, 22, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ddd0b4';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(160, 52);
+      ctx.quadraticCurveTo(172, 78, 160, 104);
+      ctx.stroke();
+      ctx.fillStyle = '#ddd0b4';
+      ctx.fillText('BEA', 228, 88);
+      ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText('COFFEE SHOP', 44, 174);
+      applyFabricWeaveAndEdge();
+      tex.needsUpdate = true;
+    };
+
+    drawStylizedFallback();
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!ctx) return;
+      // Quantize gently onto a lower-res offscreen canvas so edges feel native to blocky voxel style
+      const qW = 220;
+      const qH = Math.round((img.height / img.width) * qW);
+      const qCanvas = document.createElement('canvas');
+      qCanvas.width = qW;
+      qCanvas.height = qH;
+      const qCtx = qCanvas.getContext('2d');
+      if (qCtx) {
+        qCtx.clearRect(0, 0, qW, qH);
+        qCtx.drawImage(img, 0, 0, qW, qH);
+      }
+
+      ctx.clearRect(0, 0, W, H);
+      const padX = 12;
+      const drawW = W - padX * 2;
+      const drawH = Math.round((qH / qW) * drawW);
+      const drawY = Math.round((H - drawH) * 0.5);
+
+      // Subtle dark animated print shadow offset beneath the stylized graphic
+      const shadowCanvas = document.createElement('canvas');
+      shadowCanvas.width = W;
+      shadowCanvas.height = H;
+      const sCtx = shadowCanvas.getContext('2d');
+      if (sCtx) {
+        sCtx.imageSmoothingEnabled = false;
+        sCtx.drawImage(qCanvas, padX, drawY, drawW, drawH);
+        sCtx.globalCompositeOperation = 'source-in';
+        sCtx.fillStyle = '#130e0c';
+        sCtx.fillRect(0, 0, W, H);
+      }
+
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(qCanvas, padX, drawY, drawW, drawH);
+      applyFabricWeaveAndEdge();
+
+      // Composite crisp dark drop-offset behind processed graphic
+      const fgCanvas = document.createElement('canvas');
+      fgCanvas.width = W;
+      fgCanvas.height = H;
+      const fCtx = fgCanvas.getContext('2d');
+      if (fCtx) {
+        fCtx.drawImage(canvas, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        ctx.globalAlpha = 0.72;
+        ctx.drawImage(shadowCanvas, 4, 4);
+        ctx.globalAlpha = 1.0;
+        ctx.drawImage(fgCanvas, 0, 0);
+      }
+
+      tex.needsUpdate = true;
+    };
+    img.src = '/assets/aistudio/icon_c8eca378.png';
+
+    return trackTex(tex);
+  }
+
+  // Helper: stylize attached ERBEA astronaut/rocket back artwork (/assets/aistudio/24775_bddd3b35.png)
+  // Auto-crops margins, removes white/empty background cleanly, applies subtle voxel quantization
+  // and fabric weave so the artwork is printed directly onto Bayu's espresso-charcoal shirt back.
+  function createStylizedErbeaBackTexture(): THREE.CanvasTexture {
+    const W = 512;
+    const H = 640;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAniso;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+
+    const applyBackWeave = () => {
+      if (!ctx) return;
+      const imgData = ctx.getImageData(0, 0, W, H);
+      const d = imgData.data;
+      for (let y = 0; y < H; y++) {
+        const weaveRow = (y % 4 === 0) ? -9 : (y % 4 === 2) ? 5 : 0;
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4;
+          const a = d[i + 3];
+          if (a < 88) {
+            d[i + 3] = 0;
+            continue;
+          }
+          d[i + 3] = 255;
+          const weaveCol = ((x + y) % 6 === 0) ? -7 : 0;
+          const mod = weaveRow + weaveCol;
+          let r = d[i];
+          let g = d[i + 1];
+          let b = d[i + 2];
+          if (r > 130 && g > 110) {
+            // Warm beige/cream outlines, text & coffee-rocket accents pop crisply on dark shirt
+            r = Math.min(255, Math.round(r * 1.1 + mod));
+            g = Math.min(255, Math.round(g * 1.08 + mod));
+            b = Math.min(255, Math.round(b * 1.05 + mod));
+          } else if (r < 52 && g < 52 && b < 52) {
+            // Lift pure-black suit/rocket fill slightly so it reads as rich screen-print ink
+            r = Math.min(255, Math.max(12, Math.round(r * 0.8 + 16 + mod * 0.4)));
+            g = Math.min(255, Math.max(10, Math.round(g * 0.8 + 13 + mod * 0.4)));
+            b = Math.min(255, Math.max(9, Math.round(b * 0.8 + 12 + mod * 0.4)));
+          } else {
+            r = Math.min(255, Math.max(0, Math.round(r * 1.14 + mod * 0.6)));
+            g = Math.min(255, Math.max(0, Math.round(g * 1.1 + mod * 0.6)));
+            b = Math.min(255, Math.max(0, Math.round(b * 1.06 + mod * 0.6)));
+          }
+          d[i] = r;
+          d[i + 1] = g;
+          d[i + 2] = b;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    };
+
+    const drawBackFallback = () => {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, W, H);
+      // Stylized rocket + helmet silhouette fallback while image loads
+      ctx.strokeStyle = '#c8b89b';
+      ctx.lineWidth = 10;
+      ctx.fillStyle = '#141110';
+      ctx.beginPath();
+      ctx.ellipse(256, 365, 170, 56, 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(285, 170, 72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ddd0b4';
+      ctx.font = '900 84px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ERBEA', 256, 520);
+      ctx.font = '700 28px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText('COFFEE SHOP', 256, 582);
+      applyBackWeave();
+      tex.needsUpdate = true;
+    };
+
+    drawBackFallback();
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!ctx) return;
+      // Scan at manageable width to strip pure-white background & auto-crop margins cleanly
+      const scanW = 420;
+      const scanH = Math.max(1, Math.round((img.height / img.width) * scanW));
+      const sCanvas = document.createElement('canvas');
+      sCanvas.width = scanW;
+      sCanvas.height = scanH;
+      const sCtx = sCanvas.getContext('2d');
+      if (!sCtx) return;
+      sCtx.clearRect(0, 0, scanW, scanH);
+      sCtx.drawImage(img, 0, 0, scanW, scanH);
+
+      const sData = sCtx.getImageData(0, 0, scanW, scanH);
+      const sd = sData.data;
+      let minX = scanW;
+      let minY = scanH;
+      let maxX = 0;
+      let maxY = 0;
+      for (let y = 0; y < scanH; y++) {
+        for (let x = 0; x < scanW; x++) {
+          const i = (y * scanW + x) * 4;
+          const r = sd[i];
+          const g = sd[i + 1];
+          const b = sd[i + 2];
+          const a = sd[i + 3];
+          // Remove transparent pixels and solid near-white background cleanly
+          if (a < 80 || (r > 236 && g > 236 && b > 236)) {
+            sd[i + 3] = 0;
+            continue;
+          }
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+      sCtx.putImageData(sData, 0, 0);
+
+      if (maxX <= minX || maxY <= minY) return;
+      const padCrop = 4;
+      const cx = Math.max(0, minX - padCrop);
+      const cy = Math.max(0, minY - padCrop);
+      const cw = Math.min(scanW - cx, maxX - minX + 1 + padCrop * 2);
+      const ch = Math.min(scanH - cy, maxY - minY + 1 + padCrop * 2);
+
+      // Gentle voxel quantization matching Bayu's front chest print
+      const qW = 240;
+      const qH = Math.max(1, Math.round((ch / cw) * qW));
+      const qCanvas = document.createElement('canvas');
+      qCanvas.width = qW;
+      qCanvas.height = qH;
+      const qCtx = qCanvas.getContext('2d');
+      if (qCtx) {
+        qCtx.clearRect(0, 0, qW, qH);
+        qCtx.drawImage(sCanvas, cx, cy, cw, ch, 0, 0, qW, qH);
+      }
+
+      const margin = 14;
+      const scale = Math.min((W - margin * 2) / qW, (H - margin * 2) / qH);
+      const drawW = Math.round(qW * scale);
+      const drawH = Math.round(qH * scale);
+      const drawX = Math.round((W - drawW) * 0.5);
+      const drawY = Math.round((H - drawH) * 0.5);
+
+      const shadowCanvas = document.createElement('canvas');
+      shadowCanvas.width = W;
+      shadowCanvas.height = H;
+      const shCtx = shadowCanvas.getContext('2d');
+      if (shCtx) {
+        shCtx.imageSmoothingEnabled = false;
+        shCtx.drawImage(qCanvas, drawX, drawY, drawW, drawH);
+        shCtx.globalCompositeOperation = 'source-in';
+        shCtx.fillStyle = '#120d0b';
+        shCtx.fillRect(0, 0, W, H);
+      }
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(qCanvas, drawX, drawY, drawW, drawH);
+      applyBackWeave();
+
+      const fgCanvas = document.createElement('canvas');
+      fgCanvas.width = W;
+      fgCanvas.height = H;
+      const fCtx = fgCanvas.getContext('2d');
+      if (fCtx) {
+        fCtx.drawImage(canvas, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        ctx.globalAlpha = 0.68;
+        ctx.drawImage(shadowCanvas, 3, 3);
+        ctx.globalAlpha = 1.0;
+        ctx.drawImage(fgCanvas, 0, 0);
+      }
+
+      tex.needsUpdate = true;
+    };
+    img.src = '/assets/aistudio/24775_bddd3b35.png';
+
+    return trackTex(tex);
+  }
+
   // =========================================================================
-  // KARAKTER 1: BAYU (preserved structure, teal utility jacket & backpack)
+  // KARAKTER 1: BAYU (Ayah Zezen — kaos oversize espresso-charcoal ERBEA Coffee Shop)
   // =========================================================================
   function buildBayu(): CharacterRig {
     const root = new THREE.Group();
@@ -987,11 +1369,39 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd19570, roughness: 0.62, envMapIntensity: 0.55 }));
     const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3c2920', 8, 128, maxAniso, 1771, 'hair')), bumpMap: bumpHair, bumpScale: 0.018, roughness: 0.64 }));
     const matHairHi = trackMat(new THREE.MeshStandardMaterial({ color: 0x563b2d, roughness: 0.60 }));
-    const matJacket = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#2c6e7a', 8, 128, maxAniso, 2113, 'denim')), bumpMap: bumpDenim, bumpScale: 0.022, roughness: 0.72 }));
-    const matJacketDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x1b464f, roughness: 0.78 }));
-    const matShirt = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f6f2ea', 4, 128, maxAniso, 2617, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.012, roughness: 0.88 }));
-    const matScarf = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#de6e44', 7, 128, maxAniso, 3119, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.018, roughness: 0.86 }));
-    const matScarfDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xad4927, roughness: 0.88 }));
+    const matTee = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#272221', 7, 128, maxAniso, 2113, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.016, roughness: 0.88, envMapIntensity: 0.5 }));
+    const matTeeDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a1615, bumpMap: bumpFabric, bumpScale: 0.012, roughness: 0.92 }));
+    const matErbeaBeige = trackMat(new THREE.MeshStandardMaterial({ color: 0xd6c7ab, roughness: 0.8 }));
+    const erbeaLogoTex = createStylizedErbeaLogoTexture();
+    const matErbeaPrint = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: erbeaLogoTex,
+        bumpMap: bumpFabric,
+        bumpScale: 0.01,
+        roughness: 0.84,
+        metalness: 0.0,
+        transparent: true,
+        alphaTest: 0.15,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    );
+    const erbeaBackTex = createStylizedErbeaBackTexture();
+    const matErbeaBackPrint = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: erbeaBackTex,
+        bumpMap: bumpFabric,
+        bumpScale: 0.01,
+        roughness: 0.84,
+        metalness: 0.0,
+        transparent: true,
+        alphaTest: 0.15,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    );
     const matPants = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#36404d', 7, 128, maxAniso, 4127, 'denim')), bumpMap: bumpDenim, bumpScale: 0.022, roughness: 0.76 }));
     const matPantsDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x222933, roughness: 0.84 }));
     const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f2efe8', 4, 128, maxAniso, 4519, 'rubber')), bumpMap: bumpRubber, bumpScale: 0.016, roughness: 0.44 }));
@@ -1017,39 +1427,36 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const torsoGroup = new THREE.Group();
     spineGroup.add(torsoGroup);
-    addBox(torsoGroup, 0.96, 0.88, 0.56, matJacket, 0, 0.44, 0, 0.055, true);
-    addBox(torsoGroup, 0.985, 0.09, 0.585, matJacketDark, 0, 0.045, 0, 0.025, true);
-    addBox(torsoGroup, 0.26, 0.82, 0.052, matShirt, 0, 0.45, 0.264, 0.012);
-    // Crisp crewneck shirt collar rib + vertical center zipper trim
-    addBox(torsoGroup, 0.30, 0.055, 0.06, matJacketDark, 0, 0.825, 0.266, 0.01);
-    addBox(torsoGroup, 0.072, 0.82, 0.058, matJacketDark, 0.16, 0.45, 0.268, 0.01);
-    addBox(torsoGroup, 0.072, 0.82, 0.058, matJacketDark, -0.16, 0.45, 0.268, 0.01);
-    addBox(torsoGroup, 0.022, 0.72, 0.026, matZipper, 0.14, 0.44, 0.294, 0.004);
-    addBox(torsoGroup, 0.04, 0.08, 0.03, matBrass, 0.135, 0.65, 0.298, 0.006);
-    addBox(torsoGroup, 0.19, 0.15, 0.038, matJacketDark, 0.30, 0.58, 0.28, 0.008);
-    addBox(torsoGroup, 0.20, 0.04, 0.042, matBrass, 0.30, 0.64, 0.286, 0.005);
-    addBox(torsoGroup, 0.20, 0.16, 0.038, matJacketDark, -0.30, 0.25, 0.28, 0.008);
-    addBox(torsoGroup, 0.20, 0.16, 0.038, matJacketDark, 0.30, 0.25, 0.28, 0.008);
-    // Tailored jacket shoulder seam piping & back yoke seam
-    addBox(torsoGroup, 0.18, 0.038, 0.50, matJacketDark, -0.38, 0.875, 0, 0.01);
-    addBox(torsoGroup, 0.18, 0.038, 0.50, matJacketDark, 0.38, 0.875, 0, 0.01);
-    addBox(torsoGroup, 0.84, 0.045, 0.036, matJacketDark, 0, 0.74, -0.282, 0.008);
-    addBox(torsoGroup, 0.66, 0.15, 0.54, matScarf, 0, 0.87, 0.01, 0.04, true);
-    addBox(torsoGroup, 0.19, 0.30, 0.06, matScarf, -0.18, 0.72, 0.295, 0.018, true);
-    addBox(torsoGroup, 0.19, 0.05, 0.065, matScarfDark, -0.18, 0.58, 0.298, 0.008);
+    // Boxy heavyweight oversized t-shirt (drops loosely over hips!)
+    addBox(torsoGroup, 1.08, 0.92, 0.60, matTee, 0, 0.43, 0, 0.062, true);
+    // Thick oversized bottom hem rib + subtle side vent trims
+    addBox(torsoGroup, 1.10, 0.075, 0.62, matTeeDark, 0, 0.005, 0, 0.022, true);
+    addBox(torsoGroup, 0.04, 0.14, 0.045, matErbeaBeige, -0.538, 0.04, 0.26, 0.006);
+    // Heavyweight ribbed crewneck collar
+    addBox(torsoGroup, 0.46, 0.075, 0.42, matTeeDark, 0, 0.885, 0.02, 0.024, true);
+    // Subtle drop-shoulder top seam & back yoke stitch (lifted slightly for back graphic)
+    addBox(torsoGroup, 0.24, 0.036, 0.52, matTeeDark, -0.39, 0.885, 0, 0.008);
+    addBox(torsoGroup, 0.24, 0.036, 0.52, matTeeDark, 0.39, 0.885, 0, 0.008);
+    addBox(torsoGroup, 0.92, 0.026, 0.03, matTeeDark, 0, 0.775, -0.298, 0.006);
+    // Subtle woven brand tab at lower hem (coffee-beige accent)
+    addBox(torsoGroup, 0.11, 0.048, 0.034, matErbeaBeige, 0.38, 0.06, 0.30, 0.006);
 
-    const packGroup = new THREE.Group();
-    packGroup.position.set(0, 0.45, -0.39);
-    torsoGroup.add(packGroup);
-    addBox(packGroup, 0.68, 0.60, 0.26, matScarfDark, 0, 0, 0, 0.045, true);
-    addBox(packGroup, 0.70, 0.19, 0.28, matScarf, 0, 0.22, -0.01, 0.035, true);
-    addBox(packGroup, 0.52, 0.24, 0.08, matScarf, 0, -0.12, -0.145, 0.025, true);
-    addBox(packGroup, 0.075, 0.10, 0.04, matBrass, -0.18, 0.11, -0.148, 0.01);
-    addBox(packGroup, 0.075, 0.10, 0.04, matBrass, 0.18, 0.11, -0.148, 0.01);
-    addBox(torsoGroup, 0.10, 0.05, 0.60, matScarfDark, -0.31, 0.895, -0.02, 0.012);
-    addBox(torsoGroup, 0.10, 0.05, 0.60, matScarfDark, 0.31, 0.895, -0.02, 0.012);
-    addBox(torsoGroup, 0.10, 0.62, 0.04, matScarfDark, -0.31, 0.58, 0.275, 0.01);
-    addBox(torsoGroup, 0.10, 0.62, 0.04, matScarfDark, 0.31, 0.58, 0.275, 0.01);
+    // Front chest screen-printed stylized ERBEA Coffee Shop logo (standard centered size)
+    const logoGeo = trackGeo(new THREE.PlaneGeometry(0.56, 0.228));
+    const logoMesh = new THREE.Mesh(logoGeo, matErbeaPrint);
+    logoMesh.position.set(0, 0.56, 0.303);
+    logoMesh.castShadow = false;
+    logoMesh.receiveShadow = true;
+    torsoGroup.add(logoMesh);
+
+    // Back oversized screen-printed stylized ERBEA astronaut & rocket graphic
+    const backLogoGeo = trackGeo(new THREE.PlaneGeometry(0.50, 0.625));
+    const backLogoMesh = new THREE.Mesh(backLogoGeo, matErbeaBackPrint);
+    backLogoMesh.position.set(0, 0.425, -0.303);
+    backLogoMesh.rotation.y = Math.PI;
+    backLogoMesh.castShadow = false;
+    backLogoMesh.receiveShadow = true;
+    torsoGroup.add(backLogoMesh);
 
     const neckGroup = new THREE.Group();
     neckGroup.position.set(0, 0.89, 0);
@@ -1081,25 +1488,51 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
 
+    // Bayu's neat Spanish pencil mustache (thin, symmetrical, tapered & pointed at ends)
+    const mustacheGroup = new THREE.Group();
+    mustacheGroup.name = 'PencilMustache';
+    headGroup.add(mustacheGroup);
+    const mustacheTipGeo = trackGeo(new THREE.ConeGeometry(0.011, 0.068, 6));
+    for (const side of [1, -1] as const) {
+      // Inner sleek pencil stroke (subtle clean center gap under nose philtrum)
+      const segInner = addBox(mustacheGroup, 0.068, 0.02, 0.024, matBrow, side * 0.046, 0.314, 0.478, 0.006, false);
+      segInner.rotation.z = -side * 0.1;
+      // Mid taper sweep following upper lip arch
+      const segMid = addBox(mustacheGroup, 0.068, 0.016, 0.022, matBrow, side * 0.102, 0.304, 0.474, 0.005, false);
+      segMid.rotation.z = -side * 0.24;
+      // Pointed outward tip (gentle refined Spanish pencil lift)
+      const tip = new THREE.Mesh(mustacheTipGeo, matBrow);
+      tip.position.set(side * 0.158, 0.296, 0.468);
+      tip.rotation.z = -side * (Math.PI * 0.5 - 0.18);
+      tip.scale.set(0.85, 1.0, 0.9);
+      tip.castShadow = false;
+      tip.receiveShadow = true;
+      mustacheGroup.add(tip);
+    }
+
     const buildArm = (side: 1 | -1): ArmRig => {
       const shoulderGroup = new THREE.Group();
-      shoulderGroup.position.set(side * 0.655, 0.77, 0);
+      shoulderGroup.position.set(side * 0.71, 0.78, 0);
       spineGroup.add(shoulderGroup);
-      // Distinct shoulder cap + upper jacket sleeve + elbow seam band
-      addBox(shoulderGroup, 0.34, 0.44, 0.36, matJacket, 0, -0.17, 0, 0.045, true);
-      addBox(shoulderGroup, 0.355, 0.05, 0.375, matShirt, 0, -0.02, 0, 0.012);
-      addBox(shoulderGroup, 0.36, 0.065, 0.38, matJacketDark, 0, -0.325, 0, 0.012);
+      // Wide boxy drop-shoulder oversized half-sleeve + stitched cuff hem
+      addBox(shoulderGroup, 0.38, 0.38, 0.40, matTee, 0, -0.15, 0, 0.048, true);
+      addBox(shoulderGroup, 0.398, 0.06, 0.418, matTeeDark, 0, -0.32, 0, 0.014, true);
+      if (side === 1) {
+        // Subtle coffee-beige woven sleeve tag
+        addBox(shoulderGroup, 0.04, 0.055, 0.09, matErbeaBeige, 0.195, -0.295, 0.08, 0.006);
+      }
+      // Upper arm skin emerging cleanly from oversized sleeve
+      addBox(shoulderGroup, 0.265, 0.11, 0.265, matSkin, 0, -0.365, 0, 0.028, true);
       const elbowGroup = new THREE.Group();
-      elbowGroup.position.set(0, -0.38, 0);
+      elbowGroup.position.set(0, -0.39, 0);
       shoulderGroup.add(elbowGroup);
-      addBox(elbowGroup, 0.305, 0.33, 0.325, matJacket, 0, -0.155, 0, 0.038, true);
-      addBox(elbowGroup, 0.33, 0.08, 0.35, matShirt, 0, -0.305, 0, 0.015, true);
-      // Wrist shading band + sculpted hand + thumb + knuckle line
-      addBox(elbowGroup, 0.22, 0.05, 0.22, matSkinDark, 0, -0.355, 0, 0.012);
-      addBox(elbowGroup, 0.255, 0.22, 0.255, matSkin, 0, -0.445, 0, 0.038, true);
-      addBox(elbowGroup, 0.09, 0.13, 0.095, matSkinDark, -side * 0.132, -0.415, 0.085, 0.02, true);
-      addBox(elbowGroup, 0.19, 0.028, 0.035, matSkinDark, 0, -0.50, 0.125, 0.008);
-      return { shoulderGroup, elbowGroup, shoulderY: 0.77 };
+      // Bare forearm + wrist shading band + sculpted hand + thumb + knuckle line
+      addBox(elbowGroup, 0.255, 0.32, 0.255, matSkin, 0, -0.15, 0, 0.036, true);
+      addBox(elbowGroup, 0.23, 0.05, 0.23, matSkinDark, 0, -0.34, 0, 0.012);
+      addBox(elbowGroup, 0.255, 0.22, 0.255, matSkin, 0, -0.435, 0, 0.038, true);
+      addBox(elbowGroup, 0.09, 0.13, 0.095, matSkinDark, -side * 0.132, -0.405, 0.085, 0.02, true);
+      addBox(elbowGroup, 0.19, 0.028, 0.035, matSkinDark, 0, -0.49, 0.125, 0.008);
+      return { shoulderGroup, elbowGroup, shoulderY: 0.78 };
     };
 
     const buildLeg = (side: 1 | -1): LegRig => {
@@ -1120,12 +1553,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       ankleJoint.position.set(0, -0.42, 0);
       kneeJoint.add(ankleJoint);
       addBox(ankleJoint, 0.34, 0.125, 0.47, matShoeUpper, 0, -0.055, 0.045, 0.028, true);
-      addBox(ankleJoint, 0.355, 0.075, 0.12, matScarf, 0, -0.045, -0.145, 0.015);
+      addBox(ankleJoint, 0.355, 0.075, 0.12, matErbeaBeige, 0, -0.045, -0.145, 0.015);
       addBox(ankleJoint, 0.348, 0.08, 0.16, matShoeSole, 0, -0.078, 0.24, 0.02);
       // Crisp double sneaker lace bars + tongue
       addBox(ankleJoint, 0.18, 0.028, 0.18, matShoeSole, 0, 0.012, 0.11, 0.008);
-      addBox(ankleJoint, 0.20, 0.022, 0.04, matShirt, 0, 0.026, 0.145, 0.006);
-      addBox(ankleJoint, 0.20, 0.022, 0.04, matShirt, 0, 0.026, 0.08, 0.006);
+      addBox(ankleJoint, 0.20, 0.022, 0.04, matErbeaBeige, 0, 0.026, 0.145, 0.006);
+      addBox(ankleJoint, 0.20, 0.022, 0.04, matErbeaBeige, 0, 0.026, 0.08, 0.006);
       addBox(ankleJoint, 0.375, 0.07, 0.54, matShoeSole, 0, -0.145, 0.065, 0.018, true);
       return { hipJoint, kneeJoint, ankleJoint };
     };
@@ -1398,10 +1831,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const contactShadow = makeContactShadow();
 
-    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f0c2a0', 4, 128, maxAniso, 9103, 'skin')), roughness: 0.54, envMapIntensity: 0.65 }));
-    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd69a74, roughness: 0.62, envMapIntensity: 0.55 }));
-    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3b261c', 8, 128, maxAniso, 9311, 'hair')), bumpMap: bumpHair, bumpScale: 0.018, roughness: 0.64 }));
-    const matHairHi = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c3e2e, roughness: 0.60 }));
+    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e5b48f', 4, 128, maxAniso, 9103, 'skin')), roughness: 0.54, envMapIntensity: 0.65 }));
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xc9936d, roughness: 0.62, envMapIntensity: 0.55 }));
+    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#1e1917', 8, 128, maxAniso, 9311, 'hair')), bumpMap: bumpHair, bumpScale: 0.016, roughness: 0.66 }));
+    const matHairHi = trackMat(new THREE.MeshStandardMaterial({ color: 0x382f2b, roughness: 0.60 }));
     const matCap = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#284361', 7, 128, maxAniso, 9521, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.018, roughness: 0.78 }));
     const matCoral = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e3624a', 6, 128, maxAniso, 9719, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.015, roughness: 0.76 }));
     const matTee = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#eab040', 7, 128, maxAniso, 9901, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.016, roughness: 0.88 }));
@@ -1411,9 +1844,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const matBag = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#7db3c4', 7, 128, maxAniso, 10303, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.018, roughness: 0.78 }));
     const matSock = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f6f5f0', 4, 128, maxAniso, 10529, 'fabric')), roughness: 0.88 }));
     const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f2efe9', 4, 128, maxAniso, 10711, 'rubber')), bumpMap: bumpRubber, bumpScale: 0.016, roughness: 0.44 }));
-    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.14, metalness: 0.1 }));
-    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c1b13, roughness: 0.8 }));
-    const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xef857a, transparent: true, opacity: EXPRESSION_PRESETS.normal.blushOpacity + 0.08, depthWrite: false }));
+    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x1b1512, roughness: 0.14, metalness: 0.08 }));
+    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x3d3028, roughness: 0.82 }));
+    const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xe68478, transparent: true, opacity: EXPRESSION_PRESETS.normal.blushOpacity + 0.04, depthWrite: false }));
 
     // Hips (world y = 0.72)
     const hipsGroup = new THREE.Group();
@@ -1503,6 +1936,18 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     brim.rotation.x = 0.09;
 
     const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
+
+    // Sweet clean toddler face proportions (soft dark almond eyes, fine brows, cute button nose, normal smooth cheeks)
+    face.leftEye.eyeGroup.scale.set(1.06, 0.72, 1);
+    face.rightEye.eyeGroup.scale.set(1.06, 0.72, 1);
+    face.leftEye.eyeGroup.position.y = 0.44;
+    face.rightEye.eyeGroup.position.y = 0.44;
+    face.leftEye.browGroup.scale.set(0.86, 0.52, 0.8);
+    face.rightEye.browGroup.scale.set(0.86, 0.52, 0.8);
+    face.leftEye.browGroup.position.y = 0.58;
+    face.rightEye.browGroup.position.y = 0.58;
+    face.mouthGroup.position.y = 0.215;
+    addBox(headGroup, 0.145, 0.088, 0.078, matSkin, 0, 0.34, 0.472, 0.03, false);
 
     // Short energetic kid arms (short sleeves + forearms + small hands)
     const buildArm = (side: 1 | -1): ArmRig => {
@@ -2130,16 +2575,344 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     };
   }
 
+  // =========================================================================
+  // KARAKTER 6: BUDI (Paman Zezen, adik Bayu, abang Om Yek — Ustad Aceh:
+  // kulit sawo matang kecoklatan, kopiah hitam, kemeja koko putih gading,
+  // ridak/syal hijau-emas khas kiyai, sarung songket Aceh, tanpa kumis, manis)
+  // =========================================================================
+  function buildBudi(): CharacterRig {
+    const root = new THREE.Group();
+    root.name = 'Character_Budi';
+    scene.add(root);
+
+    const contactShadow = makeContactShadow();
+
+    // Clean black & dark navy blue sarung texture (no plaid/checkered grid)
+    const sarungCanvas = document.createElement('canvas');
+    sarungCanvas.width = 256;
+    sarungCanvas.height = 256;
+    const sc = sarungCanvas.getContext('2d');
+    if (sc) {
+      // Deep dark navy blue base
+      sc.fillStyle = '#14233e';
+      sc.fillRect(0, 0, 256, 256);
+      // Smooth deep black woven bands (non-checkered, calm dignified sarung)
+      sc.fillStyle = '#121316';
+      sc.fillRect(0, 0, 256, 62);
+      sc.fillRect(0, 148, 256, 72);
+      // Subtle tonal navy transition strips
+      sc.fillStyle = '#1c3054';
+      sc.fillRect(0, 62, 256, 12);
+      sc.fillRect(0, 136, 256, 12);
+      sc.fillRect(0, 220, 256, 10);
+      // Very subtle woven horizontal thread sheen
+      for (let y = 0; y < 256; y += 4) {
+        sc.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.06)';
+        sc.fillRect(0, y, 256, 2);
+      }
+    }
+    const sarungTex = trackTex(new THREE.CanvasTexture(sarungCanvas));
+    sarungTex.colorSpace = THREE.SRGBColorSpace;
+    sarungTex.wrapS = THREE.RepeatWrapping;
+    sarungTex.wrapT = THREE.RepeatWrapping;
+    sarungTex.repeat.set(1, 1);
+    sarungTex.anisotropy = maxAniso;
+
+    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#b8825a', 4, 128, maxAniso, 17107, 'skin')), roughness: 0.56, envMapIntensity: 0.65 }));
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x9c6b48, roughness: 0.64, envMapIntensity: 0.55 }));
+    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#1c1715', 8, 128, maxAniso, 17321, 'hair')), bumpMap: bumpHair, bumpScale: 0.016, roughness: 0.68 }));
+    const matKopiah = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#151414', 6, 128, maxAniso, 17519, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.014, roughness: 0.92 }));
+    const matKopiahTop = trackMat(new THREE.MeshStandardMaterial({ color: 0x222020, roughness: 0.88 }));
+    const matGold = trackMat(new THREE.MeshStandardMaterial({ color: 0xcda145, roughness: 0.44, metalness: 0.52 }));
+    const matShirt = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#d8bfa3', 6, 128, maxAniso, 17747, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.016, roughness: 0.82 }));
+    const matShirtDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xb99d7e, roughness: 0.88 }));
+    const matWatchStrap = trackMat(new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.56, metalness: 0.14 }));
+    const matWatchCase = trackMat(new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.28, metalness: 0.58 }));
+    const matWatchDial = trackMat(new THREE.MeshStandardMaterial({ color: 0x1f2228, roughness: 0.16, metalness: 0.28 }));
+    const matWatchMark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9d2c5, roughness: 0.35, metalness: 0.45 }));
+    const matSarung = trackMat(new THREE.MeshStandardMaterial({ map: sarungTex, bumpMap: bumpFabric, bumpScale: 0.02, roughness: 0.82 }));
+    const matSandal = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3a251b', 5, 128, maxAniso, 18121, 'rubber')), roughness: 0.54 }));
+    const matSandalSole = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e1511, bumpMap: bumpRubber, bumpScale: 0.014, roughness: 0.65 }));
+    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.14, metalness: 0.08 }));
+    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x221712, roughness: 0.82 }));
+    const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xd67c6a, transparent: true, opacity: EXPRESSION_PRESETS.normal.blushOpacity + 0.04, depthWrite: false }));
+
+    // Hips with neat folded Acehnese sarung waistband (world y = 1.10)
+    const hipsGroup = new THREE.Group();
+    hipsGroup.position.set(0, 1.10, 0);
+    root.add(hipsGroup);
+    addBox(hipsGroup, 0.90, 0.27, 0.52, matSarung, 0, 0.02, 0, 0.036, true);
+    // Crisp rolled sarung top fold + gold Aceh trim line
+    addBox(hipsGroup, 0.94, 0.095, 0.56, matSarung, 0, 0.115, 0, 0.024, true);
+    addBox(hipsGroup, 0.955, 0.028, 0.572, matGold, 0, 0.08, 0, 0.008);
+    // Neat front sarung overlap fold pleat
+    addBox(hipsGroup, 0.14, 0.26, 0.04, matSarung, 0.06, 0.015, 0.265, 0.01);
+
+    const spineGroup = new THREE.Group();
+    spineGroup.position.set(0, 0.16, 0);
+    hipsGroup.add(spineGroup);
+
+    const torsoGroup = new THREE.Group();
+    spineGroup.add(torsoGroup);
+    // Tailored cream kopi susu kemeja koko / shirt
+    addBox(torsoGroup, 0.98, 0.90, 0.54, matShirt, 0, 0.43, 0, 0.052, true);
+    // Bottom shirt hem with subtle Aceh gold thread border
+    addBox(torsoGroup, 1.00, 0.065, 0.56, matShirtDark, 0, 0.005, 0, 0.018, true);
+    addBox(torsoGroup, 1.01, 0.024, 0.568, matGold, 0, -0.012, 0, 0.006);
+    // Upright mandarin koko collar + center button placket + gold/pearl buttons
+    addBox(torsoGroup, 0.44, 0.085, 0.40, matShirt, 0, 0.89, 0.015, 0.022, true);
+    addBox(torsoGroup, 0.455, 0.022, 0.415, matGold, 0, 0.858, 0.015, 0.006);
+    addBox(torsoGroup, 0.10, 0.72, 0.026, matShirtDark, 0, 0.50, 0.272, 0.006);
+    for (let bi = 0; bi < 4; bi++) {
+      addBox(torsoGroup, 0.036, 0.036, 0.022, matGold, 0, 0.78 - bi * 0.16, 0.285, 0.008);
+    }
+    // Neat chest pocket
+    addBox(torsoGroup, 0.18, 0.15, 0.024, matShirtDark, 0.23, 0.54, 0.274, 0.008);
+    addBox(torsoGroup, 0.19, 0.02, 0.026, matGold, 0.23, 0.615, 0.278, 0.005);
+
+    const neckGroup = new THREE.Group();
+    neckGroup.position.set(0, 0.89, 0);
+    spineGroup.add(neckGroup);
+    addBox(neckGroup, 0.32, 0.19, 0.32, matSkinDark, 0, 0.08, 0, 0.03, true);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.15, 0);
+    neckGroup.add(headGroup);
+    addBox(headGroup, 0.94, 0.92, 0.88, matSkin, 0, 0.46, 0, 0.08, true);
+    addBox(headGroup, 0.11, 0.21, 0.14, matSkin, 0.49, 0.43, -0.02, 0.025, true);
+    addBox(headGroup, 0.04, 0.11, 0.065, matSkinDark, 0.525, 0.43, -0.01, 0.01);
+    addBox(headGroup, 0.11, 0.21, 0.14, matSkin, -0.49, 0.43, -0.02, 0.025, true);
+    addBox(headGroup, 0.04, 0.11, 0.065, matSkinDark, -0.525, 0.43, -0.01, 0.01);
+
+    // Clean short black hair peeking neatly beneath the kopiah
+    addBox(headGroup, 0.96, 0.48, 0.16, matHair, 0, 0.54, -0.405, 0.03, true);
+    addBox(headGroup, 0.095, 0.28, 0.44, matHair, 0.455, 0.62, -0.15, 0.02);
+    addBox(headGroup, 0.095, 0.28, 0.44, matHair, -0.455, 0.62, -0.15, 0.02);
+    addBox(headGroup, 0.065, 0.18, 0.14, matHair, 0.455, 0.56, 0.16, 0.015);
+    addBox(headGroup, 0.065, 0.18, 0.14, matHair, -0.455, 0.56, 0.16, 0.015);
+
+    // Classic Indonesian / Acehnese black velvet Kopiah (Songkok / Peci) with subtle gold rim
+    addBox(headGroup, 1.01, 0.35, 0.95, matKopiah, 0, 0.975, -0.015, 0.04, true);
+    addBox(headGroup, 0.84, 0.032, 0.78, matKopiahTop, 0, 1.15, -0.015, 0.012);
+    addBox(headGroup, 1.022, 0.032, 0.962, matGold, 0, 0.818, -0.015, 0.008);
+
+    // Clean-shaven sweet welcoming face (no mustache, no beard)
+    const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
+    addBox(headGroup, 0.118, 0.088, 0.072, matSkin, 0, 0.365, 0.47, 0.024, false);
+
+    // Tailored long cream kopi susu shirt sleeves with clean folded cuffs + black wristwatch on left wrist
+    const buildArm = (side: 1 | -1): ArmRig => {
+      const shoulderGroup = new THREE.Group();
+      shoulderGroup.position.set(side * 0.65, 0.77, 0);
+      spineGroup.add(shoulderGroup);
+      addBox(shoulderGroup, 0.32, 0.38, 0.34, matShirt, 0, -0.15, 0, 0.04, true);
+      const elbowGroup = new THREE.Group();
+      elbowGroup.position.set(0, -0.36, 0);
+      shoulderGroup.add(elbowGroup);
+      addBox(elbowGroup, 0.30, 0.30, 0.32, matShirt, 0, -0.13, 0, 0.036, true);
+      addBox(elbowGroup, 0.315, 0.06, 0.335, matShirtDark, 0, -0.285, 0, 0.015, true);
+      addBox(elbowGroup, 0.325, 0.018, 0.342, matGold, 0, -0.268, 0, 0.005);
+      // Exposed wrist skin peeking below cuff
+      addBox(elbowGroup, 0.22, 0.08, 0.22, matSkinDark, 0, -0.335, 0, 0.012);
+      // Sleek black wristwatch on left wrist (side === 1)
+      if (side === 1) {
+        addBox(elbowGroup, 0.258, 0.044, 0.258, matWatchStrap, 0, -0.342, 0, 0.01);
+        addBox(elbowGroup, 0.042, 0.074, 0.086, matWatchCase, 0.128, -0.342, 0, 0.009);
+        addBox(elbowGroup, 0.012, 0.056, 0.068, matWatchDial, 0.146, -0.342, 0, 0.004);
+        addBox(elbowGroup, 0.006, 0.022, 0.006, matWatchMark, 0.153, -0.334, 0.004, 0.001);
+        addBox(elbowGroup, 0.006, 0.006, 0.022, matWatchMark, 0.153, -0.342, -0.008, 0.001);
+        addBox(elbowGroup, 0.018, 0.02, 0.016, matWatchCase, 0.132, -0.342, 0.048, 0.004);
+      }
+      // Warm brown sculpted hand + thumb
+      addBox(elbowGroup, 0.245, 0.20, 0.245, matSkin, 0, -0.445, 0, 0.038, true);
+      addBox(elbowGroup, 0.085, 0.12, 0.09, matSkinDark, -side * 0.125, -0.415, 0.08, 0.02, true);
+      addBox(elbowGroup, 0.18, 0.025, 0.032, matSkinDark, 0, -0.495, 0.12, 0.008);
+      return { shoulderGroup, elbowGroup, shoulderY: 0.77 };
+    };
+
+    // Articulated sarung legs with Aceh gold hem border + bare ankles + dark leather selop sandals
+    // Exact grounding: 1.10 - 0.02 - 0.49 - 0.41 - 0.145 - 0.035 = 0.000
+    const buildLeg = (side: 1 | -1): LegRig => {
+      const hipJoint = new THREE.Group();
+      hipJoint.position.set(side * 0.21, -0.02, 0);
+      hipsGroup.add(hipJoint);
+      addBox(hipJoint, 0.41, 0.50, 0.43, matSarung, 0, -0.245, 0, 0.034, true);
+      const kneeJoint = new THREE.Group();
+      kneeJoint.position.set(0, -0.49, 0);
+      hipJoint.add(kneeJoint);
+      addBox(kneeJoint, 0.395, 0.34, 0.415, matSarung, 0, -0.17, 0, 0.03, true);
+      // Crisp woven gold Aceh sarung bottom hem border
+      addBox(kneeJoint, 0.408, 0.048, 0.428, matGold, 0, -0.32, 0, 0.01);
+      // Bare warm brown ankle peeking cleanly below sarung hem
+      addBox(kneeJoint, 0.26, 0.095, 0.27, matSkin, 0, -0.375, 0, 0.024, true);
+      const ankleJoint = new THREE.Group();
+      ankleJoint.position.set(0, -0.41, 0);
+      kneeJoint.add(ankleJoint);
+      // Bare foot base inside classic dark brown leather selop sandal
+      addBox(ankleJoint, 0.28, 0.085, 0.41, matSkin, 0, -0.068, 0.045, 0.024, true);
+      addBox(ankleJoint, 0.325, 0.065, 0.22, matSandal, 0, -0.058, 0.10, 0.018, true);
+      addBox(ankleJoint, 0.335, 0.028, 0.045, matGold, 0, -0.025, 0.08, 0.008);
+      addBox(ankleJoint, 0.34, 0.07, 0.50, matSandalSole, 0, -0.145, 0.06, 0.016, true);
+      return { hipJoint, kneeJoint, ankleJoint };
+    };
+
+    return {
+      id: 'budi',
+      root,
+      contactShadow,
+      hipsGroup,
+      spineGroup,
+      torsoGroup,
+      neckGroup,
+      headGroup,
+      ...face,
+      matBlush,
+      leftArm: buildArm(1),
+      rightArm: buildArm(-1),
+      leftLeg: buildLeg(1),
+      rightLeg: buildLeg(-1),
+      faceState: { ...EXPRESSION_PRESETS.normal },
+      nextBlinkTimer: THREE.MathUtils.randFloat(2.8, 4.8),
+      blinkElapsed: -1,
+      blinkDoublePending: false,
+      blinkAmount: 0,
+      lookTimer: THREE.MathUtils.randFloat(2.0, 4.0),
+      targetHeadYaw: 0,
+      targetHeadPitch: 0,
+      targetGazeX: 0,
+      targetGazeY: 0,
+      headYaw: 0,
+      headPitch: 0,
+      gazeX: 0,
+      gazeY: 0,
+      talkBurstTimer: 0,
+      talkPause: false,
+      talkOpen: 0,
+      talkWidthScale: 1,
+      wWalk: 0,
+      wWave: 0,
+      walkPhase: 2.1,
+      wavePhase: 0.7,
+      phaseOffset: 4.9,
+      happyImpulse: 0,
+      surpriseImpulse: 0,
+      targetX: 0,
+      targetY: 0,
+      targetZ: 0,
+      targetRotY: 0,
+    };
+  }
+
   const bayu = buildBayu();
   const risma = buildRisma();
   const zezen = buildZezen();
   const dekdun = buildDekDun();
   const omyek = buildOmYek();
+  const budi = buildBudi();
   const scoopy = buildScoopyProp(scene, contactTex, maxAniso, palette0.shadowOpacity);
-  const car = buildCarProp(scene, contactTex, maxAniso, palette0.shadowOpacity, '#b93a32');
-  const road = buildRoadProp(scene, maxAniso, palette0.shadowOpacity);
-  const luxuryHouse = buildLuxuryHouseProp(scene, maxAniso, 0);
-  const rigs: CharacterRig[] = [bayu, risma, zezen, dekdun, omyek];
+  const horrorGroup = buildHorrorGroup(scene, contactTex, maxAniso, palette0.shadowOpacity);
+  const setHorrorVisible = (rig: HorrorRig, visible: boolean) => {
+    rig.root.visible = visible;
+    rig.contactShadow.visible = visible;
+  };
+  const hideAllHorror = () => {
+    horrorGroup.rigs.forEach((hr) => setHorrorVisible(hr, false));
+  };
+  const layoutHorrorGroup = (snap: boolean) => {
+    const spots: Record<HorrorRig['id'], [number, number, number]> = {
+      pocong: [-5.6, 1.35, 0.28],
+      kuntilanak: [-4.1, -0.75, 0.22],
+      suster: [-2.15, 1.85, 0.12],
+      kingkong: [0.0, -1.65, 0.0],
+      zombie: [2.25, 1.45, -0.12],
+      alien: [4.15, -0.65, -0.22],
+      anjing: [5.15, 1.85, -0.28],
+    };
+    horrorGroup.rigs.forEach((hr) => {
+      const [tx, tz, tr] = spots[hr.id];
+      setHorrorVisible(hr, true);
+      hr.targetX = tx;
+      hr.targetZ = tz;
+      hr.targetRotY = tr;
+      if (snap) {
+        hr.root.position.set(tx, 0, tz);
+        hr.root.rotation.y = tr;
+        hr.contactShadow.position.set(tx, 0.012, tz);
+      }
+    });
+  };
+  hideAllHorror();
+  const armadaGroup = buildArmadaGroup(scene, contactTex, maxAniso, palette0.shadowOpacity);
+  const setArmadaVisible = (rig: ArmadaRig, visible: boolean) => {
+    rig.root.visible = visible;
+    rig.contactShadow.visible = visible;
+  };
+  const hideAllArmada = () => {
+    armadaGroup.rigs.forEach((ar) => setArmadaVisible(ar, false));
+  };
+  const layoutArmadaGroup = (snap: boolean) => {
+    const spots: Record<ArmadaRig['id'], [number, number, number]> = {
+      ufo: [-7.2, -0.4, 0.26],
+      roket: [9.8, -2.15, -0.42],
+      astronot: [0.0, 2.45, -0.06],
+      robot: [-0.35, -1.65, 0.06],
+    };
+    armadaGroup.rigs.forEach((ar) => {
+      const [tx, tz, tr] = spots[ar.id];
+      setArmadaVisible(ar, true);
+      ar.targetX = tx;
+      ar.targetZ = tz;
+      ar.targetRotY = tr;
+      if (snap) {
+        ar.root.position.set(tx, 0, tz);
+        ar.root.rotation.y = tr;
+        ar.contactShadow.position.set(tx, 0.012, tz);
+      }
+    });
+    // Include Scoopy inside Kelompok Armada showcase!
+    scoopy.root.visible = true;
+    scoopy.targetX = -5.4; scoopy.targetZ = 2.7; scoopy.targetRotY = 0.58;
+    if (snap) {
+      scoopy.root.position.set(-5.4, 0, 2.7);
+      scoopy.root.rotation.y = 0.58;
+    }
+  };
+  hideAllArmada();
+  const senjataGroup = buildSenjataGroup(scene, contactTex, maxAniso, palette0.shadowOpacity);
+  const setSenjataVisible = (rig: SenjataRig, visible: boolean) => {
+    rig.root.visible = visible;
+    rig.contactShadow.visible = visible;
+  };
+  const hideAllSenjata = () => {
+    senjataGroup.rigs.forEach((sr) => setSenjataVisible(sr, false));
+  };
+  const layoutSenjataGroup = (snap: boolean) => {
+    const spots: Record<SenjataRig['id'], [number, number, number]> = {
+      // Back row (long rifles & polearm)
+      sniper: [-4.4, -1.5, 0.08],
+      tombak: [0.0, -1.8, 0.0],
+      m14: [4.2, -1.45, -0.08],
+      // Front row (sidearm, AK-47, plasma, combat knife)
+      pistol: [-5.1, 1.5, 0.16],
+      ak47: [-1.85, 1.45, 0.06],
+      plasma: [2.15, 1.45, -0.06],
+      pisau: [5.35, 1.55, -0.18],
+    };
+    senjataGroup.rigs.forEach((sr) => {
+      const [tx, tz, tr] = spots[sr.id];
+      setSenjataVisible(sr, true);
+      sr.targetX = tx;
+      sr.targetZ = tz;
+      sr.targetRotY = tr;
+      if (snap) {
+        sr.root.position.set(tx, 0, tz);
+        sr.root.rotation.y = tr;
+        sr.contactShadow.position.set(tx, 0.012, tz);
+      }
+    });
+  };
+  hideAllSenjata();
+  const rigs: CharacterRig[] = [bayu, risma, zezen, dekdun, omyek, budi];
 
   const createVoxelClouds = (): THREE.Group => {
     const cg = new THREE.Group();
@@ -2189,18 +2962,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   };
   const cloudsGroup = createVoxelClouds();
 
-  let currentShadowMode: 'small' | 'medium' | 'wide' = 'small';
-  const updateShadowBounds = (mode: 'small' | 'medium' | 'wide') => {
+  let currentShadowMode: 'small' | 'medium' = 'small';
+  const updateShadowBounds = (mode: 'small' | 'medium') => {
     currentShadowMode = mode;
-    if (mode === 'wide') {
-      keyLight.target.position.set(28, 0, -15);
-      keyLight.shadow.camera.near = 10;
-      keyLight.shadow.camera.far = 360;
-      keyLight.shadow.camera.left = -135;
-      keyLight.shadow.camera.right = 175;
-      keyLight.shadow.camera.top = 120;
-      keyLight.shadow.camera.bottom = -125;
-    } else if (mode === 'medium') {
+    if (mode === 'medium') {
       keyLight.target.position.set(0, 3, 0);
       keyLight.shadow.camera.near = 5;
       keyLight.shadow.camera.far = 110;
@@ -2228,85 +2993,87 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   };
   if (initialCharacter === 'bayu') {
     bayu.root.position.set(0, 0, 0); bayu.root.rotation.y = 0; bayu.targetX = 0; bayu.targetZ = 0; bayu.targetRotY = 0;
-    setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+    setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
     scoopy.root.visible = false;
-    car.root.visible = false;
-    road.root.visible = false;
-    luxuryHouse.root.visible = false;
   } else if (initialCharacter === 'risma') {
     risma.root.position.set(0, 0, 0); risma.root.rotation.y = 0; risma.targetX = 0; risma.targetZ = 0; risma.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+    setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
     scoopy.root.visible = false;
-    car.root.visible = false;
-    road.root.visible = false;
-    luxuryHouse.root.visible = false;
   } else if (initialCharacter === 'zezen') {
     zezen.root.position.set(0, 0, 0); zezen.root.rotation.y = 0; zezen.targetX = 0; zezen.targetZ = 0; zezen.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
     scoopy.root.visible = false;
-    car.root.visible = false;
-    road.root.visible = false;
-    luxuryHouse.root.visible = false;
   } else if (initialCharacter === 'dekdun') {
     dekdun.root.position.set(0, 0, 0); dekdun.root.rotation.y = 0; dekdun.targetX = 0; dekdun.targetZ = 0; dekdun.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false); setRigVisible(budi, false);
     scoopy.root.visible = false;
-    car.root.visible = false;
-    road.root.visible = false;
-    luxuryHouse.root.visible = false;
   } else if (initialCharacter === 'omyek') {
     omyek.root.position.set(0, 0, 0); omyek.root.rotation.y = 0; omyek.targetX = 0; omyek.targetZ = 0; omyek.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(budi, false);
     scoopy.root.visible = false;
-    car.root.visible = false;
-    road.root.visible = false;
-    luxuryHouse.root.visible = false;
-  } else if (initialCharacter === 'scoopy') {
+  } else if (initialCharacter === 'budi') {
+    budi.root.position.set(0, 0, 0); budi.root.rotation.y = 0; budi.targetX = 0; budi.targetZ = 0; budi.targetRotY = 0;
     setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+    scoopy.root.visible = false;
+  } else if (initialCharacter === 'scoopy') {
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
     scoopy.root.visible = true;
     scoopy.root.position.set(0, 0, 0); scoopy.root.rotation.y = 0.56;
     scoopy.targetX = 0; scoopy.targetZ = 0; scoopy.targetRotY = 0.56;
-    car.root.visible = false;
-    road.root.visible = false;
-    luxuryHouse.root.visible = false;
-  } else if (initialCharacter === 'mobil') {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+  } else if (isHorrorView(initialCharacter)) {
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
     scoopy.root.visible = false;
-    car.root.visible = true;
-    car.root.position.set(0, 0, 0); car.root.rotation.y = 0.52;
-    car.targetX = 0; car.targetZ = 0; car.targetRotY = 0.52;
-    road.root.visible = false;
-    luxuryHouse.root.visible = false;
-  } else if (initialCharacter === 'jalan') {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+    if (initialCharacter === 'seram') {
+      layoutHorrorGroup(true);
+      updateShadowBounds('medium');
+    } else if (isHorrorCharacterId(initialCharacter)) {
+      const hr = horrorGroup.byId[initialCharacter];
+      setHorrorVisible(hr, true);
+      hr.root.position.set(0, 0, 0);
+      hr.root.rotation.y = 0;
+      hr.targetX = 0; hr.targetZ = 0; hr.targetRotY = 0;
+      updateShadowBounds('small');
+    }
+  } else if (isArmadaView(initialCharacter)) {
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
     scoopy.root.visible = false;
-    car.root.visible = false;
-    road.root.visible = true;
-    luxuryHouse.root.visible = false;
-    updateShadowBounds('wide');
-  } else if (initialCharacter === 'rumah') {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+    if (initialCharacter === 'armada') {
+      layoutArmadaGroup(true);
+      updateShadowBounds('medium');
+    } else if (isArmadaId(initialCharacter)) {
+      const ar = armadaGroup.byId[initialCharacter];
+      setArmadaVisible(ar, true);
+      ar.root.position.set(0, 0, 0);
+      ar.root.rotation.y = 0;
+      ar.targetX = 0; ar.targetZ = 0; ar.targetRotY = 0;
+      updateShadowBounds('medium');
+    }
+  } else if (isSenjataView(initialCharacter)) {
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
     scoopy.root.visible = false;
-    car.root.visible = false;
-    road.root.visible = false;
-    luxuryHouse.root.visible = true;
-    updateShadowBounds('medium');
+    if (initialCharacter === 'senjata') {
+      layoutSenjataGroup(true);
+      updateShadowBounds('medium');
+    } else if (isSenjataId(initialCharacter)) {
+      const sr = senjataGroup.byId[initialCharacter];
+      setSenjataVisible(sr, true);
+      sr.root.position.set(0, 0, 0);
+      sr.root.rotation.y = 0;
+      sr.targetX = 0; sr.targetZ = 0; sr.targetRotY = 0;
+      updateShadowBounds('small');
+    }
   } else {
-    const gy = road.roadTopY;
-    bayu.root.position.set(-6.0, gy, 1.45); bayu.root.rotation.y = 0.14; bayu.targetX = -6.0; bayu.targetZ = 1.45; bayu.targetRotY = 0.14;
-    zezen.root.position.set(-4.75, gy, 1.95); zezen.root.rotation.y = 0.05; zezen.targetX = -4.75; zezen.targetZ = 1.95; zezen.targetRotY = 0.05;
-    omyek.root.position.set(-3.35, gy, 1.25); omyek.root.rotation.y = 0.02; omyek.targetX = -3.35; omyek.targetZ = 1.25; omyek.targetRotY = 0.02;
-    dekdun.root.position.set(-2.05, gy, 1.85); dekdun.root.rotation.y = -0.05; dekdun.targetX = -2.05; dekdun.targetZ = 1.85; dekdun.targetRotY = -0.05;
-    risma.root.position.set(-0.85, gy, 1.45); risma.root.rotation.y = -0.14; risma.targetX = -0.85; risma.targetZ = 1.45; risma.targetRotY = -0.14;
+    const gy = 0;
+    bayu.root.position.set(-6.5, gy, 1.45); bayu.root.rotation.y = 0.14; bayu.targetX = -6.5; bayu.targetZ = 1.45; bayu.targetRotY = 0.14;
+    zezen.root.position.set(-5.25, gy, 1.98); zezen.root.rotation.y = 0.06; zezen.targetX = -5.25; zezen.targetZ = 1.98; zezen.targetRotY = 0.06;
+    budi.root.position.set(-3.95, gy, 1.30); budi.root.rotation.y = 0.04; budi.targetX = -3.95; budi.targetZ = 1.30; budi.targetRotY = 0.04;
+    omyek.root.position.set(-2.55, gy, 1.25); omyek.root.rotation.y = -0.01; omyek.targetX = -2.55; omyek.targetZ = 1.25; omyek.targetRotY = -0.01;
+    dekdun.root.position.set(-1.25, gy, 1.88); dekdun.root.rotation.y = -0.05; dekdun.targetX = -1.25; dekdun.targetZ = 1.88; dekdun.targetRotY = -0.05;
+    risma.root.position.set(-0.05, gy, 1.45); risma.root.rotation.y = -0.14; risma.targetX = -0.05; risma.targetZ = 1.45; risma.targetRotY = -0.14;
     scoopy.root.visible = true;
-    scoopy.root.position.set(-8.5, gy, 1.2); scoopy.root.rotation.y = 0.72;
-    scoopy.targetX = -8.5; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
-    car.root.visible = true;
-    car.root.position.set(4.6, gy, -1.25); car.root.rotation.y = 1.54;
-    car.targetX = 4.6; car.targetZ = -1.25; car.targetRotY = 1.54;
-    road.root.visible = true;
-    luxuryHouse.root.visible = false;
-    updateShadowBounds('wide');
+    scoopy.root.position.set(-8.8, gy, 1.2); scoopy.root.rotation.y = 0.72;
+    scoopy.targetX = -8.8; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
+    updateShadowBounds('medium');
   }
 
   if (!isSoftwareGl) {
@@ -2323,8 +3090,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   let currentTheme: ThemeMode = initialTheme;
   let elapsedTime = 0;
   let camTransitioning = false;
-  const speakerOrder: ('bayu' | 'zezen' | 'omyek' | 'dekdun' | 'risma')[] = ['bayu', 'zezen', 'omyek', 'dekdun', 'risma'];
-  let activeSpeaker: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' = 'bayu';
+  const speakerOrder: ('bayu' | 'zezen' | 'budi' | 'omyek' | 'dekdun' | 'risma')[] = ['bayu', 'zezen', 'budi', 'omyek', 'dekdun', 'risma'];
+  let activeSpeaker: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'budi' = 'bayu';
   let speakerSwitchTimer = 2.6;
 
   const damp = THREE.MathUtils.damp;
@@ -2389,12 +3156,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const celZ = sunDominant ? sz : -sz;
     _celDir.set(celX, celY, celZ).normalize();
 
-    const shadowDist =
-      currentShadowMode === 'wide'
-        ? 155.0
-        : currentShadowMode === 'medium'
-          ? 52.0
-          : 11.5;
+    const shadowDist = currentShadowMode === 'medium' ? 52.0 : 11.5;
     keyLight.position.copy(keyLight.target.position).addScaledVector(_celDir, shadowDist);
     keyLight.target.updateMatrixWorld();
 
@@ -2531,12 +3293,30 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       6.5,
       dt,
     );
-    (car.contactShadow.material as THREE.MeshBasicMaterial).opacity = damp(
-      (car.contactShadow.material as THREE.MeshBasicMaterial).opacity,
-      targetShadowOpacity,
-      6.5,
-      dt,
-    );
+    horrorGroup.rigs.forEach((hr) => {
+      (hr.contactShadow.material as THREE.MeshBasicMaterial).opacity = damp(
+        (hr.contactShadow.material as THREE.MeshBasicMaterial).opacity,
+        targetShadowOpacity,
+        6.5,
+        dt,
+      );
+    });
+    armadaGroup.rigs.forEach((ar) => {
+      (ar.contactShadow.material as THREE.MeshBasicMaterial).opacity = damp(
+        (ar.contactShadow.material as THREE.MeshBasicMaterial).opacity,
+        targetShadowOpacity,
+        6.5,
+        dt,
+      );
+    });
+    senjataGroup.rigs.forEach((sr) => {
+      (sr.contactShadow.material as THREE.MeshBasicMaterial).opacity = damp(
+        (sr.contactShadow.material as THREE.MeshBasicMaterial).opacity,
+        targetShadowOpacity,
+        6.5,
+        dt,
+      );
+    });
 
     const isNight = wMalam > 0.38 || currentTheme === 'dark';
     const lampOn = isNight || currentPose === 'walk';
@@ -2556,37 +3336,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     scoopy.beamMat.opacity = damp(scoopy.beamMat.opacity, lampOn ? 0.14 : 0.035, 6.0, dt);
     scoopy.headSpot.intensity = damp(scoopy.headSpot.intensity, lampOn ? 2.4 : 0.55, 6.0, dt);
 
-    car.headlightMat.emissiveIntensity = damp(
-      car.headlightMat.emissiveIntensity,
-      lampOn ? 1.85 : 0.65,
-      6.0,
-      dt,
-    );
-    car.taillightMat.emissiveIntensity = damp(
-      car.taillightMat.emissiveIntensity,
-      lampOn ? 1.65 : 0.65,
-      6.0,
-      dt,
-    );
-    car.beamMat.opacity = damp(car.beamMat.opacity, lampOn ? 0.14 : 0.035, 6.0, dt);
-    car.headSpot.intensity = damp(car.headSpot.intensity, lampOn ? 2.4 : 0.55, 6.0, dt);
-
-    road.lampMat.emissiveIntensity = damp(
-      road.lampMat.emissiveIntensity,
-      lampOn ? 2.1 : 0.45,
-      5.5,
-      dt,
-    );
-    road.glowMat.opacity = damp(road.glowMat.opacity, lampOn ? 0.14 : 0.0, 5.5, dt);
-    const targetLampLight = lampOn ? 18.0 : 0.0;
-    road.lampLights.forEach((pl) => {
-      pl.intensity = damp(pl.intensity, targetLampLight, 5.5, dt);
-    });
-
     const fog = scene.fog as THREE.Fog;
-    const wideView = activeCharacter === 'jalan' || activeCharacter === 'all';
-    const targetFogNear = wideView ? 260 : activeCharacter === 'rumah' ? 65 : 28;
-    const targetFogFar = wideView ? 680 : activeCharacter === 'rumah' ? 165 : 72;
+    const groupView =
+      activeCharacter === 'all' ||
+      activeCharacter === 'seram' ||
+      activeCharacter === 'armada' ||
+      activeCharacter === 'senjata';
+    const targetFogNear = groupView ? 48 : 28;
+    const targetFogFar = groupView ? 128 : 72;
     fog.near = damp(fog.near, targetFogNear, 4.5, dt);
     fog.far = damp(fog.far, targetFogFar, 4.5, dt);
   };
@@ -2778,7 +3535,21 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
                   blushOpacity: 0.38,
                   headTiltX: -0.025,
                 }
-        : EXPRESSION_PRESETS[currentExpression];
+        : rig.id === 'budi' && currentExpression === 'normal'
+          ? {
+              // Gentle sweet Ustad smile ("orangnya manis")
+              ...EXPRESSION_PRESETS.normal,
+              browY: 0.65,
+              browRot: 0.08,
+              lowerLid: 0.14,
+              mouthWidth: 0.235,
+              mouthOpen: 0.052,
+              cornerLift: 0.036,
+              cornerRot: 0.52,
+              teethShow: 0.4,
+              blushOpacity: 0.28,
+            }
+          : EXPRESSION_PRESETS[currentExpression];
     (Object.keys(targetExpr) as (keyof ExpressionParams)[]).forEach((key) => {
       rig.faceState[key] = damp(rig.faceState[key], targetExpr[key], 10.0, dt);
     });
@@ -2789,7 +3560,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.rightEye.upperLidPivot.scale.y = Math.max(0.001, lidFinal);
     rig.leftEye.lowerLidPivot.scale.y = Math.max(0.001, lowerLidFinal);
     rig.rightEye.lowerLidPivot.scale.y = Math.max(0.001, lowerLidFinal);
-    rig.leftEye.eyeGroup.scale.y = rig.rightEye.eyeGroup.scale.y = rig.faceState.eyeScaleY;
+    const zezenEyeScale = rig.id === 'zezen' ? 0.74 : 1;
+    const zezenBrowOffset = rig.id === 'zezen' ? -0.055 : 0;
+    const zezenMouthOffset = rig.id === 'zezen' ? -0.015 : 0;
+    rig.leftEye.eyeGroup.scale.y = rig.rightEye.eyeGroup.scale.y = rig.faceState.eyeScaleY * zezenEyeScale;
 
     rig.leftEye.pupilGroup.position.set(rig.gazeX, rig.gazeY, 0.015);
     rig.rightEye.pupilGroup.position.set(rig.gazeX, rig.gazeY, 0.015);
@@ -2797,8 +3571,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.rightEye.pupilGroup.scale.set(rig.faceState.pupilScale, rig.faceState.pupilScale, 1);
 
     const browTalkLift = rigTalking && !rig.talkPause ? Math.max(0, Math.sin(t * 5.2)) * 0.018 : 0;
-    rig.leftEye.browGroup.position.set(rig.faceState.browX, rig.faceState.browY + browTalkLift, 0.476);
-    rig.rightEye.browGroup.position.set(-rig.faceState.browX, rig.faceState.browY + browTalkLift, 0.476);
+    rig.leftEye.browGroup.position.set(rig.faceState.browX, rig.faceState.browY + zezenBrowOffset + browTalkLift, 0.476);
+    rig.rightEye.browGroup.position.set(-rig.faceState.browX, rig.faceState.browY + zezenBrowOffset + browTalkLift, 0.476);
     rig.leftEye.browGroup.rotation.z = rig.faceState.browRot;
     rig.rightEye.browGroup.rotation.z = -rig.faceState.browRot;
 
@@ -2808,7 +3582,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         ? rig.id === 'risma'
           ? 0.1
           : rig.id === 'zezen'
-            ? 0.08
+            ? 0.05
             : rig.id === 'dekdun'
               ? 0.06
               : 0
@@ -2817,7 +3591,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     // Mouth
     const mW = rig.faceState.mouthWidth * rig.talkWidthScale;
     const mH = Math.min(0.24, Math.max(0.025, rig.faceState.mouthOpen + rig.talkOpen));
-    rig.mouthGroup.position.y = rig.faceState.mouthY - rig.talkOpen * 0.14;
+    rig.mouthGroup.position.y = rig.faceState.mouthY + zezenMouthOffset - rig.talkOpen * 0.14;
     rig.mouthCavity.scale.set(mW, mH, 1);
     rig.lipTop.scale.x = mW + 0.01;
     rig.lipTop.position.y = mH * 0.5 + 0.006;
@@ -2834,14 +3608,17 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.tongueMesh.scale.set(Math.max(0.04, mW * 0.62), Math.min(0.068, mH * 0.44 * tongueVis), 1);
     rig.tongueMesh.position.y = -mH * 0.5 + rig.tongueMesh.scale.y * 0.5 + 0.005;
 
-    const cornerScale = currentExpression === 'surprised' && rig.talkOpen < 0.03 ? 0.25 : 1.0;
-    const cornerY = rig.faceState.cornerLift * (1 - Math.min(0.5, rig.talkOpen * 2.5));
-    rig.mouthCornerLeft.position.set(rig.faceState.cornerX * rig.talkWidthScale * 0.96, cornerY, 0);
-    rig.mouthCornerLeft.rotation.z = rig.faceState.cornerRot;
-    rig.mouthCornerLeft.scale.set(cornerScale, 1, 1);
-    rig.mouthCornerRight.position.set(-rig.faceState.cornerX * rig.talkWidthScale * 0.96, cornerY, 0);
-    rig.mouthCornerRight.rotation.z = -rig.faceState.cornerRot;
-    rig.mouthCornerRight.scale.set(cornerScale, 1, 1);
+    const showCornerCurve = (currentExpression === 'happy' || currentExpression === 'angry') && rig.talkOpen < 0.035;
+    const cornerOffsetX = Math.max(0.02, mW * 0.5 - 0.008);
+    const cornerOffsetY = showCornerCurve ? (currentExpression === 'happy' ? Math.min(0.018, mH * 0.16) : -Math.min(0.016, mH * 0.16)) : 0;
+    rig.mouthCornerLeft.visible = showCornerCurve;
+    rig.mouthCornerRight.visible = showCornerCurve;
+    rig.mouthCornerLeft.position.set(cornerOffsetX, cornerOffsetY, 0);
+    rig.mouthCornerLeft.rotation.z = rig.faceState.cornerRot * 0.45;
+    rig.mouthCornerLeft.scale.set(1, 1, 1);
+    rig.mouthCornerRight.position.set(-cornerOffsetX, cornerOffsetY, 0);
+    rig.mouthCornerRight.rotation.z = -rig.faceState.cornerRot * 0.45;
+    rig.mouthCornerRight.scale.set(1, 1, 1);
 
     // Body Kinematics
     const sw = Math.sin(rig.walkPhase);
@@ -2857,7 +3634,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       happyBounce +
       surpriseHop +
       carefreeBounce;
-    const baseGroundY = activeCharacter === 'all' ? road.roadTopY : 0;
+    const baseGroundY = 0;
     rig.root.position.y = baseGroundY + Math.max(-0.02, rootY);
 
     rig.contactShadow.position.x = rig.root.position.x;
@@ -2973,89 +3750,90 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
   const applyActiveCharacter = (id: CharacterId) => {
     activeCharacter = id;
+    hideAllHorror();
+    hideAllArmada();
+    hideAllSenjata();
     if (id === 'bayu') {
       setRigVisible(bayu, true); bayu.targetX = 0; bayu.targetZ = 0; bayu.targetRotY = 0;
-      setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+      setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
       scoopy.root.visible = false;
-      car.root.visible = false;
-      road.root.visible = false;
-      luxuryHouse.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'risma') {
       setRigVisible(risma, true); risma.targetX = 0; risma.targetZ = 0; risma.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+      setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
       scoopy.root.visible = false;
-      car.root.visible = false;
-      road.root.visible = false;
-      luxuryHouse.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'zezen') {
       setRigVisible(zezen, true); zezen.targetX = 0; zezen.targetZ = 0; zezen.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
       scoopy.root.visible = false;
-      car.root.visible = false;
-      road.root.visible = false;
-      luxuryHouse.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'dekdun') {
       setRigVisible(dekdun, true); dekdun.targetX = 0; dekdun.targetZ = 0; dekdun.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false); setRigVisible(budi, false);
       scoopy.root.visible = false;
-      car.root.visible = false;
-      road.root.visible = false;
-      luxuryHouse.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'omyek') {
       setRigVisible(omyek, true); omyek.targetX = 0; omyek.targetZ = 0; omyek.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(budi, false);
       scoopy.root.visible = false;
-      car.root.visible = false;
-      road.root.visible = false;
-      luxuryHouse.root.visible = false;
+      updateShadowBounds('small');
+    } else if (id === 'budi') {
+      setRigVisible(budi, true); budi.targetX = 0; budi.targetZ = 0; budi.targetRotY = 0;
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+      scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'scoopy') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
       scoopy.root.visible = true;
       scoopy.targetX = 0; scoopy.targetZ = 0; scoopy.targetRotY = 0.56;
-      car.root.visible = false;
-      road.root.visible = false;
-      luxuryHouse.root.visible = false;
       updateShadowBounds('small');
-    } else if (id === 'mobil') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+    } else if (id === 'seram') {
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
       scoopy.root.visible = false;
-      car.root.visible = true;
-      car.targetX = 0; car.targetZ = 0; car.targetRotY = 0.52;
-      road.root.visible = false;
-      luxuryHouse.root.visible = false;
-      updateShadowBounds('small');
-    } else if (id === 'jalan') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
-      scoopy.root.visible = false;
-      car.root.visible = false;
-      road.root.visible = true;
-      luxuryHouse.root.visible = false;
-      updateShadowBounds('wide');
-    } else if (id === 'rumah') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
-      scoopy.root.visible = false;
-      car.root.visible = false;
-      road.root.visible = false;
-      luxuryHouse.root.visible = true;
+      layoutHorrorGroup(false);
       updateShadowBounds('medium');
+    } else if (isHorrorCharacterId(id)) {
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      scoopy.root.visible = false;
+      const hr = horrorGroup.byId[id];
+      setHorrorVisible(hr, true);
+      hr.targetX = 0; hr.targetZ = 0; hr.targetRotY = 0;
+      updateShadowBounds('small');
+    } else if (id === 'armada') {
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      scoopy.root.visible = false;
+      layoutArmadaGroup(false);
+      updateShadowBounds('medium');
+    } else if (isArmadaId(id)) {
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      scoopy.root.visible = false;
+      const ar = armadaGroup.byId[id];
+      setArmadaVisible(ar, true);
+      ar.targetX = 0; ar.targetZ = 0; ar.targetRotY = 0;
+      updateShadowBounds('medium');
+    } else if (id === 'senjata') {
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      scoopy.root.visible = false;
+      layoutSenjataGroup(false);
+      updateShadowBounds('medium');
+    } else if (isSenjataId(id)) {
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      scoopy.root.visible = false;
+      const sr = senjataGroup.byId[id];
+      setSenjataVisible(sr, true);
+      sr.targetX = 0; sr.targetZ = 0; sr.targetRotY = 0;
+      updateShadowBounds('small');
     } else {
-      setRigVisible(bayu, true); bayu.targetX = -6.0; bayu.targetZ = 1.45; bayu.targetRotY = 0.14;
-      setRigVisible(zezen, true); zezen.targetX = -4.75; zezen.targetZ = 1.95; zezen.targetRotY = 0.05;
-      setRigVisible(omyek, true); omyek.targetX = -3.35; omyek.targetZ = 1.25; omyek.targetRotY = 0.02;
-      setRigVisible(dekdun, true); dekdun.targetX = -2.05; dekdun.targetZ = 1.85; dekdun.targetRotY = -0.05;
-      setRigVisible(risma, true); risma.targetX = -0.85; risma.targetZ = 1.45; risma.targetRotY = -0.14;
+      setRigVisible(bayu, true); bayu.targetX = -6.5; bayu.targetZ = 1.45; bayu.targetRotY = 0.14;
+      setRigVisible(zezen, true); zezen.targetX = -5.25; zezen.targetZ = 1.98; zezen.targetRotY = 0.06;
+      setRigVisible(budi, true); budi.targetX = -3.95; budi.targetZ = 1.30; budi.targetRotY = 0.04;
+      setRigVisible(omyek, true); omyek.targetX = -2.55; omyek.targetZ = 1.25; omyek.targetRotY = -0.01;
+      setRigVisible(dekdun, true); dekdun.targetX = -1.25; dekdun.targetZ = 1.88; dekdun.targetRotY = -0.05;
+      setRigVisible(risma, true); risma.targetX = -0.05; risma.targetZ = 1.45; risma.targetRotY = -0.14;
       scoopy.root.visible = true;
-      scoopy.targetX = -8.5; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
-      car.root.visible = true;
-      car.targetX = 4.6; car.targetZ = -1.25; car.targetRotY = 1.54;
-      road.root.visible = true;
-      luxuryHouse.root.visible = false;
-      updateShadowBounds('wide');
+      scoopy.targetX = -8.8; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
+      updateShadowBounds('medium');
     }
     applyControlsNavMode(id);
     const [goalPos, goalTarget] = getDefaultCameraView(id);
@@ -3063,25 +3841,6 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     transitionGoalTarget.copy(goalTarget);
     camTransitioning = true;
   };
-
-  // --- Free-roam Keyboard Glide (WASD / Arrow / Q / E + Shift) in Jalan/Semua ---
-  const keysDown = new Set<string>();
-  const _flyFwd = new THREE.Vector3();
-  const _flyRight = new THREE.Vector3();
-  const _flyMove = new THREE.Vector3();
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    keysDown.add(e.key.toLowerCase());
-  };
-  const handleKeyUp = (e: KeyboardEvent) => {
-    keysDown.delete(e.key.toLowerCase());
-  };
-  const handleWindowBlur = () => {
-    keysDown.clear();
-  };
-  window.addEventListener('keydown', handleKeyDown);
-  window.addEventListener('keyup', handleKeyUp);
-  window.addEventListener('blur', handleWindowBlur);
 
   let disposed = false;
   let frameId = 0;
@@ -3120,20 +3879,18 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     updateThemeColors(dt);
 
-    scaleRing.visible = activeCharacter !== 'jalan' && activeCharacter !== 'all' && activeCharacter !== 'rumah';
-    gridHelper.visible = activeCharacter !== 'jalan' && activeCharacter !== 'all' && activeCharacter !== 'rumah';
+    scaleRing.visible = activeCharacter !== 'all';
+    gridHelper.visible = true;
     const ringScaleTarget =
-      activeCharacter === 'mobil'
-        ? 5.4
-        : activeCharacter === 'scoopy'
-          ? 2.15
-          : activeCharacter === 'zezen'
-            ? 0.8
-            : activeCharacter === 'dekdun'
-              ? 0.86
-              : activeCharacter === 'omyek'
-                ? 1.18
-                : 1.0;
+      activeCharacter === 'scoopy'
+        ? 2.15
+        : activeCharacter === 'zezen'
+          ? 0.8
+          : activeCharacter === 'dekdun'
+            ? 0.86
+            : activeCharacter === 'omyek'
+              ? 1.18
+              : 1.0;
     const nextRingScale = damp(scaleRing.scale.x, ringScaleTarget, 6.0, dt);
     scaleRing.scale.setScalar(nextRingScale);
 
@@ -3152,40 +3909,6 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         controls.target.copy(transitionGoalTarget);
         camTransitioning = false;
       }
-    }
-
-    if (activeCharacter === 'jalan' || activeCharacter === 'all') {
-      const fwdInput =
-        (keysDown.has('w') || keysDown.has('arrowup') ? 1 : 0) -
-        (keysDown.has('s') || keysDown.has('arrowdown') ? 1 : 0);
-      const rightInput =
-        (keysDown.has('d') || keysDown.has('arrowright') ? 1 : 0) -
-        (keysDown.has('a') || keysDown.has('arrowleft') ? 1 : 0);
-      const upInput = (keysDown.has('e') ? 1 : 0) - (keysDown.has('q') ? 1 : 0);
-
-      if (fwdInput !== 0 || rightInput !== 0 || upInput !== 0) {
-        camTransitioning = false;
-        _flyFwd.subVectors(controls.target, camera.position);
-        _flyFwd.y = 0;
-        if (_flyFwd.lengthSq() > 1e-6) _flyFwd.normalize();
-        else _flyFwd.set(0, 0, -1);
-        _flyRight.set(-_flyFwd.z, 0, _flyFwd.x);
-
-        const speed = keysDown.has('shift') ? 68.0 : 34.0;
-        _flyMove.set(0, 0, 0);
-        if (fwdInput !== 0) _flyMove.addScaledVector(_flyFwd, fwdInput);
-        if (rightInput !== 0) _flyMove.addScaledVector(_flyRight, rightInput);
-        if (_flyMove.lengthSq() > 1e-6) _flyMove.normalize().multiplyScalar(speed * dt);
-        _flyMove.y = upInput * speed * 0.65 * dt;
-
-        camera.position.add(_flyMove);
-        controls.target.add(_flyMove);
-      }
-
-      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -185, 275);
-      controls.target.z = THREE.MathUtils.clamp(controls.target.z, -185, 185);
-      controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.5, 95);
-      camera.position.y = Math.max(1.5, Math.min(185, camera.position.y));
     }
 
     // Drifting voxel clouds in the sky
@@ -3210,14 +3933,44 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const zezenTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'zezen');
     const dekdunTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'dekdun');
     const omyekTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'omyek');
+    const budiTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'budi');
 
     if (bayu.root.visible) updateRig(bayu, dt, bayuTalk);
     if (risma.root.visible) updateRig(risma, dt, rismaTalk);
     if (zezen.root.visible) updateRig(zezen, dt, zezenTalk);
     if (dekdun.root.visible) updateRig(dekdun, dt, dekdunTalk);
     if (omyek.root.visible) updateRig(omyek, dt, omyekTalk);
+    if (budi.root.visible) updateRig(budi, dt, budiTalk);
 
-    const vehicleGroundY = activeCharacter === 'all' ? road.roadTopY : 0;
+    horrorGroup.rigs.forEach((hr) => {
+      if (!hr.root.visible) return;
+      hr.root.position.x = damp(hr.root.position.x, hr.targetX, 7.0, dt);
+      hr.root.position.z = damp(hr.root.position.z, hr.targetZ, 7.0, dt);
+      hr.root.rotation.y = damp(hr.root.rotation.y, hr.targetRotY, 7.0, dt);
+      hr.contactShadow.position.x = hr.root.position.x;
+      hr.contactShadow.position.z = hr.root.position.z;
+      hr.update(dt, elapsedTime, currentPose, currentExpression, isTalking);
+    });
+    armadaGroup.rigs.forEach((ar) => {
+      if (!ar.root.visible) return;
+      ar.root.position.x = damp(ar.root.position.x, ar.targetX, 7.0, dt);
+      ar.root.position.z = damp(ar.root.position.z, ar.targetZ, 7.0, dt);
+      ar.root.rotation.y = damp(ar.root.rotation.y, ar.targetRotY, 7.0, dt);
+      ar.contactShadow.position.x = ar.root.position.x;
+      ar.contactShadow.position.z = ar.root.position.z;
+      ar.update(dt, elapsedTime, currentPose, currentExpression, isTalking);
+    });
+    senjataGroup.rigs.forEach((sr) => {
+      if (!sr.root.visible) return;
+      sr.root.position.x = damp(sr.root.position.x, sr.targetX, 7.0, dt);
+      sr.root.position.z = damp(sr.root.position.z, sr.targetZ, 7.0, dt);
+      sr.root.rotation.y = damp(sr.root.rotation.y, sr.targetRotY, 7.0, dt);
+      sr.contactShadow.position.x = sr.root.position.x;
+      sr.contactShadow.position.z = sr.root.position.z;
+      sr.update(dt, elapsedTime, currentPose, currentExpression, isTalking);
+    });
+
+    const vehicleGroundY = 0;
     if (scoopy.root.visible) {
       scoopy.root.position.x = damp(scoopy.root.position.x, scoopy.targetX, 7.0, dt);
       scoopy.root.position.y = damp(scoopy.root.position.y, vehicleGroundY, 7.0, dt);
@@ -3233,33 +3986,6 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           ? Math.sin(elapsedTime * 36.0) * 0.0055
           : Math.sin(elapsedTime * 16.0) * 0.0012;
       scoopy.beamMesh.visible = currentTheme === 'dark' || currentPose === 'walk';
-    }
-
-    if (car.root.visible) {
-      car.paintMat.color.lerp(car.targetColor, 1 - Math.exp(-6.5 * dt));
-      car.root.position.x = damp(car.root.position.x, car.targetX, 7.0, dt);
-      car.root.position.y = damp(car.root.position.y, vehicleGroundY, 7.0, dt);
-      car.root.position.z = damp(car.root.position.z, car.targetZ, 7.0, dt);
-      car.root.rotation.y = damp(car.root.rotation.y, car.targetRotY, 7.0, dt);
-      const carWheelSpeed = currentPose === 'walk' ? 5.8 : 0;
-      if (carWheelSpeed > 0) {
-        car.wheels.forEach((w) => {
-          w.rotation.x += dt * carWheelSpeed;
-        });
-      }
-      car.bodyGroup.position.y =
-        currentPose === 'walk'
-          ? Math.sin(elapsedTime * 34.0) * 0.006
-          : Math.sin(elapsedTime * 14.0) * 0.0014;
-      car.beamMesh.visible = currentTheme === 'dark' || currentPose === 'walk';
-    }
-
-    if (road.root.visible) {
-      const isLampsOn = currentTheme === 'dark' || currentPose === 'walk' || currentTimeOfDay === 'malam';
-      road.update(dt, elapsedTime, isLampsOn);
-    }
-    if (luxuryHouse.root.visible) {
-      luxuryHouse.update(dt, elapsedTime, currentTheme === 'dark' || currentPose === 'walk');
     }
 
     controls.update();
@@ -3314,7 +4040,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
                 ? 'dekdun'
                 : activeCharacter === 'omyek'
                   ? 'omyek'
-                  : 'bayu';
+                  : activeCharacter === 'budi'
+                    ? 'budi'
+                    : 'bayu';
         speakerSwitchTimer = 2.6;
         rigs.forEach((rig) => {
           rig.talkPause = false;
@@ -3337,23 +4065,6 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     setAutoCycle(auto: boolean) {
       autoCycle = auto;
     },
-    setCarColor(hex: string) {
-      car.setColorHex(hex);
-      if (!car.root.visible) {
-        car.paintMat.color.copy(car.targetColor);
-      }
-    },
-    focusArea(focus: CameraFocusId) {
-      const preset = FOCUS_PRESETS[focus];
-      if (!preset) return;
-      transitionGoalPos.set(preset.pos[0], preset.pos[1], preset.pos[2]);
-      transitionGoalTarget.set(preset.target[0], preset.target[1], preset.target[2]);
-      camTransitioning = true;
-    },
-    setNavMode(mode: CameraNavMode) {
-      currentNavMode = mode;
-      applyControlsNavMode(activeCharacter);
-    },
     resetCamera() {
       const [goalPos, goalTarget] = getDefaultCameraView(activeCharacter);
       transitionGoalPos.copy(goalPos);
@@ -3365,9 +4076,6 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('resize', handleResize);
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-      window.removeEventListener('blur', handleWindowBlur);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlsStart);
       controls.dispose();
@@ -3376,9 +4084,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
       scoopy.dispose();
-      car.dispose();
-      road.dispose();
-      luxuryHouse.dispose();
+      horrorGroup.dispose();
+      armadaGroup.dispose();
+      senjataGroup.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
