@@ -41,7 +41,7 @@ const HTML_LABELS: Record<DownloadableHtmlId, string> = {
   kingkong: 'HTML Kingkong',
   armada: 'Semua Armada (Kelompok)',
   ufo: 'HTML UFO',
-  roket: 'HTML Pesawat Mandalorian',
+  roket: 'HTML Pesawat Angkasa ERBEA',
   astronot: 'HTML Astronot',
   robot: 'HTML Robot Tempur',
   senjata: 'Semua Senjata (Kelompok)',

@@ -149,8 +149,8 @@ const ARMADA_META: Record<ArmadaId | 'armada', StandaloneViewMeta> = {
     gridSize: 30,
   },
   roket: {
-    title: 'Pesawat Mandalorian ERBEA — Properti Voxel 3D',
-    heading: 'Pesawat Mandalorian ERBEA',
+    title: 'Pesawat Angkasa ERBEA — Properti Voxel 3D',
+    heading: 'Pesawat Angkasa ERBEA',
     camPos: [7.6, 4.8, 12.8],
     camTarget: [0, 1.25, -0.35],
     minDist: 4.0,
@@ -1263,7 +1263,7 @@ export function buildArmadaHtml(target: ArmadaId | 'armada'): string {
     function buildRoket() {
       const root = new THREE.Group(); scene.add(root);
       const contactShadow = makeShadow(4.2, 3.6);
-      const matBeskar = new THREE.MeshStandardMaterial({ color: 0xc2cad4, roughness: 0.22, metalness: 0.72 });
+      const matTitanium = new THREE.MeshStandardMaterial({ color: 0xc2cad4, roughness: 0.22, metalness: 0.72 });
       const matChrome = new THREE.MeshStandardMaterial({ color: 0xe4eaf1, roughness: 0.14, metalness: 0.84 });
       const matGunmetal = new THREE.MeshStandardMaterial({ color: 0x3b434f, roughness: 0.42, metalness: 0.56 });
       const matDarkCore = new THREE.MeshStandardMaterial({ color: 0x1a1f26, roughness: 0.55, metalness: 0.38 });
@@ -1301,11 +1301,11 @@ export function buildArmadaHtml(target: ArmadaId | 'armada'): string {
         wingSide.lineTo(side * 3.24, 0.55); wingSide.lineTo(side * 0.94, 1.05);
         wingSide.lineTo(side * 0.58, 1.42); wingSide.lineTo(side * 0.58, 0.16);
         wingSide.lineTo(side * 0.68, 0.12); wingSide.lineTo(side * 0.68, -1.35);
-        const wingMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(wingSide, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.055, bevelSize: 0.06, bevelSegments: 3, curveSegments: 14 }), matBeskar);
+        const wingMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(wingSide, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.055, bevelSize: 0.06, bevelSegments: 3, curveSegments: 14 }), matTitanium);
         wingMesh.rotation.x = -Math.PI * 0.5; wingMesh.position.y = 0.66; wingMesh.castShadow = true; wingMesh.receiveShadow = true; shipPivot.add(wingMesh);
 
-        addBox(shipPivot, 0.22, 0.44, 1.48, matBeskar, side * 0.78, 0.96, 0.56, 0.05, 0, 0, side * 0.12);
-        addBox(shipPivot, 0.22, 0.42, 1.24, matBeskar, side * 0.68, 0.96, -0.76, 0.05, 0, -side * 0.06, side * 0.12);
+        addBox(shipPivot, 0.22, 0.44, 1.48, matTitanium, side * 0.78, 0.96, 0.56, 0.05, 0, 0, side * 0.12);
+        addBox(shipPivot, 0.22, 0.42, 1.24, matTitanium, side * 0.68, 0.96, -0.76, 0.05, 0, -side * 0.06, side * 0.12);
         addBox(shipPivot, 0.10, 0.22, 1.22, matDarkCore, side * 0.64, 0.88, 0.54, 0.02);
         for (let li = 0; li < 6; li++) addBox(shipPivot, 0.15, 0.07, 0.62, matDarkCore, side * (1.28 + li * 0.31), 0.92, 0.96 - li * 0.14, 0.015, 0, -side * 0.28, 0);
         addBox(shipPivot, 0.12, 0.11, 1.65, matYellow, side * 0.90, 0.94, 0.18, 0.025, 0, -side * 0.05, 0);
@@ -1342,7 +1342,7 @@ export function buildArmadaHtml(target: ArmadaId | 'armada'): string {
       ];
       const tailMesh = new THREE.Mesh(new THREE.LatheGeometry(tailPoints, 18), matChrome);
       tailMesh.rotation.x = Math.PI * 0.5; tailMesh.scale.set(1.0, 1.0, 0.72); tailMesh.position.set(0, 1.02, -0.20); tailMesh.castShadow = true; shipPivot.add(tailMesh);
-      addBox(shipPivot, 0.08, 0.38, 0.72, matBeskar, 0, 1.24, -4.28, 0.02, -0.18, 0, 0);
+      addBox(shipPivot, 0.08, 0.38, 0.72, matTitanium, 0, 1.24, -4.28, 0.02, -0.18, 0, 0);
       addBox(shipPivot, 0.12, 0.14, 0.96, matGunmetal, 0, 1.08, -3.35, 0.025, 0.03, 0, 0);
 
       addBox(shipPivot, 1.24, 0.44, 0.16, matGunmetal, 0, 0.92, -0.16, 0.04);
@@ -1403,9 +1403,9 @@ export function buildArmadaHtml(target: ArmadaId | 'armada'): string {
         for (let ri = 0; ri < 5; ri++) addCyl(shipPivot, 0.60, 0.60, 0.09, 20, matGunmetal, engX, engY, 1.02 - ri * 0.28, Math.PI * 0.5);
         addCyl(shipPivot, 0.075, 0.075, 1.28, 10, matCopper, engX + side * 0.50, engY + 0.11, 0.48, Math.PI * 0.5);
         addCyl(shipPivot, 0.06, 0.06, 1.28, 10, matCopper, engX + side * 0.47, engY - 0.14, 0.48, Math.PI * 0.5);
-        addBox(shipPivot, 0.16, 0.20, 1.32, matBeskar, engX - side * 0.52, engY + 0.28, 0.48, 0.025);
+        addBox(shipPivot, 0.16, 0.20, 1.32, matTitanium, engX - side * 0.52, engY + 0.28, 0.48, 0.025);
         addBox(shipPivot, 0.30, 0.16, 0.24, matYellow, engX - side * 0.42, engY + 0.48, 1.02, 0.025);
-        const rearCone = new THREE.Mesh(rearConeGeo, matBeskar);
+        const rearCone = new THREE.Mesh(rearConeGeo, matTitanium);
         rearCone.rotation.x = Math.PI * 0.5; rearCone.position.set(engX, engY, 0.0); rearCone.castShadow = true; shipPivot.add(rearCone);
         const ionCollar = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.062, 10, 22), matIonRing);
         ionCollar.position.set(engX, engY, -1.46); shipPivot.add(ionCollar);
@@ -1678,11 +1678,11 @@ export function buildArmadaHtml(target: ArmadaId | 'armada'): string {
           addBox(sword, 0.34, 2.58, 0.10, matSilver, 0, 1.58, 0, 0.02);
           addBox(sword, 0.16, 2.36, 0.13, matCyanGlow, 0, 1.52, 0, 0.02);
         } else {
-          const blaster = new THREE.Group(); blaster.position.set(0.32, -0.48, 0.46); eg.add(blaster);
-          addBox(blaster, 0.30, 0.36, 0.74, matDark, 0, 0, 0, 0.04);
+          const kanonPulsa = new THREE.Group(); kanonPulsa.position.set(0.32, -0.48, 0.46); eg.add(kanonPulsa);
+          addBox(kanonPulsa, 0.30, 0.36, 0.74, matDark, 0, 0, 0, 0.04);
           [-0.08, 0.08].forEach((bx) => {
-            addCyl(blaster, 0.06, 0.07, 0.64, 10, matSilver, bx, 0, 0.56, Math.PI * 0.5, 0, 0);
-            addCyl(blaster, 0.045, 0.045, 0.12, 10, matCyanGlow, bx, 0, 0.88, Math.PI * 0.5, 0, 0, false);
+            addCyl(kanonPulsa, 0.06, 0.07, 0.64, 10, matSilver, bx, 0, 0.56, Math.PI * 0.5, 0, 0);
+            addCyl(kanonPulsa, 0.045, 0.045, 0.12, 10, matCyanGlow, bx, 0, 0.88, Math.PI * 0.5, 0, 0, false);
           });
           addBox(eg, 0.20, 1.56, 1.12, matBlue, 0.54, -0.48, 0.06, 0.07);
           addBox(eg, 0.24, 1.14, 0.74, matWhite, 0.57, -0.48, 0.06, 0.05);

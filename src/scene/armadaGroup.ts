@@ -64,7 +64,7 @@ function makeErbeaIndustriTexture(
     ctx.textBaseline = 'middle';
 
     if (style === 'rocket') {
-      // Mandalorian N-1 Beskar brushed-titanium plate with Naboo amber-gold stripe
+      // Brushed-titanium ERBEA plate with amber-gold stripe
       ctx.fillStyle = '#252b34';
       ctx.fillRect(0, 0, 512, 224);
 
@@ -72,7 +72,7 @@ function makeErbeaIndustriTexture(
       ctx.lineWidth = 8;
       ctx.strokeRect(8, 8, 496, 208);
 
-      // Naboo yellow-amber trim stripe
+      // Amber-gold trim stripe
       ctx.fillStyle = '#eab308';
       ctx.fillRect(28, 124, 456, 10);
 
@@ -435,15 +435,15 @@ export function buildArmadaGroup(
   }
 
   // =========================================================================
-  // 2. PESAWAT MANDALORIAN (N-1 Starfighter — Skala 1:1 Muat Bayu & Zezen!)
+  // 2. PESAWAT ANGKASA ERBEA (Skala 1:1 Muat Bayu & Zezen!)
   // =========================================================================
   function buildRoket(): ArmadaRig {
     const root = new THREE.Group();
-    root.name = 'Armada_Mandalorian_N1';
+    root.name = 'Armada_Pesawat_Angkasa_ERBEA';
     scene.add(root);
     const contactShadow = makeShadow(4.2, 3.6);
 
-    const matBeskar = trackMat(
+    const matTitanium = trackMat(
       new THREE.MeshStandardMaterial({ color: 0xc2cad4, roughness: 0.22, metalness: 0.72 }),
     );
     const matChrome = trackMat(
@@ -584,7 +584,7 @@ export function buildArmadaGroup(
           curveSegments: 14,
         }),
       );
-      const wingMesh = new THREE.Mesh(wingGeo, matBeskar);
+      const wingMesh = new THREE.Mesh(wingGeo, matTitanium);
       wingMesh.rotation.x = -Math.PI * 0.5;
       wingMesh.position.y = 0.66;
       wingMesh.castShadow = true;
@@ -592,8 +592,8 @@ export function buildArmadaGroup(
       shipPivot.add(wingMesh);
 
       // Raised sculpted cockpit coaming cheek wall (framing the 1.36-wide cockpit opening!)
-      addBox(shipPivot, 0.22, 0.44, 1.48, matBeskar, side * 0.78, 0.96, 0.56, 0.05, 0, 0, side * 0.12);
-      addBox(shipPivot, 0.22, 0.42, 1.24, matBeskar, side * 0.68, 0.96, -0.76, 0.05, 0, -side * 0.06, side * 0.12);
+      addBox(shipPivot, 0.22, 0.44, 1.48, matTitanium, side * 0.78, 0.96, 0.56, 0.05, 0, 0, side * 0.12);
+      addBox(shipPivot, 0.22, 0.42, 1.24, matTitanium, side * 0.68, 0.96, -0.76, 0.05, 0, -side * 0.06, side * 0.12);
       // Dark interior cockpit side consoles/armrests
       addBox(shipPivot, 0.10, 0.22, 1.22, matDarkCore, side * 0.64, 0.88, 0.54, 0.02);
 
@@ -604,12 +604,12 @@ export function buildArmadaGroup(
         addBox(shipPivot, 0.15, 0.07, 0.62, matDarkCore, lx, 0.92, lz, 0.015, 0, -side * 0.28, 0);
       }
 
-      // Iconic Naboo yellow trim along fuselage cheek and wing leading edge
+      // Amber-yellow trim along fuselage cheek and wing leading edge
       addBox(shipPivot, 0.12, 0.11, 1.65, matYellow, side * 0.90, 0.94, 0.18, 0.025, 0, -side * 0.05, 0);
       addBox(shipPivot, 1.05, 0.07, 0.13, matYellow, side * 2.02, 0.92, 1.08, 0.02, 0, -side * 0.34, 0);
     }
 
-    // ---- 3. SCULPTED CURVED N-1 NOSE COWLING & TWIN BLASTERS (+Z) ----
+    // ---- 3. SCULPTED CURVED NOSE COWLING & TWIN PULSE CANNONS (+Z) ----
     const noseShape = new THREE.Shape();
     noseShape.moveTo(0, -3.82); // curved prow tip (z = +3.82)
     noseShape.quadraticCurveTo(0.82, -3.35, 0.96, -1.78);
@@ -644,20 +644,20 @@ export function buildArmadaGroup(
     hoodMesh.castShadow = true;
     shipPivot.add(hoodMesh);
 
-    // Circular Naboo nose radiator grill + exposed conduit ribs
+    // Circular nose radiator grill + exposed conduit ribs
     addCyl(shipPivot, 0.32, 0.37, 0.11, 18, matGunmetal, 0, 1.24, 2.02);
     addCyl(shipPivot, 0.22, 0.22, 0.12, 16, matDarkCore, 0, 1.25, 2.02, 0, 0, 0, false);
     for (let i = 0; i < 4; i++) {
       addBox(shipPivot, 0.66 - i * 0.03, 0.06, 0.08, matDarkCore, 0, 1.21, 1.44 + i * 0.13, 0.015);
     }
 
-    // ERBEA INDUSTRI beskar plate on forward dorsal nose
+    // ERBEA INDUSTRI titanium plate on forward dorsal nose
     const badgeMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.84, 0.36)), matRocketLogo);
     badgeMesh.position.set(0, 1.21, 2.74);
     badgeMesh.rotation.x = -Math.PI * 0.5 + 0.12;
     shipPivot.add(badgeMesh);
 
-    // Twin forward blaster cannons + glowing green muzzle crystals
+    // Twin forward pulse cannons + glowing green muzzle crystals
     for (const side of [-1, 1]) {
       addCyl(shipPivot, 0.075, 0.10, 0.74, 10, matGunmetal, side * 0.56, 1.12, 2.02, Math.PI * 0.5 + 0.06);
       addCyl(shipPivot, 0.048, 0.064, 1.42, 10, matDarkCore, side * 0.56, 1.06, 2.86, Math.PI * 0.5 + 0.06);
@@ -682,7 +682,7 @@ export function buildArmadaGroup(
     tailMesh.castShadow = true;
     shipPivot.add(tailMesh);
 
-    addBox(shipPivot, 0.08, 0.38, 0.72, matBeskar, 0, 1.24, -4.28, 0.02, -0.18, 0, 0);
+    addBox(shipPivot, 0.08, 0.38, 0.72, matTitanium, 0, 1.24, -4.28, 0.02, -0.18, 0, 0);
     addBox(shipPivot, 0.12, 0.14, 0.96, matGunmetal, 0, 1.08, -3.35, 0.025, 0.03, 0, 0);
 
     // ---- 5. REAL 1:1 BAYU & ZEZEN TANDEM COCKPIT SEATS ----
@@ -822,11 +822,11 @@ export function buildArmadaGroup(
       }
       addCyl(shipPivot, 0.075, 0.075, 1.28, 10, matCopper, engX + side * 0.50, engY + 0.11, 0.48, Math.PI * 0.5);
       addCyl(shipPivot, 0.06, 0.06, 1.28, 10, matCopper, engX + side * 0.47, engY - 0.14, 0.48, Math.PI * 0.5);
-      addBox(shipPivot, 0.16, 0.20, 1.32, matBeskar, engX - side * 0.52, engY + 0.28, 0.48, 0.025);
+      addBox(shipPivot, 0.16, 0.20, 1.32, matTitanium, engX - side * 0.52, engY + 0.28, 0.48, 0.025);
       addBox(shipPivot, 0.30, 0.16, 0.24, matYellow, engX - side * 0.42, engY + 0.48, 1.02, 0.025);
 
       // Rear sculpted exhaust cone & long tail needle spike
-      const rearCone = new THREE.Mesh(rearConeGeo, matBeskar);
+      const rearCone = new THREE.Mesh(rearConeGeo, matTitanium);
       rearCone.rotation.x = Math.PI * 0.5;
       rearCone.position.set(engX, engY, 0.0);
       rearCone.castShadow = true;
@@ -1260,7 +1260,7 @@ export function buildArmadaGroup(
     addBox(headGroup, 0.72, 0.26, 0.20, matSilver, 0, 0.30, 0.50, 0.04);
     addBox(headGroup, 0.42, 0.05, 0.06, matDark, 0, 0.26, 0.60, 0.01);
 
-    // Massive Shoulder Missile Pods + Armored Arms + Power Sword (R) + Shield & Arm Blaster (L)!
+    // Massive Shoulder Missile Pods + Armored Arms + Power Sword (R) + Shield & Pulse Cannon (L)!
     const buildArm = (side: 1 | -1) => {
       const sg = new THREE.Group();
       sg.position.set(side * 1.80, 1.84, 0);
@@ -1307,14 +1307,14 @@ export function buildArmadaGroup(
         addBox(sword, 0.34, 2.58, 0.10, matSilver, 0, 1.58, 0, 0.02);
         addBox(sword, 0.16, 2.36, 0.13, matCyanGlow, 0, 1.52, 0, 0.02);
       } else {
-        // Twin-barrel Forearm Plasma Blaster mounted along outer wrist!
-        const blaster = new THREE.Group();
-        blaster.position.set(0.32, -0.48, 0.46);
-        eg.add(blaster);
-        addBox(blaster, 0.30, 0.36, 0.74, matDark, 0, 0, 0, 0.04);
+        // Twin-barrel Forearm Plasma Pulse Cannon mounted along outer wrist!
+        const kanonPulsa = new THREE.Group();
+        kanonPulsa.position.set(0.32, -0.48, 0.46);
+        eg.add(kanonPulsa);
+        addBox(kanonPulsa, 0.30, 0.36, 0.74, matDark, 0, 0, 0, 0.04);
         [-0.08, 0.08].forEach((bx) => {
-          addCyl(blaster, 0.06, 0.07, 0.64, 10, matSilver, bx, 0, 0.56, Math.PI * 0.5, 0, 0);
-          addCyl(blaster, 0.045, 0.045, 0.12, 10, matCyanGlow, bx, 0, 0.88, Math.PI * 0.5, 0, 0, false);
+          addCyl(kanonPulsa, 0.06, 0.07, 0.64, 10, matSilver, bx, 0, 0.56, Math.PI * 0.5, 0, 0);
+          addCyl(kanonPulsa, 0.045, 0.045, 0.12, 10, matCyanGlow, bx, 0, 0.88, Math.PI * 0.5, 0, 0, false);
         });
 
         // Heroic multi-layered Aegis Mecha Shield!

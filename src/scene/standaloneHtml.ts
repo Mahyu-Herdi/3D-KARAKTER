@@ -1613,7 +1613,7 @@ const DOWNLOAD_FILENAMES: Record<DownloadableHtmlId, string> = {
   kingkong: 'kingkong-gila-3d.html',
   armada: 'kelompok-armada-3d.html',
   ufo: 'ufo-3d.html',
-  roket: 'pesawat-mandalorian-3d.html',
+  roket: 'pesawat-angkasa-erbea-3d.html',
   astronot: 'baju-astronot-3d.html',
   robot: 'robot-tempur-3d.html',
   senjata: 'kelompok-senjata-3d.html',

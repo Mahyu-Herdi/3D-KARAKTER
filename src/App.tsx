@@ -171,7 +171,7 @@ export default function App() {
                                   : activeCharacter === 'ufo'
                                     ? 'UFO'
                                     : activeCharacter === 'roket'
-                                      ? 'Pesawat Mandalorian'
+                                      ? 'Pesawat Angkasa ERBEA'
                                       : activeCharacter === 'astronot'
                                         ? 'Baju Astronot ERBEA'
                                         : activeCharacter === 'robot'

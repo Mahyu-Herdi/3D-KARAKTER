@@ -149,7 +149,7 @@ export const ARMADA_ITEMS: CharacterMeta[] = [
   { id: 'armada', label: 'Semua Armada' },
   { id: 'scoopy', label: 'Scoopy' },
   { id: 'ufo', label: 'UFO' },
-  { id: 'roket', label: 'Pesawat Mandalorian' },
+  { id: 'roket', label: 'Pesawat Angkasa ERBEA' },
   { id: 'astronot', label: 'Baju Astronot' },
   { id: 'robot', label: 'Robot Tempur' },
 ];
