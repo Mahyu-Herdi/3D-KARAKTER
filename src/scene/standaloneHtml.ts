@@ -711,6 +711,119 @@ function buildBudiSnippet(): string {
   `;
 }
 
+function buildNekDinSnippet(): string {
+  return `
+      const sarungCanvas = document.createElement('canvas'); sarungCanvas.width = 256; sarungCanvas.height = 256;
+      const sc = sarungCanvas.getContext('2d');
+      sc.fillStyle = '#244038'; sc.fillRect(0, 0, 256, 256);
+      sc.fillStyle = '#182b25'; sc.fillRect(0, 0, 256, 40); sc.fillRect(0, 128, 256, 36);
+      sc.fillStyle = '#6c4932'; sc.fillRect(0, 66, 256, 20); sc.fillRect(0, 194, 256, 22);
+      sc.fillStyle = '#d4c39b'; sc.fillRect(0, 44, 256, 6); sc.fillRect(0, 92, 256, 4); sc.fillRect(0, 168, 256, 6); sc.fillRect(0, 222, 256, 4);
+      sc.fillStyle = 'rgba(20, 32, 28, 0.55)'; sc.fillRect(0, 0, 32, 256); sc.fillRect(128, 0, 32, 256);
+      sc.fillStyle = 'rgba(138, 92, 58, 0.42)'; sc.fillRect(68, 0, 18, 256); sc.fillRect(196, 0, 18, 256);
+      sc.fillStyle = 'rgba(222, 208, 172, 0.55)'; sc.fillRect(38, 0, 4, 256); sc.fillRect(164, 0, 4, 256);
+      for (let y = 0; y < 256; y += 4) { sc.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)'; sc.fillRect(0, y, 256, 2); }
+      const sarungTex = new THREE.CanvasTexture(sarungCanvas); sarungTex.colorSpace = THREE.SRGBColorSpace; sarungTex.wrapS = sarungTex.wrapT = THREE.RepeatWrapping; sarungTex.anisotropy = maxAniso;
+
+      const singletCanvas = document.createElement('canvas'); singletCanvas.width = 128; singletCanvas.height = 128;
+      const sgc = singletCanvas.getContext('2d');
+      sgc.fillStyle = '#f2efe8'; sgc.fillRect(0, 0, 128, 128);
+      for (let x = 0; x < 128; x += 6) { sgc.fillStyle = 'rgba(155,148,136,0.16)'; sgc.fillRect(x, 0, 2, 128); sgc.fillStyle = 'rgba(255,255,255,0.25)'; sgc.fillRect(x + 2, 0, 1, 128); }
+      const singletTex = new THREE.CanvasTexture(singletCanvas); singletTex.colorSpace = THREE.SRGBColorSpace; singletTex.wrapS = singletTex.wrapT = THREE.RepeatWrapping; singletTex.repeat.set(2, 2); singletTex.anisotropy = maxAniso;
+
+      const matSkin = new THREE.MeshStandardMaterial({ map: createVoxelTex('#c08f6c',4,128,maxAniso,19121), roughness: 0.62 });
+      const matSkinDark = new THREE.MeshStandardMaterial({ color: 0xa27150, roughness: 0.68 });
+      const matBaldHighlight = new THREE.MeshStandardMaterial({ color: 0xc99a78, roughness: 0.48 });
+      const matHairGray = new THREE.MeshStandardMaterial({ map: createVoxelTex('#a7abb0',8,128,maxAniso,19333), roughness: 0.78 });
+      const matHairDarkGray = new THREE.MeshStandardMaterial({ color: 0x62666b, roughness: 0.82 });
+      const matSinglet = new THREE.MeshStandardMaterial({ map: singletTex, roughness: 0.86 });
+      const matSingletTrim = new THREE.MeshStandardMaterial({ color: 0xdfdbd2, roughness: 0.9 });
+      const matSarung = new THREE.MeshStandardMaterial({ map: sarungTex, roughness: 0.86 });
+      const matSarungFold = new THREE.MeshStandardMaterial({ color: 0x1c312b, roughness: 0.88 });
+      const matGlasses = new THREE.MeshStandardMaterial({ color: 0x2b201a, roughness: 0.34, metalness: 0.38 });
+      const matSandal = new THREE.MeshStandardMaterial({ map: createVoxelTex('#472e21',5,128,maxAniso,19571), roughness: 0.62 });
+      const matSandalSole = new THREE.MeshStandardMaterial({ color: 0x211712, roughness: 0.72 });
+      const matIris = new THREE.MeshStandardMaterial({ color: 0x2c2019, roughness: 0.16, metalness: 0.06 });
+      const matBrow = new THREE.MeshStandardMaterial({ color: 0x9ea2a6, roughness: 0.82 });
+      const matBlush = new THREE.MeshBasicMaterial({ color: 0xd98878, transparent: true, opacity: 0.18, depthWrite: false });
+
+      const hipsGroup = new THREE.Group(); hipsGroup.position.set(0, 1.04, 0); characterRoot.add(hipsGroup);
+      addBox(hipsGroup, 0.94, 0.28, 0.56, matSarung, 0, 0.02, 0, 0.04);
+      addBox(hipsGroup, 0.99, 0.11, 0.61, matSarung, 0, 0.125, 0, 0.03);
+      addBox(hipsGroup, 1.00, 0.025, 0.62, matSarungFold, 0, 0.072, 0, 0.008);
+      addBox(hipsGroup, 0.18, 0.27, 0.045, matSarung, 0.08, 0.01, 0.285, 0.012);
+
+      const spineGroup = new THREE.Group(); spineGroup.position.set(0, 0.17, 0); hipsGroup.add(spineGroup);
+      const torsoGroup = new THREE.Group(); spineGroup.add(torsoGroup);
+      addBox(torsoGroup, 0.96, 0.84, 0.56, matSinglet, 0, 0.39, 0.015, 0.056);
+      addBox(torsoGroup, 0.88, 0.42, 0.11, matSinglet, 0, 0.22, 0.275, 0.052);
+      addBox(torsoGroup, 0.44, 0.22, 0.04, matSkin, 0, 0.72, 0.278, 0.012);
+      addBox(torsoGroup, 0.48, 0.038, 0.048, matSingletTrim, 0, 0.61, 0.282, 0.01);
+      for (const side of [1, -1]) {
+        addBox(torsoGroup, 0.19, 0.14, 0.54, matSinglet, side * 0.33, 0.79, 0.015, 0.032);
+        addBox(torsoGroup, 0.205, 0.032, 0.555, matSingletTrim, side * 0.33, 0.85, 0.015, 0.008);
+        addBox(torsoGroup, 0.13, 0.16, 0.34, matSkin, side * 0.49, 0.76, 0.0, 0.034);
+      }
+
+      const neckGroup = new THREE.Group(); neckGroup.position.set(0, 0.85, 0); spineGroup.add(neckGroup);
+      addBox(neckGroup, 0.33, 0.20, 0.33, matSkinDark, 0, 0.07, 0, 0.03);
+      const headGroup = new THREE.Group(); headGroup.position.set(0, 0.14, 0); neckGroup.add(headGroup);
+      addBox(headGroup, 0.94, 0.92, 0.88, matSkin, 0, 0.46, 0, 0.095);
+      addBox(headGroup, 0.72, 0.08, 0.66, matBaldHighlight, 0, 0.925, 0.02, 0.04);
+      addBox(headGroup, 0.44, 0.014, 0.012, matSkinDark, 0, 0.76, 0.443, 0.003, false);
+      addBox(headGroup, 0.34, 0.012, 0.012, matSkinDark, 0, 0.72, 0.443, 0.003, false);
+      for (const side of [1, -1]) {
+        addBox(headGroup, 0.115, 0.22, 0.145, matSkin, side * 0.49, 0.43, -0.02, 0.028);
+        addBox(headGroup, 0.045, 0.115, 0.068, matSkinDark, side * 0.53, 0.43, -0.01, 0.01);
+        addBox(headGroup, 0.115, 0.27, 0.56, matHairGray, side * 0.47, 0.62, -0.11, 0.032);
+        addBox(headGroup, 0.095, 0.16, 0.24, matHairDarkGray, side * 0.47, 0.51, 0.11, 0.022);
+        addBox(headGroup, 0.075, 0.20, 0.14, matHairGray, side * 0.465, 0.54, 0.21, 0.018);
+      }
+      addBox(headGroup, 0.96, 0.44, 0.20, matHairGray, 0, 0.54, -0.395, 0.04);
+      addBox(headGroup, 0.92, 0.14, 0.18, matHairDarkGray, 0, 0.32, -0.39, 0.03);
+      addBox(headGroup, 0.135, 0.098, 0.082, matSkin, 0, 0.365, 0.472, 0.028, false);
+      addBox(headGroup, 0.28, 0.042, 0.032, matHairGray, 0, 0.295, 0.462, 0.012, false);
+      addBox(headGroup, 0.09, 0.038, 0.028, matHairDarkGray, 0.13, 0.288, 0.456, 0.01, false);
+      addBox(headGroup, 0.09, 0.038, 0.028, matHairDarkGray, -0.13, 0.288, 0.456, 0.01, false);
+      const frameZ = 0.502;
+      for (const side of [1, -1]) {
+        const cx = side * 0.215, cy = 0.475;
+        addBox(headGroup, 0.30, 0.026, 0.024, matGlasses, cx, cy + 0.135, frameZ, 0.006, false);
+        addBox(headGroup, 0.30, 0.026, 0.024, matGlasses, cx, cy - 0.135, frameZ, 0.006, false);
+        addBox(headGroup, 0.026, 0.296, 0.024, matGlasses, cx + side * 0.14, cy, frameZ, 0.006, false);
+        addBox(headGroup, 0.026, 0.296, 0.024, matGlasses, cx - side * 0.14, cy, frameZ, 0.006, false);
+        addBox(headGroup, 0.145, 0.022, 0.022, matGlasses, side * 0.425, cy + 0.035, frameZ - 0.004, 0.004, false);
+        addBox(headGroup, 0.022, 0.022, 0.54, matGlasses, side * 0.49, cy + 0.035, 0.23, 0.004, false);
+      }
+      addBox(headGroup, 0.15, 0.026, 0.024, matGlasses, 0, 0.488, frameZ + 0.004, 0.005, false);
+
+      const shoulderY = 0.72, swayAmp = 0.028, blushBoost = 0.0, walkSpeed = 5.75, waveSpeed = 6.6, breathSpeed = 1.9, breathSlowSpeed = 0.96, headTiltIdle = 0.032;
+      function buildArm(side) {
+        const sg = new THREE.Group(); sg.position.set(side * 0.62, shoulderY, 0); spineGroup.add(sg);
+        addBox(sg, 0.28, 0.34, 0.29, matSkin, 0, -0.14, 0, 0.044);
+        const eg = new THREE.Group(); eg.position.set(0, -0.32, 0); sg.add(eg);
+        addBox(eg, 0.255, 0.30, 0.265, matSkin, 0, -0.14, 0, 0.04);
+        addBox(eg, 0.23, 0.075, 0.23, matSkinDark, 0, -0.31, 0, 0.015);
+        addBox(eg, 0.24, 0.195, 0.24, matSkin, 0, -0.42, 0, 0.038);
+        addBox(eg, 0.082, 0.115, 0.088, matSkinDark, -side * 0.12, -0.39, 0.075, 0.02);
+        return { shoulderGroup: sg, elbowGroup: eg };
+      }
+      function buildLeg(side) {
+        const hj = new THREE.Group(); hj.position.set(side * 0.21, -0.02, 0); hipsGroup.add(hj);
+        addBox(hj, 0.43, 0.48, 0.45, matSarung, 0, -0.235, 0, 0.036);
+        const kj = new THREE.Group(); kj.position.set(0, -0.46, 0); hj.add(kj);
+        addBox(kj, 0.415, 0.32, 0.435, matSarung, 0, -0.16, 0, 0.032);
+        addBox(kj, 0.425, 0.04, 0.445, matSarungFold, 0, -0.30, 0, 0.01);
+        addBox(kj, 0.255, 0.09, 0.265, matSkin, 0, -0.35, 0, 0.022);
+        const aj = new THREE.Group(); aj.position.set(0, -0.38, 0); kj.add(aj);
+        addBox(aj, 0.28, 0.082, 0.40, matSkin, 0, -0.068, 0.045, 0.024);
+        addBox(aj, 0.325, 0.062, 0.21, matSandal, 0, -0.056, 0.10, 0.018);
+        addBox(aj, 0.34, 0.07, 0.50, matSandalSole, 0, -0.145, 0.06, 0.016);
+        return { hipJoint: hj, kneeJoint: kj, ankleJoint: aj };
+      }
+  `;
+}
+
 export function buildCharacterHtml(target: SoloCharacterId): string {
   const displayName =
     target === 'bayu'
@@ -723,7 +836,9 @@ export function buildCharacterHtml(target: SoloCharacterId): string {
             ? 'Dek Dun'
             : target === 'omyek'
               ? 'Om Yek'
-              : 'Ustad Budi';
+              : target === 'budi'
+                ? 'Ustad Budi'
+                : 'Nek Din';
   const charCode =
     target === 'bayu'
       ? buildBayuSnippet()
@@ -735,7 +850,9 @@ export function buildCharacterHtml(target: SoloCharacterId): string {
             ? buildDekDunSnippet()
             : target === 'omyek'
               ? buildOmYekSnippet()
-              : buildBudiSnippet();
+              : target === 'budi'
+                ? buildBudiSnippet()
+                : buildNekDinSnippet();
   const isKid = target === 'zezen';
   const isDekDun = target === 'dekdun';
   const isOmYek = target === 'omyek';
@@ -1602,6 +1719,7 @@ const DOWNLOAD_FILENAMES: Record<DownloadableHtmlId, string> = {
   dekdun: 'dekdun-3d.html',
   omyek: 'om-yek-3d.html',
   budi: 'budi-3d.html',
+  nekdin: 'nek-din-3d.html',
   scoopy: 'motor-scoopy-3d.html',
   seram: 'kelompok-seram-3d.html',
   pocong: 'pocong-3d.html',

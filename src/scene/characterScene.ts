@@ -247,7 +247,7 @@ interface LegRig {
 }
 
 interface CharacterRig {
-  id: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'budi';
+  id: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'budi' | 'nekdin';
   root: THREE.Group;
   contactShadow: THREE.Mesh;
   hipsGroup: THREE.Group;
@@ -660,6 +660,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (id === 'dekdun') return [dekdunCamPos, dekdunTarget];
     if (id === 'omyek') return [omyekCamPos, omyekTarget];
     if (id === 'budi') return [budiCamPos, budiTarget];
+    if (id === 'nekdin') return [soloCamPos, soloTarget];
     if (id === 'scoopy') return [scoopyCamPos, scoopyTarget];
     return [soloCamPos, soloTarget];
   };
@@ -2851,12 +2852,287 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     };
   }
 
+  // =========================================================================
+  // KARAKTER 7: NEK DIN (Pria tua ramah berkain sarung kotak-kotak,
+  // baju singlet putih katun rajut, kacamata klasik, rambut botak tengah
+  // dengan rambut uban abu-abu di samping & belakang, kumis tipis rapi,
+  // sandal selop kulit cokelat — exact grounding y = 0.000)
+  // =========================================================================
+  function buildNekDin(): CharacterRig {
+    const root = new THREE.Group();
+    root.name = 'Character_NekDin';
+    scene.add(root);
+
+    const contactShadow = makeContactShadow();
+
+    // Classic Indonesian woven plaid sarung (hijau tua, cokelat tanah, krem & hitam)
+    const sarungCanvas = document.createElement('canvas');
+    sarungCanvas.width = 256;
+    sarungCanvas.height = 256;
+    const sc = sarungCanvas.getContext('2d');
+    if (sc) {
+      sc.fillStyle = '#244038';
+      sc.fillRect(0, 0, 256, 256);
+      // Horizontal plaid bands
+      sc.fillStyle = '#182b25';
+      sc.fillRect(0, 0, 256, 40);
+      sc.fillRect(0, 128, 256, 36);
+      sc.fillStyle = '#6c4932';
+      sc.fillRect(0, 66, 256, 20);
+      sc.fillRect(0, 194, 256, 22);
+      sc.fillStyle = '#d4c39b';
+      sc.fillRect(0, 44, 256, 6);
+      sc.fillRect(0, 92, 256, 4);
+      sc.fillRect(0, 168, 256, 6);
+      sc.fillRect(0, 222, 256, 4);
+      // Vertical plaid bands
+      sc.fillStyle = 'rgba(20, 32, 28, 0.55)';
+      sc.fillRect(0, 0, 32, 256);
+      sc.fillRect(128, 0, 32, 256);
+      sc.fillStyle = 'rgba(138, 92, 58, 0.42)';
+      sc.fillRect(68, 0, 18, 256);
+      sc.fillRect(196, 0, 18, 256);
+      sc.fillStyle = 'rgba(222, 208, 172, 0.55)';
+      sc.fillRect(38, 0, 4, 256);
+      sc.fillRect(164, 0, 4, 256);
+      // Subtle woven thread grain
+      for (let y = 0; y < 256; y += 4) {
+        sc.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
+        sc.fillRect(0, y, 256, 2);
+      }
+    }
+    const sarungTex = trackTex(new THREE.CanvasTexture(sarungCanvas));
+    sarungTex.colorSpace = THREE.SRGBColorSpace;
+    sarungTex.wrapS = THREE.RepeatWrapping;
+    sarungTex.wrapT = THREE.RepeatWrapping;
+    sarungTex.anisotropy = maxAniso;
+
+    // White ribbed cotton singlet texture
+    const singletCanvas = document.createElement('canvas');
+    singletCanvas.width = 128;
+    singletCanvas.height = 128;
+    const sgc = singletCanvas.getContext('2d');
+    if (sgc) {
+      sgc.fillStyle = '#f2efe8';
+      sgc.fillRect(0, 0, 128, 128);
+      for (let x = 0; x < 128; x += 6) {
+        sgc.fillStyle = 'rgba(155, 148, 136, 0.16)';
+        sgc.fillRect(x, 0, 2, 128);
+        sgc.fillStyle = 'rgba(255, 255, 255, 0.25)';
+        sgc.fillRect(x + 2, 0, 1, 128);
+      }
+    }
+    const singletTex = trackTex(new THREE.CanvasTexture(singletCanvas));
+    singletTex.colorSpace = THREE.SRGBColorSpace;
+    singletTex.wrapS = THREE.RepeatWrapping;
+    singletTex.wrapT = THREE.RepeatWrapping;
+    singletTex.repeat.set(2, 2);
+    singletTex.anisotropy = maxAniso;
+
+    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#c08f6c', 4, 128, maxAniso, 19121, 'skin')), roughness: 0.62, envMapIntensity: 0.55 }));
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xa27150, roughness: 0.68, envMapIntensity: 0.5 }));
+    const matBaldHighlight = trackMat(new THREE.MeshStandardMaterial({ color: 0xc99a78, roughness: 0.48, envMapIntensity: 0.72 }));
+    const matHairGray = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#a7abb0', 8, 128, maxAniso, 19333, 'hair')), bumpMap: bumpHair, bumpScale: 0.015, roughness: 0.78 }));
+    const matHairDarkGray = trackMat(new THREE.MeshStandardMaterial({ color: 0x62666b, roughness: 0.82 }));
+    const matSinglet = trackMat(new THREE.MeshStandardMaterial({ map: singletTex, bumpMap: bumpFabric, bumpScale: 0.016, roughness: 0.86 }));
+    const matSingletTrim = trackMat(new THREE.MeshStandardMaterial({ color: 0xdfdbd2, roughness: 0.9 }));
+    const matSarung = trackMat(new THREE.MeshStandardMaterial({ map: sarungTex, bumpMap: bumpFabric, bumpScale: 0.022, roughness: 0.86 }));
+    const matSarungFold = trackMat(new THREE.MeshStandardMaterial({ color: 0x1c312b, roughness: 0.88 }));
+    const matGlasses = trackMat(new THREE.MeshStandardMaterial({ color: 0x2b201a, roughness: 0.34, metalness: 0.38 }));
+    const matSandal = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#472e21', 5, 128, maxAniso, 19571, 'rubber')), roughness: 0.62 }));
+    const matSandalSole = trackMat(new THREE.MeshStandardMaterial({ color: 0x211712, bumpMap: bumpRubber, bumpScale: 0.014, roughness: 0.72 }));
+    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c2019, roughness: 0.16, metalness: 0.06 }));
+    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x9ea2a6, roughness: 0.82 }));
+    const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xd98878, transparent: true, opacity: EXPRESSION_PRESETS.normal.blushOpacity, depthWrite: false }));
+
+    // Hips with traditional rolled plaid sarung waistband (world y = 1.04)
+    const hipsGroup = new THREE.Group();
+    hipsGroup.position.set(0, 1.04, 0);
+    root.add(hipsGroup);
+    addBox(hipsGroup, 0.94, 0.28, 0.56, matSarung, 0, 0.02, 0, 0.04, true);
+    // Thick rolled top lip of sarung wrapped around waist
+    addBox(hipsGroup, 0.99, 0.11, 0.61, matSarung, 0, 0.125, 0, 0.03, true);
+    addBox(hipsGroup, 1.00, 0.025, 0.62, matSarungFold, 0, 0.072, 0, 0.008);
+    // Front pleated overlap fold of sarung
+    addBox(hipsGroup, 0.18, 0.27, 0.045, matSarung, 0.08, 0.01, 0.285, 0.012);
+
+    const spineGroup = new THREE.Group();
+    spineGroup.position.set(0, 0.17, 0);
+    hipsGroup.add(spineGroup);
+
+    const torsoGroup = new THREE.Group();
+    spineGroup.add(torsoGroup);
+    // Gentle relaxed grandpa torso wearing white ribbed singlet
+    addBox(torsoGroup, 0.96, 0.84, 0.56, matSinglet, 0, 0.39, 0.015, 0.056, true);
+    // Slight warm belly contour (natural elder silhouette)
+    addBox(torsoGroup, 0.88, 0.42, 0.11, matSinglet, 0, 0.22, 0.275, 0.052, true);
+    // Bare upper chest scoop inside white singlet U-neck
+    addBox(torsoGroup, 0.44, 0.22, 0.04, matSkin, 0, 0.72, 0.278, 0.012);
+    // Clean singlet neck trim & shoulder straps wrapping front-to-back
+    addBox(torsoGroup, 0.48, 0.038, 0.048, matSingletTrim, 0, 0.61, 0.282, 0.01);
+    for (const side of [1, -1] as const) {
+      addBox(torsoGroup, 0.19, 0.14, 0.54, matSinglet, side * 0.33, 0.79, 0.015, 0.032, true);
+      addBox(torsoGroup, 0.205, 0.032, 0.555, matSingletTrim, side * 0.33, 0.85, 0.015, 0.008);
+      // Exposed bare shoulder skin rounding cleanly at arm edges
+      addBox(torsoGroup, 0.13, 0.16, 0.34, matSkin, side * 0.49, 0.76, 0.0, 0.034, true);
+    }
+
+    const neckGroup = new THREE.Group();
+    neckGroup.position.set(0, 0.85, 0);
+    spineGroup.add(neckGroup);
+    addBox(neckGroup, 0.33, 0.20, 0.33, matSkinDark, 0, 0.07, 0, 0.03, true);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.14, 0);
+    neckGroup.add(headGroup);
+    // Main elderly head block with slightly warmer shiny crown (botak tengah!)
+    addBox(headGroup, 0.94, 0.92, 0.88, matSkin, 0, 0.46, 0, 0.095, true);
+    // Subtle smooth rounded bald crown dome on top center (explicit botak tengah!)
+    addBox(headGroup, 0.72, 0.08, 0.66, matBaldHighlight, 0, 0.925, 0.02, 0.04, true);
+    // Subtle gentle forehead worry/smile lines
+    addBox(headGroup, 0.44, 0.014, 0.012, matSkinDark, 0, 0.76, 0.443, 0.003, false);
+    addBox(headGroup, 0.34, 0.012, 0.012, matSkinDark, 0, 0.72, 0.443, 0.003, false);
+
+    // Ears
+    for (const side of [1, -1] as const) {
+      addBox(headGroup, 0.115, 0.22, 0.145, matSkin, side * 0.49, 0.43, -0.02, 0.028, true);
+      addBox(headGroup, 0.045, 0.115, 0.068, matSkinDark, side * 0.53, 0.43, -0.01, 0.01);
+    }
+
+    // Rambut botak tengah: uban abu-abu hanya di samping kiri/kanan dan belakang!
+    addBox(headGroup, 0.96, 0.44, 0.20, matHairGray, 0, 0.54, -0.395, 0.04, true);
+    addBox(headGroup, 0.92, 0.14, 0.18, matHairDarkGray, 0, 0.32, -0.39, 0.03, true);
+    for (const side of [1, -1] as const) {
+      // Side graying hair wreath below bald crown
+      addBox(headGroup, 0.115, 0.27, 0.56, matHairGray, side * 0.47, 0.62, -0.11, 0.032, true);
+      addBox(headGroup, 0.095, 0.16, 0.24, matHairDarkGray, side * 0.47, 0.51, 0.11, 0.022, true);
+      // Soft receding temple tuft near ear front
+      addBox(headGroup, 0.075, 0.20, 0.14, matHairGray, side * 0.465, 0.54, 0.21, 0.018, true);
+    }
+
+    // Expressive warm grandfather face + neat thin graying mustache + nose
+    const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
+    addBox(headGroup, 0.135, 0.098, 0.082, matSkin, 0, 0.365, 0.472, 0.028, false);
+    // Neat graying mustache sitting cleanly ABOVE mouth (y = 0.295, clear of mouth talking!)
+    addBox(headGroup, 0.28, 0.042, 0.032, matHairGray, 0, 0.295, 0.462, 0.012, false);
+    addBox(headGroup, 0.09, 0.038, 0.028, matHairDarkGray, 0.13, 0.288, 0.456, 0.01, false);
+    addBox(headGroup, 0.09, 0.038, 0.028, matHairDarkGray, -0.13, 0.288, 0.456, 0.01, false);
+
+    // Classic vintage dark tortoise/wire glasses framing eyes cleanly without clipping
+    const frameZ = 0.502;
+    for (const side of [1, -1] as const) {
+      const cx = side * 0.215;
+      const cy = 0.475;
+      addBox(headGroup, 0.30, 0.026, 0.024, matGlasses, cx, cy + 0.135, frameZ, 0.006, false);
+      addBox(headGroup, 0.30, 0.026, 0.024, matGlasses, cx, cy - 0.135, frameZ, 0.006, false);
+      addBox(headGroup, 0.026, 0.296, 0.024, matGlasses, cx + side * 0.14, cy, frameZ, 0.006, false);
+      addBox(headGroup, 0.026, 0.296, 0.024, matGlasses, cx - side * 0.14, cy, frameZ, 0.006, false);
+      // Side temple arm reaching smoothly back to ear
+      addBox(headGroup, 0.145, 0.022, 0.022, matGlasses, side * 0.425, cy + 0.035, frameZ - 0.004, 0.004, false);
+      addBox(headGroup, 0.022, 0.022, 0.54, matGlasses, side * 0.49, cy + 0.035, 0.23, 0.004, false);
+    }
+    addBox(headGroup, 0.15, 0.026, 0.024, matGlasses, 0, 0.488, frameZ + 0.004, 0.005, false);
+
+    // Bare arms (matching sleeveless white singlet!)
+    const buildArm = (side: 1 | -1): ArmRig => {
+      const shoulderGroup = new THREE.Group();
+      shoulderGroup.position.set(side * 0.62, 0.72, 0);
+      spineGroup.add(shoulderGroup);
+      addBox(shoulderGroup, 0.28, 0.34, 0.29, matSkin, 0, -0.14, 0, 0.044, true);
+      const elbowGroup = new THREE.Group();
+      elbowGroup.position.set(0, -0.32, 0);
+      shoulderGroup.add(elbowGroup);
+      addBox(elbowGroup, 0.255, 0.30, 0.265, matSkin, 0, -0.14, 0, 0.04, true);
+      addBox(elbowGroup, 0.23, 0.075, 0.23, matSkinDark, 0, -0.31, 0, 0.015);
+      addBox(elbowGroup, 0.24, 0.195, 0.24, matSkin, 0, -0.42, 0, 0.038, true);
+      addBox(elbowGroup, 0.082, 0.115, 0.088, matSkinDark, -side * 0.12, -0.39, 0.075, 0.02, true);
+      return { shoulderGroup, elbowGroup, shoulderY: 0.72 };
+    };
+
+    // Articulated plaid sarung legs + bare ankles + dark brown leather selop sandals
+    // Exact grounding: 1.04 - 0.02 - 0.46 - 0.38 - 0.145 - 0.035 = 0.000
+    const buildLeg = (side: 1 | -1): LegRig => {
+      const hipJoint = new THREE.Group();
+      hipJoint.position.set(side * 0.21, -0.02, 0);
+      hipsGroup.add(hipJoint);
+      addBox(hipJoint, 0.43, 0.48, 0.45, matSarung, 0, -0.235, 0, 0.036, true);
+      const kneeJoint = new THREE.Group();
+      kneeJoint.position.set(0, -0.46, 0);
+      hipJoint.add(kneeJoint);
+      addBox(kneeJoint, 0.415, 0.32, 0.435, matSarung, 0, -0.16, 0, 0.032, true);
+      addBox(kneeJoint, 0.425, 0.04, 0.445, matSarungFold, 0, -0.30, 0, 0.01);
+      // Bare warm skin ankles peeking below sarung hem
+      addBox(kneeJoint, 0.255, 0.09, 0.265, matSkin, 0, -0.35, 0, 0.022, true);
+      const ankleJoint = new THREE.Group();
+      ankleJoint.position.set(0, -0.38, 0);
+      kneeJoint.add(ankleJoint);
+      addBox(ankleJoint, 0.28, 0.082, 0.40, matSkin, 0, -0.068, 0.045, 0.024, true);
+      addBox(ankleJoint, 0.325, 0.062, 0.21, matSandal, 0, -0.056, 0.10, 0.018, true);
+      addBox(ankleJoint, 0.34, 0.07, 0.50, matSandalSole, 0, -0.145, 0.06, 0.016, true);
+      return { hipJoint, kneeJoint, ankleJoint };
+    };
+
+    return {
+      id: 'nekdin',
+      root,
+      contactShadow,
+      hipsGroup,
+      spineGroup,
+      torsoGroup,
+      neckGroup,
+      headGroup,
+      ...face,
+      matBlush,
+      leftArm: buildArm(1),
+      rightArm: buildArm(-1),
+      leftLeg: buildLeg(1),
+      rightLeg: buildLeg(-1),
+      faceState: {
+        ...EXPRESSION_PRESETS.normal,
+        browY: 0.642,
+        browRot: 0.05,
+        cornerLift: 0.026,
+        cornerRot: 0.42,
+        blushOpacity: 0.18,
+      },
+      nextBlinkTimer: THREE.MathUtils.randFloat(2.8, 5.0),
+      blinkElapsed: -1,
+      blinkDoublePending: false,
+      blinkAmount: 0,
+      lookTimer: THREE.MathUtils.randFloat(2.2, 4.2),
+      targetHeadYaw: 0,
+      targetHeadPitch: 0,
+      targetGazeX: 0,
+      targetGazeY: 0,
+      headYaw: 0,
+      headPitch: 0,
+      gazeX: 0,
+      gazeY: 0,
+      talkBurstTimer: 0,
+      talkPause: false,
+      talkOpen: 0,
+      talkWidthScale: 1,
+      wWalk: 0,
+      wWave: 0,
+      walkPhase: 1.4,
+      wavePhase: 0.9,
+      phaseOffset: 5.6,
+      happyImpulse: 0,
+      surpriseImpulse: 0,
+      targetX: 0,
+      targetY: 0,
+      targetZ: 0,
+      targetRotY: 0,
+    };
+  }
+
   const bayu = buildBayu();
   const risma = buildRisma();
   const zezen = buildZezen();
   const dekdun = buildDekDun();
   const omyek = buildOmYek();
   const budi = buildBudi();
+  const nekdin = buildNekDin();
   const scoopy = buildScoopyProp(scene, contactTex, maxAniso, palette0.shadowOpacity);
   const horrorGroup = buildHorrorGroup(scene, contactTex, maxAniso, palette0.shadowOpacity);
   const setHorrorVisible = (rig: HorrorRig, visible: boolean) => {
@@ -2963,7 +3239,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     });
   };
   hideAllSenjata();
-  const rigs: CharacterRig[] = [bayu, risma, zezen, dekdun, omyek, budi];
+  const rigs: CharacterRig[] = [bayu, risma, zezen, dekdun, omyek, budi, nekdin];
 
   const createVoxelClouds = (): THREE.Group => {
     const cg = new THREE.Group();
@@ -3052,35 +3328,39 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   };
   if (initialCharacter === 'bayu') {
     bayu.root.position.set(0, 0, 0); bayu.root.rotation.y = 0; bayu.targetX = 0; bayu.targetZ = 0; bayu.targetRotY = 0;
-    setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+    setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'risma') {
     risma.root.position.set(0, 0, 0); risma.root.rotation.y = 0; risma.targetX = 0; risma.targetZ = 0; risma.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+    setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'zezen') {
     zezen.root.position.set(0, 0, 0); zezen.root.rotation.y = 0; zezen.targetX = 0; zezen.targetZ = 0; zezen.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'dekdun') {
     dekdun.root.position.set(0, 0, 0); dekdun.root.rotation.y = 0; dekdun.targetX = 0; dekdun.targetZ = 0; dekdun.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'omyek') {
     omyek.root.position.set(0, 0, 0); omyek.root.rotation.y = 0; omyek.targetX = 0; omyek.targetZ = 0; omyek.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(budi, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'budi') {
     budi.root.position.set(0, 0, 0); budi.root.rotation.y = 0; budi.targetX = 0; budi.targetZ = 0; budi.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(nekdin, false);
+    scoopy.root.visible = false;
+  } else if (initialCharacter === 'nekdin') {
+    nekdin.root.position.set(0, 0, 0); nekdin.root.rotation.y = 0; nekdin.targetX = 0; nekdin.targetZ = 0; nekdin.targetRotY = 0;
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'scoopy') {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
     scoopy.root.visible = true;
     scoopy.root.position.set(0, 0, 0); scoopy.root.rotation.y = 0.56;
     scoopy.targetX = 0; scoopy.targetZ = 0; scoopy.targetRotY = 0.56;
   } else if (isHorrorView(initialCharacter)) {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
     scoopy.root.visible = false;
     if (initialCharacter === 'seram') {
       layoutHorrorGroup(true);
@@ -3094,7 +3374,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       updateShadowBounds('small');
     }
   } else if (isArmadaView(initialCharacter)) {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
     scoopy.root.visible = false;
     if (initialCharacter === 'armada') {
       layoutArmadaGroup(true);
@@ -3108,7 +3388,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       updateShadowBounds('medium');
     }
   } else if (isSenjataView(initialCharacter)) {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
     scoopy.root.visible = false;
     if (initialCharacter === 'senjata') {
       layoutSenjataGroup(true);
@@ -3129,6 +3409,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     omyek.root.position.set(-2.55, gy, 1.25); omyek.root.rotation.y = -0.01; omyek.targetX = -2.55; omyek.targetZ = 1.25; omyek.targetRotY = -0.01;
     dekdun.root.position.set(-1.25, gy, 1.88); dekdun.root.rotation.y = -0.05; dekdun.targetX = -1.25; dekdun.targetZ = 1.88; dekdun.targetRotY = -0.05;
     risma.root.position.set(-0.05, gy, 1.45); risma.root.rotation.y = -0.14; risma.targetX = -0.05; risma.targetZ = 1.45; risma.targetRotY = -0.14;
+    nekdin.root.position.set(1.25, gy, 1.40); nekdin.root.rotation.y = -0.18; nekdin.targetX = 1.25; nekdin.targetZ = 1.40; nekdin.targetRotY = -0.18;
     scoopy.root.visible = true;
     scoopy.root.position.set(-8.8, gy, 1.2); scoopy.root.rotation.y = 0.72;
     scoopy.targetX = -8.8; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
@@ -3149,8 +3430,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   let currentTheme: ThemeMode = initialTheme;
   let elapsedTime = 0;
   let camTransitioning = false;
-  const speakerOrder: ('bayu' | 'zezen' | 'budi' | 'omyek' | 'dekdun' | 'risma')[] = ['bayu', 'zezen', 'budi', 'omyek', 'dekdun', 'risma'];
-  let activeSpeaker: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'budi' = 'bayu';
+  const speakerOrder: ('bayu' | 'zezen' | 'budi' | 'nekdin' | 'omyek' | 'dekdun' | 'risma')[] = ['bayu', 'zezen', 'budi', 'nekdin', 'omyek', 'dekdun', 'risma'];
+  let activeSpeaker: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'budi' | 'nekdin' = 'bayu';
   let speakerSwitchTimer = 2.6;
 
   const damp = THREE.MathUtils.damp;
@@ -3975,58 +4256,63 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     hideAllSenjata();
     if (id === 'bayu') {
       setRigVisible(bayu, true); bayu.targetX = 0; bayu.targetZ = 0; bayu.targetRotY = 0;
-      setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'risma') {
       setRigVisible(risma, true); risma.targetX = 0; risma.targetZ = 0; risma.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'zezen') {
       setRigVisible(zezen, true); zezen.targetX = 0; zezen.targetZ = 0; zezen.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'dekdun') {
       setRigVisible(dekdun, true); dekdun.targetX = 0; dekdun.targetZ = 0; dekdun.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'omyek') {
       setRigVisible(omyek, true); omyek.targetX = 0; omyek.targetZ = 0; omyek.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'budi') {
       setRigVisible(budi, true); budi.targetX = 0; budi.targetZ = 0; budi.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(nekdin, false);
+      scoopy.root.visible = false;
+      updateShadowBounds('small');
+    } else if (id === 'nekdin') {
+      setRigVisible(nekdin, true); nekdin.targetX = 0; nekdin.targetZ = 0; nekdin.targetRotY = 0;
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'scoopy') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = true;
       scoopy.targetX = 0; scoopy.targetZ = 0; scoopy.targetRotY = 0.56;
       updateShadowBounds('small');
     } else if (id === 'seram') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       layoutHorrorGroup(false);
       updateShadowBounds('medium');
     } else if (isHorrorCharacterId(id)) {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       const hr = horrorGroup.byId[id];
       setHorrorVisible(hr, true);
       hr.targetX = 0; hr.targetZ = 0; hr.targetRotY = 0;
       updateShadowBounds('small');
     } else if (id === 'armada') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       layoutArmadaGroup(false);
       updateShadowBounds('large');
     } else if (isArmadaId(id)) {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       const ar = armadaGroup.byId[id];
       setArmadaVisible(ar, true);
@@ -4040,12 +4326,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
       updateShadowBounds(id === 'astronot' ? 'medium' : 'large');
     } else if (id === 'senjata') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       layoutSenjataGroup(false);
       updateShadowBounds('medium');
     } else if (isSenjataId(id)) {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
       scoopy.root.visible = false;
       const sr = senjataGroup.byId[id];
       setSenjataVisible(sr, true);
@@ -4058,6 +4344,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       setRigVisible(omyek, true); omyek.targetX = -2.55; omyek.targetZ = 1.25; omyek.targetRotY = -0.01;
       setRigVisible(dekdun, true); dekdun.targetX = -1.25; dekdun.targetZ = 1.88; dekdun.targetRotY = -0.05;
       setRigVisible(risma, true); risma.targetX = -0.05; risma.targetZ = 1.45; risma.targetRotY = -0.14;
+      setRigVisible(nekdin, true); nekdin.targetX = 1.25; nekdin.targetZ = 1.40; nekdin.targetRotY = -0.18;
       scoopy.root.visible = true;
       scoopy.targetX = -8.8; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
       updateShadowBounds('medium');
@@ -4205,6 +4492,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         ? true
         : activeSpeaker === 'omyek');
     const budiTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'budi');
+    const nekdinTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'nekdin');
 
     if (bayu.root.visible) updateRig(bayu, dt, bayuTalk, isRoketSeated);
     if (risma.root.visible) updateRig(risma, dt, rismaTalk);
@@ -4212,6 +4500,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (dekdun.root.visible) updateRig(dekdun, dt, dekdunTalk, isRobotSeated);
     if (omyek.root.visible) updateRig(omyek, dt, omyekTalk, isRobotSeated);
     if (budi.root.visible) updateRig(budi, dt, budiTalk);
+    if (nekdin.root.visible) updateRig(nekdin, dt, nekdinTalk);
 
     horrorGroup.rigs.forEach((hr) => {
       if (!hr.root.visible) return;
@@ -4342,7 +4631,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
                   ? 'omyek'
                   : activeCharacter === 'budi'
                     ? 'budi'
-                    : 'bayu';
+                    : activeCharacter === 'nekdin'
+                      ? 'nekdin'
+                      : 'bayu';
         speakerSwitchTimer = 2.6;
         rigs.forEach((rig) => {
           rig.talkPause = false;

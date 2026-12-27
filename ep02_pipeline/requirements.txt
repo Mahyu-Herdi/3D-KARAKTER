@@ -1,0 +1,10 @@
+# Paket Produksi Zezen Universe — Episode 02: Rumah Tua dan Rahasia Foto Lama
+# Python 3.10+ direkomendasikan. Blender 3.6 LTS / 4.x & FFmpeg diinstal di sistem.
+
+# 1. Transkrip & subtitle otomatis (opsional jika sudah memakai subtitles_seed.srt)
+faster-whisper>=1.0.3
+
+# 2. Pengolahan audio, gambar tekstur foto lama, dan compositing video
+numpy>=1.26.0
+Pillow>=10.0.0
+moviepy>=1.0.3,<2.2.0
