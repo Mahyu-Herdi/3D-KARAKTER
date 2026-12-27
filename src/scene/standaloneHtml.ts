@@ -1636,9 +1636,21 @@ export function downloadCharacterHtml(target: DownloadableHtmlId): string {
   } else if (target === 'armada' || isArmadaId(target)) {
     html = buildArmadaHtml(
       target,
-      target === 'roket' || target === 'robot'
-        ? { bayuSnippet: buildBayuSnippet(), zezenSnippet: buildZezenSnippet() }
-        : undefined,
+      target === 'roket'
+        ? {
+            firstKind: 'bayu',
+            firstSnippet: buildBayuSnippet(),
+            secondKind: 'zezen',
+            secondSnippet: buildZezenSnippet(),
+          }
+        : target === 'robot'
+          ? {
+              firstKind: 'dekdun',
+              firstSnippet: buildDekDunSnippet(),
+              secondKind: 'omyek',
+              secondSnippet: buildOmYekSnippet(),
+            }
+          : undefined,
     );
   } else if (target === 'senjata' || isSenjataId(target)) {
     html = buildSenjataHtml(target);

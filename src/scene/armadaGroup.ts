@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { ArmadaId, Expression, Pose } from './types';
 
+export const UFO_SCALE = 1.85;
+export const ROKET_SCALE = 2.15;
+export const ASTRONOT_SCALE = 1.12;
+export const ROBOT_SCALE = 2.7;
+
 export interface ArmadaRig {
   id: ArmadaId;
   root: THREE.Group;
@@ -29,6 +34,8 @@ export interface ArmadaGroupController {
     spineGroup: THREE.Group;
     hipsGroup: THREE.Group;
     setForceHatchOpen: (open: boolean) => void;
+    setCombatMode: (enabled: boolean) => void;
+    setShieldActive: (enabled: boolean) => void;
   };
   dispose: () => void;
 }
@@ -298,8 +305,9 @@ export function buildArmadaGroup(
   function buildUfo(): ArmadaRig {
     const root = new THREE.Group();
     root.name = 'Armada_UFO';
+    root.scale.setScalar(UFO_SCALE);
     scene.add(root);
-    const contactShadow = makeShadow(2.4, 2.4);
+    const contactShadow = makeShadow(2.4 * UFO_SCALE, 2.4 * UFO_SCALE);
 
     const matHull = trackMat(new THREE.MeshStandardMaterial({ color: 0xb7c2cb, roughness: 0.28, metalness: 0.72 }));
     const matHullDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b4652, roughness: 0.36, metalness: 0.65 }));
@@ -437,7 +445,7 @@ export function buildArmadaGroup(
           6,
           dt,
         );
-        const s = Math.max(1.4, 2.4 - (hover - 2.25) * 0.45);
+        const s = Math.max(1.4, 2.4 - (hover - 2.25) * 0.45) * UFO_SCALE;
         contactShadow.scale.set(s, s, 1);
       },
     };
@@ -453,8 +461,9 @@ export function buildArmadaGroup(
   } {
     const root = new THREE.Group();
     root.name = 'Armada_Pesawat_Angkasa_ERBEA';
+    root.scale.setScalar(ROKET_SCALE);
     scene.add(root);
-    const contactShadow = makeShadow(4.2, 3.6);
+    const contactShadow = makeShadow(4.2 * ROKET_SCALE, 3.6 * ROKET_SCALE);
     let forceCanopyOpen = false;
 
     const matTitanium = trackMat(
@@ -907,7 +916,7 @@ export function buildArmadaGroup(
         matHud.emissiveIntensity = openCockpit ? 1.2 + Math.sin(elapsed * 6) * 0.25 : 0.85;
 
         const shadowScale = Math.max(0.66, 1.0 - targetY * 0.16);
-        contactShadow.scale.set(4.2 * shadowScale, 3.6 * shadowScale, 1);
+        contactShadow.scale.set(4.2 * ROKET_SCALE * shadowScale, 3.6 * ROKET_SCALE * shadowScale, 1);
       },
     };
 
@@ -926,8 +935,9 @@ export function buildArmadaGroup(
   function buildAstronot(): ArmadaRig {
     const root = new THREE.Group();
     root.name = 'Armada_Astronot';
+    root.scale.setScalar(ASTRONOT_SCALE);
     scene.add(root);
-    const contactShadow = makeShadow(1.05, 1.05);
+    const contactShadow = makeShadow(1.05 * ASTRONOT_SCALE, 1.05 * ASTRONOT_SCALE);
 
     const matSuit = trackMat(new THREE.MeshStandardMaterial({ color: 0xf0eee9, roughness: 0.58, metalness: 0.08 }));
     const matSuitShade = trackMat(new THREE.MeshStandardMaterial({ color: 0xd0ccc3, roughness: 0.68 }));
@@ -1058,11 +1068,14 @@ export function buildArmadaGroup(
     spineGroup: THREE.Group;
     hipsGroup: THREE.Group;
     setForceHatchOpen: (open: boolean) => void;
+    setCombatMode: (enabled: boolean) => void;
+    setShieldActive: (enabled: boolean) => void;
   } {
     const root = new THREE.Group();
     root.name = 'Armada_RobotTempur';
+    root.scale.setScalar(ROBOT_SCALE);
     scene.add(root);
-    const contactShadow = makeShadow(3.15, 2.55);
+    const contactShadow = makeShadow(3.15 * ROBOT_SCALE, 2.55 * ROBOT_SCALE);
 
     const matRed = trackMat(new THREE.MeshStandardMaterial({ color: 0xc82328, roughness: 0.28, metalness: 0.38 }));
     const matBlue = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e4a9a, roughness: 0.30, metalness: 0.42 }));
@@ -1094,6 +1107,29 @@ export function buildArmadaGroup(
         opacity: 0.26,
         roughness: 0.08,
         metalness: 0.25,
+      }),
+    );
+    const matShieldField = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x46e8ff,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.95,
+        transparent: true,
+        opacity: 0.24,
+        roughness: 0.08,
+        metalness: 0.12,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const matShieldEdge = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x9cf7ff,
+        emissive: 0x16d4f5,
+        emissiveIntensity: 1.75,
+        transparent: true,
+        opacity: 0.88,
+        roughness: 0.1,
       }),
     );
 
@@ -1287,7 +1323,9 @@ export function buildArmadaGroup(
     addBox(headGroup, 0.72, 0.26, 0.20, matSilver, 0, 0.30, 0.50, 0.04);
     addBox(headGroup, 0.42, 0.05, 0.06, matDark, 0, 0.26, 0.60, 0.01);
 
-    // Massive Shoulder Missile Pods + Armored Arms + Power Sword (R) + Shield & Pulse Cannon (L)!
+    // Massive Shoulder Missile Pods + Armored Arms + Power Sword (R) + Aegis & Energy Shield (L)!
+    let energyShieldGroup: THREE.Group | null = null;
+    let energyShieldInnerRing: THREE.Mesh | null = null;
     const buildArm = (side: 1 | -1) => {
       const sg = new THREE.Group();
       sg.position.set(side * 1.80, 1.84, 0);
@@ -1344,11 +1382,72 @@ export function buildArmadaGroup(
           addCyl(kanonPulsa, 0.045, 0.045, 0.12, 10, matCyanGlow, bx, 0, 0.88, Math.PI * 0.5, 0, 0, false);
         });
 
-        // Heroic multi-layered Aegis Mecha Shield!
-        addBox(eg, 0.20, 1.56, 1.12, matBlue, 0.54, -0.48, 0.06, 0.07);
-        addBox(eg, 0.24, 1.14, 0.74, matWhite, 0.57, -0.48, 0.06, 0.05);
-        addBox(eg, 0.28, 0.84, 0.46, matGold, 0.59, -0.48, 0.06, 0.04);
-        addBox(eg, 0.32, 0.44, 0.24, matCyanGlow, 0.61, -0.44, 0.06, 0.04);
+        // Upgraded Tactical Aegis Mecha Shield (physical layered armor + holographic energy barrier!)
+        const shieldGroup = new THREE.Group();
+        shieldGroup.position.set(0.56, -0.44, 0.06);
+        eg.add(shieldGroup);
+        addBox(shieldGroup, 0.20, 2.02, 1.38, matBlue, 0, 0, 0, 0.08);
+        addBox(shieldGroup, 0.22, 0.42, 1.14, matRed, 0.01, 1.06, 0, 0.06);
+        addBox(shieldGroup, 0.22, 0.46, 0.92, matRed, 0.01, -1.08, 0, 0.06);
+        addBox(shieldGroup, 0.24, 1.48, 0.92, matWhite, 0.03, 0, 0, 0.05);
+        addBox(shieldGroup, 0.27, 1.92, 0.14, matGold, 0.05, 0, 0, 0.03);
+        addBox(shieldGroup, 0.27, 0.16, 1.24, matGold, 0.05, 0.04, 0, 0.03);
+        addBox(shieldGroup, 0.22, 0.18, 0.30, matSilver, 0.02, 0.86, 0.60, 0.03);
+        addBox(shieldGroup, 0.22, 0.18, 0.30, matSilver, 0.02, 0.86, -0.60, 0.03);
+        addBox(shieldGroup, 0.22, 0.18, 0.30, matSilver, 0.02, -0.86, 0.56, 0.03);
+        addBox(shieldGroup, 0.22, 0.18, 0.30, matSilver, 0.02, -0.86, -0.56, 0.03);
+        addCyl(shieldGroup, 0.30, 0.34, 0.12, 6, matDark, 0.14, 0.04, 0, 0, 0, Math.PI * 0.5);
+        addCyl(shieldGroup, 0.20, 0.20, 0.14, 6, matCyanGlow, 0.17, 0.04, 0, 0, 0, Math.PI * 0.5, false);
+
+        // Toggleable holographic cyan hexagonal energy shield barrier
+        energyShieldGroup = new THREE.Group();
+        energyShieldGroup.position.set(0.30, 0.04, 0);
+        energyShieldGroup.visible = false;
+        energyShieldGroup.scale.setScalar(0.01);
+        shieldGroup.add(energyShieldGroup);
+
+        const fieldBarrier = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(1.56, 1.56, 0.06, 6)),
+          matShieldField,
+        );
+        fieldBarrier.rotation.z = Math.PI * 0.5;
+        fieldBarrier.castShadow = false;
+        energyShieldGroup.add(fieldBarrier);
+
+        const outerHexRing = new THREE.Mesh(
+          trackGeo(new THREE.TorusGeometry(1.56, 0.055, 8, 6)),
+          matShieldEdge,
+        );
+        outerHexRing.rotation.y = Math.PI * 0.5;
+        outerHexRing.castShadow = false;
+        energyShieldGroup.add(outerHexRing);
+
+        energyShieldInnerRing = new THREE.Mesh(
+          trackGeo(new THREE.TorusGeometry(0.98, 0.032, 8, 6)),
+          matShieldEdge,
+        );
+        energyShieldInnerRing.rotation.y = Math.PI * 0.5;
+        energyShieldInnerRing.position.x = 0.04;
+        energyShieldInnerRing.castShadow = false;
+        energyShieldGroup.add(energyShieldInnerRing);
+
+        for (let si = 0; si < 3; si++) {
+          const spoke = addBox(
+            energyShieldGroup,
+            0.03,
+            0.04,
+            3.02,
+            matShieldEdge,
+            0.03,
+            0,
+            0,
+            0.01,
+            (si * Math.PI) / 3,
+            0,
+            0,
+          );
+          spoke.castShadow = false;
+        }
       }
       return { sg, eg };
     };
@@ -1356,6 +1455,8 @@ export function buildArmadaGroup(
     const armR = buildArm(-1);
 
     let forceHatchOpen = false;
+    let combatMode = false;
+    let shieldActive = false;
     const rig: ArmadaRig = {
       id: 'robot',
       root,
@@ -1368,16 +1469,142 @@ export function buildArmadaGroup(
         const hatchOpen = forceHatchOpen || pose === 'wave';
         hatchPivot.rotation.x = damp(hatchPivot.rotation.x, hatchOpen ? -1.85 : 0, 6.5, dt);
 
-        if (pose === 'walk') {
+        // Animate toggleable holographic energy shield element
+        if (energyShieldGroup) {
+          const targetShieldScale = shieldActive ? 1 + Math.sin(t * 5.2) * 0.025 : 0.001;
+          const nextScale = damp(energyShieldGroup.scale.x, targetShieldScale, 10, dt);
+          energyShieldGroup.scale.setScalar(nextScale);
+          energyShieldGroup.visible = nextScale > 0.04;
+          if (energyShieldInnerRing && shieldActive) {
+            energyShieldInnerRing.rotation.x += dt * 0.85;
+          }
+        }
+        matShieldEdge.emissiveIntensity = shieldActive ? 1.65 + Math.sin(t * 6.5) * 0.35 : 0.5;
+        matShieldField.opacity = shieldActive ? 0.24 + Math.sin(t * 4.5) * 0.05 : 0;
+
+        // Keep cockpit camera unobstructed when user opens 'Lihat Dalam'
+        const guardHold = shieldActive && !forceHatchOpen;
+
+        if (combatMode && pose === 'walk') {
+          const w = t * 4.0;
+          hipsGroup.position.y = damp(hipsGroup.position.y, 2.48 + Math.abs(Math.sin(w)) * 0.14, 9, dt);
+          legL.rotation.x = damp(legL.rotation.x, Math.sin(w) * 0.44, 9, dt);
+          legR.rotation.x = damp(legR.rotation.x, -Math.sin(w) * 0.44, 9, dt);
+          legL.rotation.z = damp(legL.rotation.z, 0.10, 8, dt);
+          legR.rotation.z = damp(legR.rotation.z, -0.10, 8, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, 0.14, 8, dt);
+          spineGroup.rotation.y = damp(spineGroup.rotation.y, Math.sin(w) * 0.12 - 0.16, 8, dt);
+          spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(w) * 0.05, 8, dt);
+          armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.92 - Math.sin(w) * 0.34, 8, dt);
+          armR.sg.rotation.y = damp(armR.sg.rotation.y, -0.24, 8, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.26, 8, dt);
+          armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.42, 8, dt);
+          armR.eg.rotation.y = damp(armR.eg.rotation.y, 0.18, 8, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, forceHatchOpen ? -0.35 : -0.78, 8, dt);
+          armL.sg.rotation.y = damp(armL.sg.rotation.y, forceHatchOpen ? -0.22 : -0.82, 8, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, forceHatchOpen ? 0.28 : 0.20, 8, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.62, 8, dt);
+          armL.eg.rotation.y = damp(armL.eg.rotation.y, forceHatchOpen ? 0 : -0.20, 8, dt);
+          wingL.rotation.y = damp(wingL.rotation.y, 0.48, 7, dt);
+          wingR.rotation.y = damp(wingR.rotation.y, -0.48, 7, dt);
+          thrusterL.scale.y = 1.38 + Math.abs(Math.sin(t * 28)) * 0.42;
+          thrusterR.scale.y = thrusterL.scale.y;
+          thrusterOutL.scale.y = thrusterL.scale.y * 0.96;
+          thrusterOutR.scale.y = thrusterOutL.scale.y;
+        } else if (combatMode && pose === 'wave') {
+          hipsGroup.position.y = damp(hipsGroup.position.y, 2.50, 8, dt);
+          legL.rotation.x = damp(legL.rotation.x, -0.14, 8, dt);
+          legR.rotation.x = damp(legR.rotation.x, 0.16, 8, dt);
+          legL.rotation.z = damp(legL.rotation.z, 0.12, 8, dt);
+          legR.rotation.z = damp(legR.rotation.z, -0.12, 8, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, -0.04, 8, dt);
+          spineGroup.rotation.y = damp(spineGroup.rotation.y, -0.12, 8, dt);
+          spineGroup.rotation.z = damp(spineGroup.rotation.z, 0, 8, dt);
+          armR.sg.rotation.x = damp(armR.sg.rotation.x, -2.18, 8, dt);
+          armR.sg.rotation.y = damp(armR.sg.rotation.y, -0.12, 8, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.26, 8, dt);
+          armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.18, 8, dt);
+          armR.eg.rotation.y = damp(armR.eg.rotation.y, 0.08, 8, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, forceHatchOpen ? -0.35 : -0.74, 8, dt);
+          armL.sg.rotation.y = damp(armL.sg.rotation.y, forceHatchOpen ? -0.20 : -0.72, 8, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, forceHatchOpen ? 0.28 : 0.22, 8, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.68, 8, dt);
+          armL.eg.rotation.y = damp(armL.eg.rotation.y, 0, 8, dt);
+          wingL.rotation.y = damp(wingL.rotation.y, 0.54, 6, dt);
+          wingR.rotation.y = damp(wingR.rotation.y, -0.54, 6, dt);
+          thrusterL.scale.y = 1.16 + Math.sin(t * 20) * 0.18;
+          thrusterR.scale.y = thrusterL.scale.y;
+          thrusterOutL.scale.y = 1.04;
+          thrusterOutR.scale.y = 1.04;
+        } else if (combatMode) {
+          // Periodic heroic sword slash cycle!
+          const cycle = t % 2.8;
+          const isWindup = cycle > 1.35 && cycle <= 1.95;
+          const isSlash = cycle > 1.95 && cycle <= 2.42;
+
+          hipsGroup.position.y = damp(hipsGroup.position.y, 2.495 + Math.sin(t * 2.8) * 0.035, 8, dt);
+          legL.rotation.x = damp(legL.rotation.x, -0.18, 8, dt);
+          legR.rotation.x = damp(legR.rotation.x, 0.20, 8, dt);
+          legL.rotation.z = damp(legL.rotation.z, 0.12, 8, dt);
+          legR.rotation.z = damp(legR.rotation.z, -0.12, 8, dt);
+
+          const twistTarget = isWindup ? -0.34 : isSlash ? 0.22 : -0.18 + Math.sin(t * 2.2) * 0.05;
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, isSlash ? 0.16 : 0.10, 9, dt);
+          spineGroup.rotation.y = damp(spineGroup.rotation.y, twistTarget, 10, dt);
+          spineGroup.rotation.z = damp(spineGroup.rotation.z, isSlash ? -0.05 : 0.02, 8, dt);
+
+          const rSgX = isWindup ? -1.82 : isSlash ? -0.46 : -0.94 + Math.sin(t * 2.8) * 0.05;
+          const rSgY = isWindup ? 0.24 : isSlash ? -0.48 : -0.18;
+          const rSgZ = isWindup ? -0.42 : isSlash ? -0.12 : -0.26;
+          const rEgX = isWindup ? -0.68 : isSlash ? -0.26 : -0.48;
+          armR.sg.rotation.x = damp(armR.sg.rotation.x, rSgX, isSlash ? 15 : 9, dt);
+          armR.sg.rotation.y = damp(armR.sg.rotation.y, rSgY, isSlash ? 15 : 9, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, rSgZ, isSlash ? 15 : 9, dt);
+          armR.eg.rotation.x = damp(armR.eg.rotation.x, rEgX, isSlash ? 15 : 9, dt);
+          armR.eg.rotation.y = damp(armR.eg.rotation.y, isSlash ? -0.24 : 0.12, 10, dt);
+
+          armL.sg.rotation.x = damp(
+            armL.sg.rotation.x,
+            forceHatchOpen ? -0.34 : guardHold ? -0.84 : -0.70,
+            9,
+            dt,
+          );
+          armL.sg.rotation.y = damp(
+            armL.sg.rotation.y,
+            forceHatchOpen ? -0.20 : guardHold ? -0.94 : -0.76,
+            9,
+            dt,
+          );
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, forceHatchOpen ? 0.28 : 0.20, 9, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, guardHold ? -0.66 : -0.58, 9, dt);
+          armL.eg.rotation.y = damp(armL.eg.rotation.y, forceHatchOpen ? 0 : -0.24, 9, dt);
+
+          wingL.rotation.y = damp(wingL.rotation.y, 0.46 + (isSlash ? 0.14 : 0), 7, dt);
+          wingR.rotation.y = damp(wingR.rotation.y, -0.46 - (isSlash ? 0.14 : 0), 7, dt);
+          thrusterL.scale.y = (isSlash ? 1.38 : 1.02) + Math.sin(t * 22) * 0.14;
+          thrusterR.scale.y = thrusterL.scale.y;
+          thrusterOutL.scale.y = thrusterL.scale.y * 0.88;
+          thrusterOutR.scale.y = thrusterOutL.scale.y;
+        } else if (pose === 'walk') {
           const w = t * 3.2;
           hipsGroup.position.y = damp(hipsGroup.position.y, 2.58 + Math.abs(Math.sin(w)) * 0.12, 9, dt);
           legL.rotation.x = damp(legL.rotation.x, Math.sin(w) * 0.38, 9, dt);
           legR.rotation.x = damp(legR.rotation.x, -Math.sin(w) * 0.38, 9, dt);
+          legL.rotation.z = damp(legL.rotation.z, 0, 8, dt);
+          legR.rotation.z = damp(legR.rotation.z, 0, 8, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, 0, 8, dt);
+          spineGroup.rotation.y = damp(spineGroup.rotation.y, 0, 8, dt);
           spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(w) * 0.04, 8, dt);
           armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.42 - Math.sin(w) * 0.28, 8, dt);
-          armL.sg.rotation.x = damp(armL.sg.rotation.x, -0.28 + Math.sin(w) * 0.28, 8, dt);
+          armR.sg.rotation.y = damp(armR.sg.rotation.y, 0, 8, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, 0, 8, dt);
           armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.35, 8, dt);
-          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.46, 8, dt);
+          armR.eg.rotation.y = damp(armR.eg.rotation.y, 0, 8, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, guardHold ? -0.78 : -0.28 + Math.sin(w) * 0.28, 8, dt);
+          armL.sg.rotation.y = damp(armL.sg.rotation.y, guardHold ? -0.82 : 0, 8, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, guardHold ? 0.18 : 0, 8, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, guardHold ? -0.66 : -0.46, 8, dt);
+          armL.eg.rotation.y = damp(armL.eg.rotation.y, guardHold ? -0.18 : 0, 8, dt);
           wingL.rotation.y = damp(wingL.rotation.y, 0.24, 6, dt);
           wingR.rotation.y = damp(wingR.rotation.y, -0.24, 6, dt);
           thrusterL.scale.y = 1.15 + Math.abs(Math.sin(t * 24)) * 0.40;
@@ -1388,12 +1615,22 @@ export function buildArmadaGroup(
           hipsGroup.position.y = damp(hipsGroup.position.y, 2.58, 8, dt);
           legL.rotation.x = damp(legL.rotation.x, 0, 8, dt);
           legR.rotation.x = damp(legR.rotation.x, 0, 8, dt);
+          legL.rotation.z = damp(legL.rotation.z, 0, 8, dt);
+          legR.rotation.z = damp(legR.rotation.z, 0, 8, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, 0, 8, dt);
+          spineGroup.rotation.y = damp(spineGroup.rotation.y, 0, 8, dt);
           spineGroup.rotation.z = damp(spineGroup.rotation.z, 0, 8, dt);
-          // Heroic victory sword raise + open empty tactical cockpit + flared flight wings!
+          // Heroic victory sword raise + open tactical cockpit + flared flight wings!
           armR.sg.rotation.x = damp(armR.sg.rotation.x, -2.05, 8, dt);
+          armR.sg.rotation.y = damp(armR.sg.rotation.y, 0, 8, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, 0, 8, dt);
           armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.22, 8, dt);
-          armL.sg.rotation.x = damp(armL.sg.rotation.x, -0.58, 8, dt);
+          armR.eg.rotation.y = damp(armR.eg.rotation.y, 0, 8, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, guardHold ? -0.76 : -0.58, 8, dt);
+          armL.sg.rotation.y = damp(armL.sg.rotation.y, guardHold ? -0.68 : 0, 8, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, guardHold ? 0.16 : 0, 8, dt);
           armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.78, 8, dt);
+          armL.eg.rotation.y = damp(armL.eg.rotation.y, guardHold ? -0.14 : 0, 8, dt);
           wingL.rotation.y = damp(wingL.rotation.y, 0.42, 6, dt);
           wingR.rotation.y = damp(wingR.rotation.y, -0.42, 6, dt);
           thrusterL.scale.y = 0.85 + Math.sin(t * 16) * 0.12;
@@ -1404,11 +1641,21 @@ export function buildArmadaGroup(
           hipsGroup.position.y = damp(hipsGroup.position.y, 2.58 + Math.sin(t * 1.9) * 0.04, 7, dt);
           legL.rotation.x = damp(legL.rotation.x, 0, 8, dt);
           legR.rotation.x = damp(legR.rotation.x, 0, 8, dt);
+          legL.rotation.z = damp(legL.rotation.z, 0, 8, dt);
+          legR.rotation.z = damp(legR.rotation.z, 0, 8, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, 0, 8, dt);
+          spineGroup.rotation.y = damp(spineGroup.rotation.y, 0, 8, dt);
           spineGroup.rotation.z = damp(spineGroup.rotation.z, 0, 8, dt);
           armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.22 + Math.sin(t * 1.8) * 0.04, 7, dt);
+          armR.sg.rotation.y = damp(armR.sg.rotation.y, 0, 7, dt);
+          armR.sg.rotation.z = damp(armR.sg.rotation.z, 0, 7, dt);
           armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.35, 7, dt);
-          armL.sg.rotation.x = damp(armL.sg.rotation.x, -0.20 - Math.sin(t * 1.8) * 0.04, 7, dt);
-          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.45, 7, dt);
+          armR.eg.rotation.y = damp(armR.eg.rotation.y, 0, 7, dt);
+          armL.sg.rotation.x = damp(armL.sg.rotation.x, guardHold ? -0.78 : -0.20 - Math.sin(t * 1.8) * 0.04, 7, dt);
+          armL.sg.rotation.y = damp(armL.sg.rotation.y, guardHold ? -0.84 : 0, 7, dt);
+          armL.sg.rotation.z = damp(armL.sg.rotation.z, guardHold ? 0.18 : 0, 7, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, guardHold ? -0.68 : -0.45, 7, dt);
+          armL.eg.rotation.y = damp(armL.eg.rotation.y, guardHold ? -0.20 : 0, 7, dt);
           wingL.rotation.y = damp(wingL.rotation.y, 0.08 + Math.sin(t * 1.4) * 0.03, 5, dt);
           wingR.rotation.y = damp(wingR.rotation.y, -0.08 - Math.sin(t * 1.4) * 0.03, 5, dt);
           thrusterL.scale.y = 0.58 + Math.sin(t * 12) * 0.10;
@@ -1417,7 +1664,9 @@ export function buildArmadaGroup(
           thrusterOutR.scale.y = thrusterOutL.scale.y;
         }
 
-        headGroup.rotation.y = Math.sin(t * 0.9) * 0.14;
+        headGroup.rotation.y = combatMode
+          ? damp(headGroup.rotation.y, -spineGroup.rotation.y * 0.85 + Math.sin(t * 1.4) * 0.06, 9, dt)
+          : damp(headGroup.rotation.y, Math.sin(t * 0.9) * 0.14, 7, dt);
       },
     };
     return {
@@ -1426,6 +1675,12 @@ export function buildArmadaGroup(
       hipsGroup,
       setForceHatchOpen(open: boolean) {
         forceHatchOpen = open;
+      },
+      setCombatMode(enabled: boolean) {
+        combatMode = enabled;
+      },
+      setShieldActive(enabled: boolean) {
+        shieldActive = enabled;
       },
     };
   }
@@ -1456,6 +1711,8 @@ export function buildArmadaGroup(
       spineGroup: robotBuilt.spineGroup,
       hipsGroup: robotBuilt.hipsGroup,
       setForceHatchOpen: robotBuilt.setForceHatchOpen,
+      setCombatMode: robotBuilt.setCombatMode,
+      setShieldActive: robotBuilt.setShieldActive,
     },
     dispose() {
       rigs.forEach((r) => {

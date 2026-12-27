@@ -125,51 +125,51 @@ const ARMADA_META: Record<ArmadaId | 'armada', StandaloneViewMeta> = {
   armada: {
     title: 'Kelompok Armada ERBEA Industri — Voxel 3D',
     heading: 'Armada Antariksa, Robot & Kendaraan',
-    camPos: [2.2, 6.8, 27.6],
-    camTarget: [0.6, 2.45, 0.25],
-    minDist: 4.5,
-    maxDist: 56,
+    camPos: [3.5, 16.5, 58.0],
+    camTarget: [1.2, 6.2, 0.5],
+    minDist: 10.0,
+    maxDist: 120,
     enablePan: true,
-    ringScale: 5.5,
+    ringScale: 12.5,
     accent: '#1d4ed8',
     accentDark: '#3b82f6',
-    gridSize: 48,
+    gridSize: 110,
   },
   ufo: {
     title: 'UFO ERBEA Industri — Properti Voxel 3D',
     heading: 'UFO ERBEA Industri',
-    camPos: [4.8, 3.9, 8.2],
-    camTarget: [0, 2.15, 0],
-    minDist: 3.2,
-    maxDist: 24,
+    camPos: [8.9, 7.2, 15.2],
+    camTarget: [0, 3.98, 0],
+    minDist: 5.5,
+    maxDist: 44,
     enablePan: false,
-    ringScale: 2.1,
+    ringScale: 3.9,
     accent: '#1d4ed8',
     accentDark: '#3b82f6',
-    gridSize: 30,
+    gridSize: 48,
   },
   roket: {
     title: 'Pesawat Angkasa ERBEA — Properti Voxel 3D',
     heading: 'Pesawat Angkasa ERBEA',
-    camPos: [7.6, 4.8, 12.8],
-    camTarget: [0, 1.25, -0.35],
-    minDist: 4.0,
-    maxDist: 34,
+    camPos: [16.3, 10.3, 27.5],
+    camTarget: [0, 2.7, -0.75],
+    minDist: 8.0,
+    maxDist: 76,
     enablePan: false,
-    ringScale: 3.8,
+    ringScale: 8.2,
     accent: '#1d4ed8',
     accentDark: '#3b82f6',
-    gridSize: 38,
+    gridSize: 72,
   },
   astronot: {
     title: 'Baju Astronot ERBEA Industri — Properti Voxel 3D',
     heading: 'Baju Astronot ERBEA Industri',
-    camPos: [3.2, 2.45, 6.4],
-    camTarget: [0, 1.55, 0],
-    minDist: 2.6,
-    maxDist: 16,
+    camPos: [3.6, 2.75, 7.2],
+    camTarget: [0, 1.74, 0],
+    minDist: 2.9,
+    maxDist: 18,
     enablePan: false,
-    ringScale: 1.0,
+    ringScale: 1.12,
     accent: '#1d4ed8',
     accentDark: '#3b82f6',
     gridSize: 28,
@@ -177,15 +177,15 @@ const ARMADA_META: Record<ArmadaId | 'armada', StandaloneViewMeta> = {
   robot: {
     title: 'Robot Tempur ERBEA — Properti Voxel 3D',
     heading: 'Robot Tempur ERBEA',
-    camPos: [5.8, 4.7, 12.6],
-    camTarget: [0, 3.4, 0],
-    minDist: 4.0,
-    maxDist: 28,
+    camPos: [14.6, 12.2, 31.8],
+    camTarget: [0, 8.9, 0],
+    minDist: 10.5,
+    maxDist: 82,
     enablePan: false,
-    ringScale: 2.35,
+    ringScale: 6.4,
     accent: '#1d4ed8',
     accentDark: '#3b82f6',
-    gridSize: 32,
+    gridSize: 78,
   },
 };
 
@@ -1097,7 +1097,12 @@ export function buildSeramHtml(target: HorrorCharacterId | 'seram'): string {
 // ===========================================================================
 export function buildArmadaHtml(
   target: ArmadaId | 'armada',
-  crewSnippets?: { bayuSnippet: string; zezenSnippet: string },
+  crewSnippets?: {
+    firstKind: 'bayu' | 'dekdun';
+    firstSnippet: string;
+    secondKind: 'zezen' | 'omyek';
+    secondSnippet: string;
+  },
 ): string {
   const meta = ARMADA_META[target];
   const isGroup = target === 'armada';
@@ -1119,7 +1124,16 @@ export function buildArmadaHtml(
         <button class="btn" id="btnSeat">${isRobot ? 'Duduk di Robot' : 'Duduk di Pesawat'}</button>
         <button class="btn" id="btnExit">Turun</button>
         <button class="btn" id="btnCockpit">Lihat Dalam</button>
+      </div>${
+        isRobot
+          ? `
+      <div class="divider"></div>
+      <div class="seg" role="group" aria-label="Mode bertarung dan perisai robot">
+        <button class="btn" id="btnCombat">Bertarung</button>
+        <button class="btn" id="btnShield">Perisai</button>
       </div>`
+          : ''
+      }`
           : ''
       }
     </div>
@@ -1225,9 +1239,11 @@ export function buildArmadaHtml(
     const matRobotLogo = new THREE.MeshStandardMaterial({ map: makeErbeaIndustriTexture('robot', maxAniso), roughness: 0.34, metalness: 0.25 });
     const matUfoLogo = new THREE.MeshStandardMaterial({ map: makeErbeaIndustriTexture('ufo', maxAniso), emissive: 0x168062, emissiveIntensity: 0.42, transparent: true, roughness: 0.24, metalness: 0.3 });
 
+    const UFO_SCALE = 1.85, ROKET_SCALE = 2.15, ASTRONOT_SCALE = 1.12, ROBOT_SCALE = 2.7;
+
     function buildUfo() {
-      const root = new THREE.Group(); scene.add(root);
-      const contactShadow = makeShadow(2.4, 2.4);
+      const root = new THREE.Group(); root.scale.setScalar(UFO_SCALE); scene.add(root);
+      const contactShadow = makeShadow(2.4 * UFO_SCALE, 2.4 * UFO_SCALE);
       const matHull = new THREE.MeshStandardMaterial({ color: 0xb7c2cb, roughness: 0.28, metalness: 0.72 });
       const matHullDark = new THREE.MeshStandardMaterial({ color: 0x3b4652, roughness: 0.36, metalness: 0.65 });
       const matTrim = new THREE.MeshStandardMaterial({ color: 0x222933, roughness: 0.42, metalness: 0.5 });
@@ -1269,15 +1285,15 @@ export function buildArmadaHtml(
           pilot.rotation.y = Math.sin(elapsed * 1.3) * 0.35;
           const beamOn = pose === 'walk' || pose === 'wave';
           matBeam.opacity = damp(matBeam.opacity, beamOn ? 0.22 + Math.sin(elapsed * 7) * 0.06 : 0.07 + Math.sin(elapsed * 3) * 0.02, 6, dt);
-          const s = Math.max(1.4, 2.4 - (hover - 2.25) * 0.45);
+          const s = Math.max(1.4, 2.4 - (hover - 2.25) * 0.45) * UFO_SCALE;
           contactShadow.scale.set(s, s, 1);
         }
       };
     }
 
     function buildRoket() {
-      const root = new THREE.Group(); scene.add(root);
-      const contactShadow = makeShadow(4.2, 3.6);
+      const root = new THREE.Group(); root.scale.setScalar(ROKET_SCALE); scene.add(root);
+      const contactShadow = makeShadow(4.2 * ROKET_SCALE, 3.6 * ROKET_SCALE);
       let forceCanopyOpen = false;
       const matTitanium = new THREE.MeshStandardMaterial({ color: 0xc2cad4, roughness: 0.22, metalness: 0.72 });
       const matChrome = new THREE.MeshStandardMaterial({ color: 0xe4eaf1, roughness: 0.14, metalness: 0.84 });
@@ -1453,14 +1469,14 @@ export function buildArmadaHtml(
           matLaserGreen.emissiveIntensity = flying ? 1.4 + Math.sin(elapsed * 14) * 0.35 : 0.72;
           matHud.emissiveIntensity = openCockpit ? 1.2 + Math.sin(elapsed * 6) * 0.25 : 0.85;
           const s = Math.max(0.66, 1.0 - targetY * 0.16);
-          contactShadow.scale.set(4.2 * s, 3.6 * s, 1);
+          contactShadow.scale.set(4.2 * ROKET_SCALE * s, 3.6 * ROKET_SCALE * s, 1);
         }
       };
     }
 
     function buildAstronot() {
-      const root = new THREE.Group(); scene.add(root);
-      const contactShadow = makeShadow(1.05, 1.05);
+      const root = new THREE.Group(); root.scale.setScalar(ASTRONOT_SCALE); scene.add(root);
+      const contactShadow = makeShadow(1.05 * ASTRONOT_SCALE, 1.05 * ASTRONOT_SCALE);
       const matSuit = new THREE.MeshStandardMaterial({ color: 0xf0eee9, roughness: 0.58, metalness: 0.08 });
       const matSuitShade = new THREE.MeshStandardMaterial({ color: 0xd0ccc3, roughness: 0.68 });
       const matAccentRed = new THREE.MeshStandardMaterial({ color: 0xc2382b, roughness: 0.48 });
@@ -1529,8 +1545,8 @@ export function buildArmadaHtml(
     }
 
     function buildRobotTempur() {
-      const root = new THREE.Group(); scene.add(root);
-      const contactShadow = makeShadow(3.15, 2.55);
+      const root = new THREE.Group(); root.scale.setScalar(ROBOT_SCALE); scene.add(root);
+      const contactShadow = makeShadow(3.15 * ROBOT_SCALE, 2.55 * ROBOT_SCALE);
       const matRed = new THREE.MeshStandardMaterial({ color: 0xc82328, roughness: 0.28, metalness: 0.38 });
       const matBlue = new THREE.MeshStandardMaterial({ color: 0x1e4a9a, roughness: 0.30, metalness: 0.42 });
       const matWhite = new THREE.MeshStandardMaterial({ color: 0xedece8, roughness: 0.34, metalness: 0.28 });
@@ -1541,6 +1557,8 @@ export function buildArmadaHtml(
       const matCyanGlow = new THREE.MeshStandardMaterial({ color: 0x52f6ff, emissive: 0x0cc8e8, emissiveIntensity: 1.55, roughness: 0.14 });
       const matAmberGlow = new THREE.MeshStandardMaterial({ color: 0xffa63b, emissive: 0xd96808, emissiveIntensity: 1.15, roughness: 0.22 });
       const matGlass = new THREE.MeshStandardMaterial({ color: 0x7ae8ff, transparent: true, opacity: 0.26, roughness: 0.08, metalness: 0.25 });
+      const matShieldField = new THREE.MeshStandardMaterial({ color: 0x46e8ff, emissive: 0x0ea5e9, emissiveIntensity: 0.95, transparent: true, opacity: 0.24, roughness: 0.08, metalness: 0.12, depthWrite: false, side: THREE.DoubleSide });
+      const matShieldEdge = new THREE.MeshStandardMaterial({ color: 0x9cf7ff, emissive: 0x16d4f5, emissiveIntensity: 1.75, transparent: true, opacity: 0.88, roughness: 0.1 });
 
       const hipsGroup = new THREE.Group(); hipsGroup.position.set(0, 2.58, 0); root.add(hipsGroup);
       addBox(hipsGroup, 2.16, 0.56, 1.28, matDark, 0, 0.02, 0, 0.08);
@@ -1672,6 +1690,7 @@ export function buildArmadaHtml(
       addBox(headGroup, 0.72, 0.26, 0.20, matSilver, 0, 0.30, 0.50, 0.04);
       addBox(headGroup, 0.42, 0.05, 0.06, matDark, 0, 0.26, 0.60, 0.01);
 
+      let energyShieldGroup = null, energyShieldInnerRing = null;
       const buildArm = (side) => {
         const sg = new THREE.Group(); sg.position.set(side * 1.80, 1.84, 0); spineGroup.add(sg);
         addBox(sg, 1.02, 0.82, 1.08, side === 1 ? matBlue : matRed, 0, 0.18, 0, 0.12);
@@ -1701,52 +1720,133 @@ export function buildArmadaHtml(
             addCyl(kanonPulsa, 0.06, 0.07, 0.64, 10, matSilver, bx, 0, 0.56, Math.PI * 0.5, 0, 0);
             addCyl(kanonPulsa, 0.045, 0.045, 0.12, 10, matCyanGlow, bx, 0, 0.88, Math.PI * 0.5, 0, 0, false);
           });
-          addBox(eg, 0.20, 1.56, 1.12, matBlue, 0.54, -0.48, 0.06, 0.07);
-          addBox(eg, 0.24, 1.14, 0.74, matWhite, 0.57, -0.48, 0.06, 0.05);
-          addBox(eg, 0.28, 0.84, 0.46, matGold, 0.59, -0.48, 0.06, 0.04);
-          addBox(eg, 0.32, 0.44, 0.24, matCyanGlow, 0.61, -0.44, 0.06, 0.04);
+          const shieldGroup = new THREE.Group(); shieldGroup.position.set(0.56, -0.44, 0.06); eg.add(shieldGroup);
+          addBox(shieldGroup, 0.20, 2.02, 1.38, matBlue, 0, 0, 0, 0.08);
+          addBox(shieldGroup, 0.22, 0.42, 1.14, matRed, 0.01, 1.06, 0, 0.06);
+          addBox(shieldGroup, 0.22, 0.46, 0.92, matRed, 0.01, -1.08, 0, 0.06);
+          addBox(shieldGroup, 0.24, 1.48, 0.92, matWhite, 0.03, 0, 0, 0.05);
+          addBox(shieldGroup, 0.27, 1.92, 0.14, matGold, 0.05, 0, 0, 0.03);
+          addBox(shieldGroup, 0.27, 0.16, 1.24, matGold, 0.05, 0.04, 0, 0.03);
+          addBox(shieldGroup, 0.22, 0.18, 0.30, matSilver, 0.02, 0.86, 0.60, 0.03);
+          addBox(shieldGroup, 0.22, 0.18, 0.30, matSilver, 0.02, 0.86, -0.60, 0.03);
+          addBox(shieldGroup, 0.22, 0.18, 0.30, matSilver, 0.02, -0.86, 0.56, 0.03);
+          addBox(shieldGroup, 0.22, 0.18, 0.30, matSilver, 0.02, -0.86, -0.56, 0.03);
+          addCyl(shieldGroup, 0.30, 0.34, 0.12, 6, matDark, 0.14, 0.04, 0, 0, 0, Math.PI * 0.5);
+          addCyl(shieldGroup, 0.20, 0.20, 0.14, 6, matCyanGlow, 0.17, 0.04, 0, 0, 0, Math.PI * 0.5, false);
+          energyShieldGroup = new THREE.Group(); energyShieldGroup.position.set(0.30, 0.04, 0); energyShieldGroup.visible = false; energyShieldGroup.scale.setScalar(0.01); shieldGroup.add(energyShieldGroup);
+          const fieldBarrier = new THREE.Mesh(new THREE.CylinderGeometry(1.56, 1.56, 0.06, 6), matShieldField); fieldBarrier.rotation.z = Math.PI * 0.5; fieldBarrier.castShadow = false; energyShieldGroup.add(fieldBarrier);
+          const outerHexRing = new THREE.Mesh(new THREE.TorusGeometry(1.56, 0.055, 8, 6), matShieldEdge); outerHexRing.rotation.y = Math.PI * 0.5; outerHexRing.castShadow = false; energyShieldGroup.add(outerHexRing);
+          energyShieldInnerRing = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.032, 8, 6), matShieldEdge); energyShieldInnerRing.rotation.y = Math.PI * 0.5; energyShieldInnerRing.position.x = 0.04; energyShieldInnerRing.castShadow = false; energyShieldGroup.add(energyShieldInnerRing);
+          for (let si = 0; si < 3; si++) { const spoke = addBox(energyShieldGroup, 0.03, 0.04, 3.02, matShieldEdge, 0.03, 0, 0, 0.01, (si * Math.PI) / 3, 0, 0); spoke.castShadow = false; }
         }
         return { sg, eg };
       };
       const armL = buildArm(1), armR = buildArm(-1);
-      let forceHatchOpen = false;
+      let forceHatchOpen = false, combatMode = false, shieldActive = false;
       return {
         id: 'robot', root, contactShadow, spineGroup, hipsGroup,
         setForceHatchOpen(open) { forceHatchOpen = open; },
+        setCombatMode(enabled) { combatMode = enabled; },
+        setShieldActive(enabled) { shieldActive = enabled; },
         update(dt, elapsed, pose) {
           const t = elapsed, hatchOpen = forceHatchOpen || pose === 'wave';
           hatchPivot.rotation.x = damp(hatchPivot.rotation.x, hatchOpen ? -1.85 : 0, 6.5, dt);
-          if (pose === 'walk') {
+          if (energyShieldGroup) {
+            const targetShieldScale = shieldActive ? 1 + Math.sin(t * 5.2) * 0.025 : 0.001;
+            const nextScale = damp(energyShieldGroup.scale.x, targetShieldScale, 10, dt);
+            energyShieldGroup.scale.setScalar(nextScale); energyShieldGroup.visible = nextScale > 0.04;
+            if (energyShieldInnerRing && shieldActive) energyShieldInnerRing.rotation.x += dt * 0.85;
+          }
+          matShieldEdge.emissiveIntensity = shieldActive ? 1.65 + Math.sin(t * 6.5) * 0.35 : 0.5;
+          matShieldField.opacity = shieldActive ? 0.24 + Math.sin(t * 4.5) * 0.05 : 0;
+          const guardHold = shieldActive && !forceHatchOpen;
+          if (combatMode && pose === 'walk') {
+            const w = t * 4.0;
+            hipsGroup.position.y = damp(hipsGroup.position.y, 2.48 + Math.abs(Math.sin(w)) * 0.14, 9, dt);
+            legL.rotation.x = damp(legL.rotation.x, Math.sin(w) * 0.44, 9, dt); legR.rotation.x = damp(legR.rotation.x, -Math.sin(w) * 0.44, 9, dt);
+            legL.rotation.z = damp(legL.rotation.z, 0.10, 8, dt); legR.rotation.z = damp(legR.rotation.z, -0.10, 8, dt);
+            spineGroup.rotation.x = damp(spineGroup.rotation.x, 0.14, 8, dt); spineGroup.rotation.y = damp(spineGroup.rotation.y, Math.sin(w) * 0.12 - 0.16, 8, dt); spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(w) * 0.05, 8, dt);
+            armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.92 - Math.sin(w) * 0.34, 8, dt); armR.sg.rotation.y = damp(armR.sg.rotation.y, -0.24, 8, dt); armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.26, 8, dt);
+            armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.42, 8, dt); armR.eg.rotation.y = damp(armR.eg.rotation.y, 0.18, 8, dt);
+            armL.sg.rotation.x = damp(armL.sg.rotation.x, forceHatchOpen ? -0.35 : -0.78, 8, dt); armL.sg.rotation.y = damp(armL.sg.rotation.y, forceHatchOpen ? -0.22 : -0.82, 8, dt); armL.sg.rotation.z = damp(armL.sg.rotation.z, forceHatchOpen ? 0.28 : 0.20, 8, dt);
+            armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.62, 8, dt); armL.eg.rotation.y = damp(armL.eg.rotation.y, forceHatchOpen ? 0 : -0.20, 8, dt);
+            wingL.rotation.y = damp(wingL.rotation.y, 0.48, 7, dt); wingR.rotation.y = damp(wingR.rotation.y, -0.48, 7, dt);
+            thrusterL.scale.y = thrusterR.scale.y = 1.38 + Math.abs(Math.sin(t * 28)) * 0.42;
+            thrusterOutL.scale.y = thrusterOutR.scale.y = thrusterL.scale.y * 0.96;
+          } else if (combatMode && pose === 'wave') {
+            hipsGroup.position.y = damp(hipsGroup.position.y, 2.50, 8, dt);
+            legL.rotation.x = damp(legL.rotation.x, -0.14, 8, dt); legR.rotation.x = damp(legR.rotation.x, 0.16, 8, dt);
+            legL.rotation.z = damp(legL.rotation.z, 0.12, 8, dt); legR.rotation.z = damp(legR.rotation.z, -0.12, 8, dt);
+            spineGroup.rotation.x = damp(spineGroup.rotation.x, -0.04, 8, dt); spineGroup.rotation.y = damp(spineGroup.rotation.y, -0.12, 8, dt); spineGroup.rotation.z = damp(spineGroup.rotation.z, 0, 8, dt);
+            armR.sg.rotation.x = damp(armR.sg.rotation.x, -2.18, 8, dt); armR.sg.rotation.y = damp(armR.sg.rotation.y, -0.12, 8, dt); armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.26, 8, dt);
+            armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.18, 8, dt); armR.eg.rotation.y = damp(armR.eg.rotation.y, 0.08, 8, dt);
+            armL.sg.rotation.x = damp(armL.sg.rotation.x, forceHatchOpen ? -0.35 : -0.74, 8, dt); armL.sg.rotation.y = damp(armL.sg.rotation.y, forceHatchOpen ? -0.20 : -0.72, 8, dt); armL.sg.rotation.z = damp(armL.sg.rotation.z, forceHatchOpen ? 0.28 : 0.22, 8, dt);
+            armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.68, 8, dt); armL.eg.rotation.y = damp(armL.eg.rotation.y, 0, 8, dt);
+            wingL.rotation.y = damp(wingL.rotation.y, 0.54, 6, dt); wingR.rotation.y = damp(wingR.rotation.y, -0.54, 6, dt);
+            thrusterL.scale.y = thrusterR.scale.y = 1.16 + Math.sin(t * 20) * 0.18;
+            thrusterOutL.scale.y = thrusterOutR.scale.y = 1.04;
+          } else if (combatMode) {
+            const cycle = t % 2.8, isWindup = cycle > 1.35 && cycle <= 1.95, isSlash = cycle > 1.95 && cycle <= 2.42;
+            hipsGroup.position.y = damp(hipsGroup.position.y, 2.495 + Math.sin(t * 2.8) * 0.035, 8, dt);
+            legL.rotation.x = damp(legL.rotation.x, -0.18, 8, dt); legR.rotation.x = damp(legR.rotation.x, 0.20, 8, dt);
+            legL.rotation.z = damp(legL.rotation.z, 0.12, 8, dt); legR.rotation.z = damp(legR.rotation.z, -0.12, 8, dt);
+            spineGroup.rotation.x = damp(spineGroup.rotation.x, isSlash ? 0.16 : 0.10, 9, dt);
+            spineGroup.rotation.y = damp(spineGroup.rotation.y, isWindup ? -0.34 : isSlash ? 0.22 : -0.18 + Math.sin(t * 2.2) * 0.05, 10, dt);
+            spineGroup.rotation.z = damp(spineGroup.rotation.z, isSlash ? -0.05 : 0.02, 8, dt);
+            armR.sg.rotation.x = damp(armR.sg.rotation.x, isWindup ? -1.82 : isSlash ? -0.46 : -0.94 + Math.sin(t * 2.8) * 0.05, isSlash ? 15 : 9, dt);
+            armR.sg.rotation.y = damp(armR.sg.rotation.y, isWindup ? 0.24 : isSlash ? -0.48 : -0.18, isSlash ? 15 : 9, dt);
+            armR.sg.rotation.z = damp(armR.sg.rotation.z, isWindup ? -0.42 : isSlash ? -0.12 : -0.26, isSlash ? 15 : 9, dt);
+            armR.eg.rotation.x = damp(armR.eg.rotation.x, isWindup ? -0.68 : isSlash ? -0.26 : -0.48, isSlash ? 15 : 9, dt);
+            armR.eg.rotation.y = damp(armR.eg.rotation.y, isSlash ? -0.24 : 0.12, 10, dt);
+            armL.sg.rotation.x = damp(armL.sg.rotation.x, forceHatchOpen ? -0.34 : guardHold ? -0.84 : -0.70, 9, dt);
+            armL.sg.rotation.y = damp(armL.sg.rotation.y, forceHatchOpen ? -0.20 : guardHold ? -0.94 : -0.76, 9, dt);
+            armL.sg.rotation.z = damp(armL.sg.rotation.z, forceHatchOpen ? 0.28 : 0.20, 9, dt);
+            armL.eg.rotation.x = damp(armL.eg.rotation.x, guardHold ? -0.66 : -0.58, 9, dt);
+            armL.eg.rotation.y = damp(armL.eg.rotation.y, forceHatchOpen ? 0 : -0.24, 9, dt);
+            wingL.rotation.y = damp(wingL.rotation.y, 0.46 + (isSlash ? 0.14 : 0), 7, dt); wingR.rotation.y = damp(wingR.rotation.y, -0.46 - (isSlash ? 0.14 : 0), 7, dt);
+            thrusterL.scale.y = thrusterR.scale.y = (isSlash ? 1.38 : 1.02) + Math.sin(t * 22) * 0.14;
+            thrusterOutL.scale.y = thrusterOutR.scale.y = thrusterL.scale.y * 0.88;
+          } else if (pose === 'walk') {
             const w = t * 3.2;
             hipsGroup.position.y = damp(hipsGroup.position.y, 2.58 + Math.abs(Math.sin(w)) * 0.12, 9, dt);
             legL.rotation.x = damp(legL.rotation.x, Math.sin(w) * 0.38, 9, dt); legR.rotation.x = damp(legR.rotation.x, -Math.sin(w) * 0.38, 9, dt);
-            spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(w) * 0.04, 8, dt);
-            armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.42 - Math.sin(w) * 0.28, 8, dt);
-            armL.sg.rotation.x = damp(armL.sg.rotation.x, -0.28 + Math.sin(w) * 0.28, 8, dt);
-            armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.35, 8, dt); armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.46, 8, dt);
+            legL.rotation.z = damp(legL.rotation.z, 0, 8, dt); legR.rotation.z = damp(legR.rotation.z, 0, 8, dt);
+            spineGroup.rotation.x = damp(spineGroup.rotation.x, 0, 8, dt); spineGroup.rotation.y = damp(spineGroup.rotation.y, 0, 8, dt); spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(w) * 0.04, 8, dt);
+            armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.42 - Math.sin(w) * 0.28, 8, dt); armR.sg.rotation.y = damp(armR.sg.rotation.y, 0, 8, dt); armR.sg.rotation.z = damp(armR.sg.rotation.z, 0, 8, dt);
+            armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.35, 8, dt); armR.eg.rotation.y = damp(armR.eg.rotation.y, 0, 8, dt);
+            armL.sg.rotation.x = damp(armL.sg.rotation.x, guardHold ? -0.78 : -0.28 + Math.sin(w) * 0.28, 8, dt); armL.sg.rotation.y = damp(armL.sg.rotation.y, guardHold ? -0.82 : 0, 8, dt); armL.sg.rotation.z = damp(armL.sg.rotation.z, guardHold ? 0.18 : 0, 8, dt);
+            armL.eg.rotation.x = damp(armL.eg.rotation.x, guardHold ? -0.66 : -0.46, 8, dt); armL.eg.rotation.y = damp(armL.eg.rotation.y, guardHold ? -0.18 : 0, 8, dt);
             wingL.rotation.y = damp(wingL.rotation.y, 0.24, 6, dt); wingR.rotation.y = damp(wingR.rotation.y, -0.24, 6, dt);
             thrusterL.scale.y = thrusterR.scale.y = 1.15 + Math.abs(Math.sin(t * 24)) * 0.40;
             thrusterOutL.scale.y = thrusterOutR.scale.y = thrusterL.scale.y * 0.95;
           } else if (pose === 'wave') {
             hipsGroup.position.y = damp(hipsGroup.position.y, 2.58, 8, dt);
             legL.rotation.x = damp(legL.rotation.x, 0, 8, dt); legR.rotation.x = damp(legR.rotation.x, 0, 8, dt);
-            spineGroup.rotation.z = damp(spineGroup.rotation.z, 0, 8, dt);
-            armR.sg.rotation.x = damp(armR.sg.rotation.x, -2.05, 8, dt); armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.22, 8, dt);
-            armL.sg.rotation.x = damp(armL.sg.rotation.x, -0.58, 8, dt); armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.78, 8, dt);
+            legL.rotation.z = damp(legL.rotation.z, 0, 8, dt); legR.rotation.z = damp(legR.rotation.z, 0, 8, dt);
+            spineGroup.rotation.x = damp(spineGroup.rotation.x, 0, 8, dt); spineGroup.rotation.y = damp(spineGroup.rotation.y, 0, 8, dt); spineGroup.rotation.z = damp(spineGroup.rotation.z, 0, 8, dt);
+            armR.sg.rotation.x = damp(armR.sg.rotation.x, -2.05, 8, dt); armR.sg.rotation.y = damp(armR.sg.rotation.y, 0, 8, dt); armR.sg.rotation.z = damp(armR.sg.rotation.z, 0, 8, dt);
+            armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.22, 8, dt); armR.eg.rotation.y = damp(armR.eg.rotation.y, 0, 8, dt);
+            armL.sg.rotation.x = damp(armL.sg.rotation.x, guardHold ? -0.76 : -0.58, 8, dt); armL.sg.rotation.y = damp(armL.sg.rotation.y, guardHold ? -0.68 : 0, 8, dt); armL.sg.rotation.z = damp(armL.sg.rotation.z, guardHold ? 0.16 : 0, 8, dt);
+            armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.78, 8, dt); armL.eg.rotation.y = damp(armL.eg.rotation.y, guardHold ? -0.14 : 0, 8, dt);
             wingL.rotation.y = damp(wingL.rotation.y, 0.42, 6, dt); wingR.rotation.y = damp(wingR.rotation.y, -0.42, 6, dt);
             thrusterL.scale.y = thrusterR.scale.y = 0.85 + Math.sin(t * 16) * 0.12;
             thrusterOutL.scale.y = thrusterOutR.scale.y = 0.82;
           } else {
             hipsGroup.position.y = damp(hipsGroup.position.y, 2.58 + Math.sin(t * 1.9) * 0.04, 7, dt);
             legL.rotation.x = damp(legL.rotation.x, 0, 8, dt); legR.rotation.x = damp(legR.rotation.x, 0, 8, dt);
-            spineGroup.rotation.z = damp(spineGroup.rotation.z, 0, 8, dt);
-            armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.22 + Math.sin(t * 1.8) * 0.04, 7, dt); armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.35, 7, dt);
-            armL.sg.rotation.x = damp(armL.sg.rotation.x, -0.20 - Math.sin(t * 1.8) * 0.04, 7, dt); armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.45, 7, dt);
+            legL.rotation.z = damp(legL.rotation.z, 0, 8, dt); legR.rotation.z = damp(legR.rotation.z, 0, 8, dt);
+            spineGroup.rotation.x = damp(spineGroup.rotation.x, 0, 8, dt); spineGroup.rotation.y = damp(spineGroup.rotation.y, 0, 8, dt); spineGroup.rotation.z = damp(spineGroup.rotation.z, 0, 8, dt);
+            armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.22 + Math.sin(t * 1.8) * 0.04, 7, dt); armR.sg.rotation.y = damp(armR.sg.rotation.y, 0, 7, dt); armR.sg.rotation.z = damp(armR.sg.rotation.z, 0, 7, dt);
+            armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.35, 7, dt); armR.eg.rotation.y = damp(armR.eg.rotation.y, 0, 7, dt);
+            armL.sg.rotation.x = damp(armL.sg.rotation.x, guardHold ? -0.78 : -0.20 - Math.sin(t * 1.8) * 0.04, 7, dt); armL.sg.rotation.y = damp(armL.sg.rotation.y, guardHold ? -0.84 : 0, 7, dt); armL.sg.rotation.z = damp(armL.sg.rotation.z, guardHold ? 0.18 : 0, 7, dt);
+            armL.eg.rotation.x = damp(armL.eg.rotation.x, guardHold ? -0.68 : -0.45, 7, dt); armL.eg.rotation.y = damp(armL.eg.rotation.y, guardHold ? -0.20 : 0, 7, dt);
             wingL.rotation.y = damp(wingL.rotation.y, 0.08 + Math.sin(t * 1.4) * 0.03, 5, dt); wingR.rotation.y = damp(wingR.rotation.y, -0.08 - Math.sin(t * 1.4) * 0.03, 5, dt);
             thrusterL.scale.y = thrusterR.scale.y = 0.58 + Math.sin(t * 12) * 0.10;
             thrusterOutL.scale.y = thrusterOutR.scale.y = 0.45 + Math.sin(t * 12) * 0.08;
           }
-          headGroup.rotation.y = Math.sin(t * 0.9) * 0.14;
+          headGroup.rotation.y = combatMode
+            ? damp(headGroup.rotation.y, -spineGroup.rotation.y * 0.85 + Math.sin(t * 1.4) * 0.06, 9, dt)
+            : damp(headGroup.rotation.y, Math.sin(t * 0.9) * 0.14, 7, dt);
         }
       };
     }
@@ -1754,7 +1854,7 @@ export function buildArmadaHtml(
     ${scoopyJs}
 
     const BUILDERS = { ufo: buildUfo, roket: buildRoket, astronot: buildAstronot, robot: buildRobotTempur };
-    const GROUP_SPOTS = { ufo: [-7.2, -0.4, 0.26], roket: [9.8, -2.15, -0.42], astronot: [0.0, 2.45, -0.06], robot: [-0.35, -1.65, 0.06] };
+    const GROUP_SPOTS = { ufo: [-16.5, -1.5, 0.28], roket: [21.5, -4.5, -0.44], astronot: [0.2, 6.2, -0.06], robot: [-0.8, -5.0, 0.06] };
 
     const TARGET = ${JSON.stringify(target)};
     const activeRigs = [];
@@ -1766,7 +1866,7 @@ export function buildArmadaHtml(
         activeRigs.push(rig);
       }
       const sc = buildScoopyInline();
-      sc.root.position.set(-5.4, 0, 2.7); sc.root.rotation.y = 0.58; sc.contactShadow.position.set(-5.4, 0.012, 2.7);
+      sc.root.position.set(-10.2, 0, 6.4); sc.root.rotation.y = 0.58; sc.contactShadow.position.set(-10.2, 0.012, 6.4);
       activeRigs.push(sc);
     } else {
       activeRigs.push(BUILDERS[TARGET]());
@@ -1810,13 +1910,16 @@ export function buildArmadaHtml(
       const characterRoot = new THREE.Group();
       characterRoot.visible = false;
       scene.add(characterRoot);
-      const contactShadow = makeShadow(kind === 'zezen' ? 0.78 : 1.0, kind === 'zezen' ? 0.78 : 1.0);
+      const contactShadow = makeShadow(
+        kind === 'zezen' ? 0.78 : kind === 'dekdun' ? 0.86 : kind === 'omyek' ? 1.22 : 1.0,
+        kind === 'zezen' ? 0.78 : kind === 'dekdun' ? 0.86 : kind === 'omyek' ? 1.22 : 1.0,
+      );
       contactShadow.visible = false;
-      const buildFn = kind === 'bayu' ? () => {
-        ${crewSnippets.bayuSnippet}
+      const buildFn = kind === ${JSON.stringify(crewSnippets.firstKind)} ? () => {
+        ${crewSnippets.firstSnippet}
         return { hipsGroup, spineGroup, torsoGroup, neckGroup, headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush, leftArm: buildArm(1), rightArm: buildArm(-1), leftLeg: buildLeg(1), rightLeg: buildLeg(-1), shoulderY, breathSpeed, breathSlowSpeed, swayAmp };
       } : () => {
-        ${crewSnippets.zezenSnippet}
+        ${crewSnippets.secondSnippet}
         return { hipsGroup, spineGroup, torsoGroup, neckGroup, headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush, leftArm: buildArm(1), rightArm: buildArm(-1), leftLeg: buildLeg(1), rightLeg: buildLeg(-1), shoulderY, breathSpeed, breathSlowSpeed, swayAmp };
       };
       const parts = buildFn();
@@ -1875,9 +1978,11 @@ export function buildArmadaHtml(
             parts.rightLeg.hipJoint.rotation.set(-1.48, 0, -0.04); parts.rightLeg.kneeJoint.rotation.set(1.42, 0, 0); parts.rightLeg.ankleJoint.rotation.set(-0.08, 0, 0);
           } else {
             const walking = pose === 'walk', waving = pose === 'wave';
-            const sw = walking ? Math.sin(elapsed * (kind === 'zezen' ? 7.4 : 6.4)) : 0;
-            const cw = walking ? Math.cos(elapsed * (kind === 'zezen' ? 7.4 : 6.4)) : 0;
-            characterRoot.position.y = walking ? Math.max(-0.02, Math.abs(cw) * (kind === 'zezen' ? 0.072 : 0.095) - 0.02) : b * 0.012;
+            const walkRate = kind === 'zezen' ? 7.4 : kind === 'dekdun' ? 7.05 : kind === 'omyek' ? 5.9 : 6.4;
+            const walkBob = kind === 'zezen' ? 0.072 : kind === 'dekdun' ? 0.084 : kind === 'omyek' ? 0.105 : 0.095;
+            const sw = walking ? Math.sin(elapsed * walkRate) : 0;
+            const cw = walking ? Math.cos(elapsed * walkRate) : 0;
+            characterRoot.position.y = walking ? Math.max(-0.02, Math.abs(cw) * walkBob - 0.02) : b * 0.012;
             parts.hipsGroup.position.x = bs * parts.swayAmp;
             parts.hipsGroup.rotation.set(0, walking ? sw * 0.14 : 0, walking ? cw * 0.04 : bs * 0.02);
             parts.spineGroup.rotation.set(walking ? 0.08 : b * 0.02, walking ? -sw * 0.16 : 0, -bs * 0.02);
@@ -1899,50 +2004,53 @@ export function buildArmadaHtml(
     const isRobotVehicle = TARGET === 'robot';
     const cockpitParent = isRobotVehicle ? vehicleRig.spineGroup : vehicleRig.shipPivot;
     const setCockpitOpen = (open) => isRobotVehicle ? vehicleRig.setForceHatchOpen(open) : vehicleRig.setForceCanopyOpen(open);
-    const getVehicleY = () => isRobotVehicle ? vehicleRig.hipsGroup.position.y : vehicleRig.shipPivot.position.y;
-    const vehicleBaseY = isRobotVehicle ? 2.58 : 0;
-    const bayuCrew = makeCrewMember('bayu');
-    const zezenCrew = makeCrewMember('zezen');
-    let boarding = 'hidden', cockpitMode = false, lastVehicleY = getVehicleY();
+    const getVehicleY = () => isRobotVehicle ? vehicleRig.hipsGroup.position.y * ROBOT_SCALE : vehicleRig.shipPivot.position.y * ROKET_SCALE;
+    const vehicleBaseY = isRobotVehicle ? 2.58 * ROBOT_SCALE : 0;
+    const crewA = makeCrewMember(${JSON.stringify(crewSnippets.firstKind)});
+    const crewB = makeCrewMember(${JSON.stringify(crewSnippets.secondKind)});
+    let boarding = isRobotVehicle ? 'inside' : 'hidden', cockpitMode = false, lastVehicleY = getVehicleY();
     const extPos = new THREE.Vector3(${meta.camPos.join(', ')}), extTarget = new THREE.Vector3(${meta.camTarget.join(', ')});
-    const inPos = isRobotVehicle ? new THREE.Vector3(1.1, 4.18, 3.05) : new THREE.Vector3(1.55, 2.08, 2.15);
-    const inTarget = isRobotVehicle ? new THREE.Vector3(0, 3.92, 0.22) : new THREE.Vector3(0, 1.24, -0.05);
-    const cockpitMinDist = isRobotVehicle ? 1.1 : 0.9;
+    const inPos = isRobotVehicle ? new THREE.Vector3(1.1 * ROBOT_SCALE, 4.18 * ROBOT_SCALE, 3.05 * ROBOT_SCALE) : new THREE.Vector3(1.55 * ROKET_SCALE, 2.08 * ROKET_SCALE, 2.15 * ROKET_SCALE);
+    const inTarget = isRobotVehicle ? new THREE.Vector3(0, 3.92 * ROBOT_SCALE, 0.22 * ROBOT_SCALE) : new THREE.Vector3(0, 1.24 * ROKET_SCALE, -0.05 * ROKET_SCALE);
+    const cockpitMinDist = isRobotVehicle ? 1.1 * ROBOT_SCALE : 0.9 * ROKET_SCALE;
     const btnSeat = document.getElementById('btnSeat'), btnExit = document.getElementById('btnExit'), btnCockpit = document.getElementById('btnCockpit');
 
     function syncCrew() {
       if (boarding === 'inside') {
-        if (bayuCrew.root.parent !== cockpitParent) cockpitParent.add(bayuCrew.root);
-        if (zezenCrew.root.parent !== cockpitParent) cockpitParent.add(zezenCrew.root);
-        bayuCrew.root.visible = true; bayuCrew.contactShadow.visible = false;
-        zezenCrew.root.visible = true; zezenCrew.contactShadow.visible = false;
+        if (crewA.root.parent !== cockpitParent) cockpitParent.add(crewA.root);
+        if (crewB.root.parent !== cockpitParent) cockpitParent.add(crewB.root);
+        crewA.root.visible = true; crewA.contactShadow.visible = false;
+        crewB.root.visible = true; crewB.contactShadow.visible = false;
         if (isRobotVehicle) {
-          bayuCrew.root.scale.setScalar(0.4); bayuCrew.root.position.set(-0.38, 0.374, 0.24); bayuCrew.root.rotation.set(0, 0, 0);
-          zezenCrew.root.scale.setScalar(0.43); zezenCrew.root.position.set(0.38, 0.51, 0.26); zezenCrew.root.rotation.set(0, 0, 0);
+          const s = 1 / ROBOT_SCALE;
+          crewA.root.scale.setScalar(s); crewA.root.position.set(-0.38, 0.49, 0.24); crewA.root.rotation.set(0, 0, 0);
+          crewB.root.scale.setScalar(s); crewB.root.position.set(0.38, 0.365, 0.24); crewB.root.rotation.set(0, 0, 0);
         } else {
-          bayuCrew.root.scale.setScalar(0.46); bayuCrew.root.position.set(0, 0.312, 0.46); bayuCrew.root.rotation.set(0, 0, 0);
-          zezenCrew.root.scale.setScalar(0.5); zezenCrew.root.position.set(0, 0.545, -0.74); zezenCrew.root.rotation.set(0, 0, 0);
+          const s = 1 / ROKET_SCALE;
+          crewA.root.scale.setScalar(s); crewA.root.position.set(0, 0.307, 0.46); crewA.root.rotation.set(0, 0, 0);
+          crewB.root.scale.setScalar(s); crewB.root.position.set(0, 0.568, -0.74); crewB.root.rotation.set(0, 0, 0);
         }
       } else if (boarding === 'outside') {
-        if (bayuCrew.root.parent !== scene) scene.add(bayuCrew.root);
-        if (zezenCrew.root.parent !== scene) scene.add(zezenCrew.root);
-        bayuCrew.root.scale.setScalar(1); zezenCrew.root.scale.setScalar(1);
+        if (crewA.root.parent !== scene) scene.add(crewA.root);
+        if (crewB.root.parent !== scene) scene.add(crewB.root);
+        crewA.root.scale.setScalar(1); crewB.root.scale.setScalar(1);
         if (isRobotVehicle) {
-          bayuCrew.root.position.set(-2.15, 0, 2.25); bayuCrew.root.rotation.set(0, 0.28, 0);
-          zezenCrew.root.position.set(-1.05, 0, 2.65); zezenCrew.root.rotation.set(0, 0.14, 0);
+          crewA.root.position.set(-5.2, 0, 5.2); crewA.root.rotation.set(0, 0.28, 0);
+          crewB.root.position.set(-3.5, 0, 5.8); crewB.root.rotation.set(0, 0.14, 0);
         } else {
-          bayuCrew.root.position.set(-2.35, 0, 2.95); bayuCrew.root.rotation.set(0, 0.32, 0);
-          zezenCrew.root.position.set(-1.25, 0, 3.25); zezenCrew.root.rotation.set(0, 0.16, 0);
+          crewA.root.position.set(-4.8, 0, 6.2); crewA.root.rotation.set(0, 0.32, 0);
+          crewB.root.position.set(-3.3, 0, 6.7); crewB.root.rotation.set(0, 0.16, 0);
         }
-        bayuCrew.root.visible = true; bayuCrew.contactShadow.visible = true;
-        zezenCrew.root.visible = true; zezenCrew.contactShadow.visible = true;
+        crewA.root.visible = true; crewA.contactShadow.visible = true;
+        crewB.root.visible = true; crewB.contactShadow.visible = true;
       } else {
-        bayuCrew.root.visible = bayuCrew.contactShadow.visible = false;
-        zezenCrew.root.visible = zezenCrew.contactShadow.visible = false;
+        crewA.root.visible = crewA.contactShadow.visible = false;
+        crewB.root.visible = crewB.contactShadow.visible = false;
       }
       btnSeat.classList.toggle('active', boarding === 'inside');
       btnExit.classList.toggle('active', boarding === 'outside');
     }
+    syncCrew();
     btnSeat.addEventListener('click', () => { boarding = 'inside'; syncCrew(); });
     btnExit.addEventListener('click', () => { boarding = 'outside'; syncCrew(); });
     btnCockpit.addEventListener('click', () => {
@@ -1958,6 +2066,20 @@ export function buildArmadaHtml(
       defaultTarget.copy(cockpitMode ? inTarget : extTarget); defaultTarget.y += yOff;
       camReset = true;
     });
+    if (isRobotVehicle) {
+      const btnCombat = document.getElementById('btnCombat'), btnShield = document.getElementById('btnShield');
+      let combatOn = false, shieldOn = false;
+      btnCombat?.addEventListener('click', () => {
+        combatOn = !combatOn;
+        vehicleRig.setCombatMode(combatOn);
+        btnCombat.classList.toggle('active', combatOn);
+      });
+      btnShield?.addEventListener('click', () => {
+        shieldOn = !shieldOn;
+        vehicleRig.setShieldActive(shieldOn);
+        btnShield.classList.toggle('active', shieldOn);
+      });
+    }
 
     function updateScene(dt, elapsedTime) {
       for (const r of activeRigs) r.update(dt, elapsedTime, currentPose);
@@ -1965,8 +2087,8 @@ export function buildArmadaHtml(
         const vy = getVehicleY(), dy = vy - lastVehicleY; lastVehicleY = vy;
         if (Math.abs(dy) > 0.0001) { camera.position.y += dy; controls.target.y += dy; defaultPos.y += dy; defaultTarget.y += dy; }
       } else { lastVehicleY = getVehicleY(); }
-      bayuCrew.update(dt, elapsedTime, boarding === 'inside', currentPose);
-      zezenCrew.update(dt, elapsedTime, boarding === 'inside', currentPose);
+      crewA.update(dt, elapsedTime, boarding === 'inside', currentPose);
+      crewB.update(dt, elapsedTime, boarding === 'inside', currentPose);
     }`
         : `
     function updateScene(dt, elapsedTime) {

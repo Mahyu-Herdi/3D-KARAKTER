@@ -61,6 +61,8 @@ export interface CharacterController {
   setAutoCycle: (auto: boolean) => void;
   setShipBoarding?: (state: ShipBoardingState) => void;
   setShipCameraMode?: (mode: ShipCameraMode) => void;
+  setRobotCombatMode?: (enabled: boolean) => void;
+  setRobotShieldActive?: (enabled: boolean) => void;
   resetCamera: () => void;
   dispose: () => void;
 }

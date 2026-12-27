@@ -28,6 +28,8 @@ export default function App() {
   const [autoCycle, setAutoCycle] = useState(false);
   const [shipBoarding, setShipBoarding] = useState<ShipBoardingState>('hidden');
   const [shipCameraMode, setShipCameraMode] = useState<ShipCameraMode>('exterior');
+  const [robotCombatMode, setRobotCombatMode] = useState(false);
+  const [robotShieldActive, setRobotShieldActive] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
@@ -95,6 +97,10 @@ export default function App() {
     if (id !== activeCharacter) {
       setShipBoarding('hidden');
       setShipCameraMode('exterior');
+      if (id !== 'robot') {
+        setRobotCombatMode(false);
+        setRobotShieldActive(false);
+      }
     }
     controllerRef.current?.setActiveCharacter(id);
   };
@@ -107,6 +113,22 @@ export default function App() {
   const handleShipCameraModeChange = (next: ShipCameraMode) => {
     setShipCameraMode(next);
     controllerRef.current?.setShipCameraMode?.(next);
+  };
+
+  const handleRobotCombatToggle = () => {
+    setRobotCombatMode((prev) => {
+      const next = !prev;
+      controllerRef.current?.setRobotCombatMode?.(next);
+      return next;
+    });
+  };
+
+  const handleRobotShieldToggle = () => {
+    setRobotShieldActive((prev) => {
+      const next = !prev;
+      controllerRef.current?.setRobotShieldActive?.(next);
+      return next;
+    });
   };
 
   const handleExpression = (expr: Expression) => {
@@ -268,6 +290,8 @@ export default function App() {
         autoCycle={autoCycle}
         shipBoarding={shipBoarding}
         shipCameraMode={shipCameraMode}
+        robotCombatMode={robotCombatMode}
+        robotShieldActive={robotShieldActive}
         collapsed={collapsed}
         onCharacterChange={handleCharacterChange}
         onExpressionChange={handleExpression}
@@ -277,6 +301,8 @@ export default function App() {
         onAutoCycleToggle={handleAutoCycleToggle}
         onShipBoardingChange={handleShipBoardingChange}
         onShipCameraModeChange={handleShipCameraModeChange}
+        onRobotCombatToggle={handleRobotCombatToggle}
+        onRobotShieldToggle={handleRobotShieldToggle}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
         onDownloadCharacterHtml={handleDownloadCharacterHtml}
       />

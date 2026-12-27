@@ -10,9 +10,11 @@ import {
   MessageSquare,
   Moon,
   RefreshCw,
+  Shield,
   SlidersHorizontal,
   Sun,
   Sunset,
+  Swords,
   X,
 } from 'lucide-react';
 import {
@@ -44,6 +46,8 @@ interface ControlDockProps {
   autoCycle: boolean;
   shipBoarding: ShipBoardingState;
   shipCameraMode: ShipCameraMode;
+  robotCombatMode: boolean;
+  robotShieldActive: boolean;
   collapsed: boolean;
   onCharacterChange: (id: CharacterId) => void;
   onExpressionChange: (expr: Expression) => void;
@@ -53,6 +57,8 @@ interface ControlDockProps {
   onAutoCycleToggle: () => void;
   onShipBoardingChange: (state: ShipBoardingState) => void;
   onShipCameraModeChange: (mode: ShipCameraMode) => void;
+  onRobotCombatToggle: () => void;
+  onRobotShieldToggle: () => void;
   onToggleCollapse: () => void;
   onDownloadCharacterHtml: (target: DownloadableHtmlId) => void;
 }
@@ -66,6 +72,8 @@ export function ControlDock({
   autoCycle,
   shipBoarding,
   shipCameraMode,
+  robotCombatMode,
+  robotShieldActive,
   collapsed,
   onCharacterChange,
   onExpressionChange,
@@ -75,6 +83,8 @@ export function ControlDock({
   onAutoCycleToggle,
   onShipBoardingChange,
   onShipCameraModeChange,
+  onRobotCombatToggle,
+  onRobotShieldToggle,
   onToggleCollapse,
   onDownloadCharacterHtml,
 }: ControlDockProps) {
@@ -368,6 +378,36 @@ export function ControlDock({
                   )}
                   <span>{shipCameraMode === 'cockpit' ? 'Lihat Luar' : 'Lihat Dalam'}</span>
                 </button>
+                {activeCharacter === 'robot' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onRobotCombatToggle}
+                      aria-pressed={robotCombatMode}
+                      className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                        robotCombatMode
+                          ? 'bg-[#c82328] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                      }`}
+                    >
+                      <Swords className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                      <span>Bertarung</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onRobotShieldToggle}
+                      aria-pressed={robotShieldActive}
+                      className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                        robotShieldActive
+                          ? 'bg-[#0891b2] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                      }`}
+                    >
+                      <Shield className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                      <span>Perisai</span>
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -585,7 +625,7 @@ export function ControlDock({
                     aria-pressed={shipBoarding === 'inside'}
                     title={
                       activeCharacter === 'robot'
-                        ? 'Tempatkan Bayu & Zezen duduk di dalam kokpit robot'
+                        ? 'Tempatkan Dek Dun & Om Yek duduk di dalam kokpit robot'
                         : 'Tempatkan Bayu & Zezen duduk di dalam pesawat'
                     }
                     className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
@@ -603,7 +643,7 @@ export function ControlDock({
                     aria-pressed={shipBoarding === 'outside'}
                     title={
                       activeCharacter === 'robot'
-                        ? 'Turunkan Bayu & Zezen ke samping robot'
+                        ? 'Turunkan Dek Dun & Om Yek ke samping robot'
                         : 'Turunkan Bayu & Zezen ke samping pesawat'
                     }
                     className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
@@ -644,6 +684,45 @@ export function ControlDock({
                     <span>{shipCameraMode === 'cockpit' ? 'Lihat Luar' : 'Lihat Dalam'}</span>
                   </button>
                 </div>
+                {activeCharacter === 'robot' && (
+                  <>
+                    <div className="h-5 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
+                    <div
+                      role="group"
+                      aria-label="Mode bertarung dan perisai robot"
+                      className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
+                    >
+                      <button
+                        type="button"
+                        onClick={onRobotCombatToggle}
+                        aria-pressed={robotCombatMode}
+                        title="Aktifkan kuda-kuda dan tebasan pedang robot"
+                        className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                          robotCombatMode
+                            ? 'bg-[#c82328] text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                        }`}
+                      >
+                        <Swords className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                        <span>Bertarung</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onRobotShieldToggle}
+                        aria-pressed={robotShieldActive}
+                        title="Aktifkan perisai energi di lengan kiri robot"
+                        className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                          robotShieldActive
+                            ? 'bg-[#0891b2] text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                        }`}
+                      >
+                        <Shield className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                        <span>Perisai</span>
+                      </button>
+                    </div>
+                  </>
+                )}
               </>
             )}
             {activeArmadaItem && (
