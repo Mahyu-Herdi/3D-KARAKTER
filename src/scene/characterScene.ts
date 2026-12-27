@@ -247,7 +247,7 @@ interface LegRig {
 }
 
 interface CharacterRig {
-  id: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'budi' | 'nekdin';
+  id: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'budi' | 'nekdin' | 'cekdan' | 'walimah';
   root: THREE.Group;
   contactShadow: THREE.Mesh;
   hipsGroup: THREE.Group;
@@ -661,6 +661,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (id === 'omyek') return [omyekCamPos, omyekTarget];
     if (id === 'budi') return [budiCamPos, budiTarget];
     if (id === 'nekdin') return [soloCamPos, soloTarget];
+    if (id === 'cekdan') return [soloCamPos, soloTarget];
+    if (id === 'walimah') return [soloCamPos, soloTarget];
     if (id === 'scoopy') return [scoopyCamPos, scoopyTarget];
     return [soloCamPos, soloTarget];
   };
@@ -3126,6 +3128,575 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     };
   }
 
+  // =========================================================================
+  // KARAKTER 8: CEK DAN (Tinggi se-Bayu, jersey bola merah-putih-hitam no 10 RAMADAN)
+  // =========================================================================
+  function buildCekDan(): CharacterRig {
+    const root = new THREE.Group();
+    root.name = 'Character_CekDan';
+    scene.add(root);
+
+    const contactShadow = makeContactShadow();
+
+    // Jersey depan: merah-putih-hitam dengan strip geometris sporty & nomor 10 di dada
+    const jerseyFrontCanvas = document.createElement('canvas');
+    jerseyFrontCanvas.width = 512;
+    jerseyFrontCanvas.height = 512;
+    const jfc = jerseyFrontCanvas.getContext('2d');
+    if (jfc) {
+      jfc.fillStyle = '#c82028';
+      jfc.fillRect(0, 0, 512, 512);
+      // Panel bahu hitam & garis chevron putih-hitam dinamis
+      jfc.fillStyle = '#181a1e';
+      jfc.fillRect(0, 0, 512, 86);
+      jfc.beginPath();
+      jfc.moveTo(0, 320);
+      jfc.lineTo(512, 200);
+      jfc.lineTo(512, 310);
+      jfc.lineTo(0, 430);
+      jfc.closePath();
+      jfc.fill();
+      jfc.fillStyle = '#f5f6f8';
+      jfc.beginPath();
+      jfc.moveTo(0, 290);
+      jfc.lineTo(512, 170);
+      jfc.lineTo(512, 212);
+      jfc.lineTo(0, 332);
+      jfc.closePath();
+      jfc.fill();
+      // List sisi putih
+      jfc.fillStyle = '#f5f6f8';
+      jfc.fillRect(0, 0, 24, 512);
+      jfc.fillRect(488, 0, 24, 512);
+      // Emblem klub kecil di dada kiri (kanan pemirsa)
+      jfc.fillStyle = '#181a1e';
+      jfc.strokeStyle = '#f5f6f8';
+      jfc.lineWidth = 6;
+      jfc.beginPath();
+      jfc.arc(366, 134, 28, 0, Math.PI * 2);
+      jfc.fill();
+      jfc.stroke();
+      jfc.fillStyle = '#d92832';
+      jfc.beginPath();
+      jfc.arc(366, 134, 14, 0, Math.PI * 2);
+      jfc.fill();
+      // Nomor dada 10 tegas
+      jfc.textAlign = 'center';
+      jfc.textBaseline = 'middle';
+      jfc.font = '900 132px "Plus Jakarta Sans", sans-serif';
+      jfc.lineWidth = 14;
+      jfc.strokeStyle = '#14161a';
+      jfc.strokeText('10', 256, 280);
+      jfc.fillStyle = '#ffffff';
+      jfc.fillText('10', 256, 280);
+    }
+    const jerseyFrontTex = trackTex(new THREE.CanvasTexture(jerseyFrontCanvas));
+    jerseyFrontTex.colorSpace = THREE.SRGBColorSpace;
+    jerseyFrontTex.anisotropy = maxAniso;
+
+    // Jersey punggung: merah-putih-hitam + nama RAMADAN + nomor besar 10
+    const jerseyBackCanvas = document.createElement('canvas');
+    jerseyBackCanvas.width = 512;
+    jerseyBackCanvas.height = 512;
+    const jbc = jerseyBackCanvas.getContext('2d');
+    if (jbc) {
+      jbc.fillStyle = '#c82028';
+      jbc.fillRect(0, 0, 512, 512);
+      jbc.fillStyle = '#181a1e';
+      jbc.fillRect(0, 0, 512, 76);
+      jbc.fillStyle = '#f5f6f8';
+      jbc.fillRect(0, 76, 512, 16);
+      // List sisi putih
+      jbc.fillRect(0, 0, 24, 512);
+      jbc.fillRect(488, 0, 24, 512);
+      // Aksen hitam bawah punggung
+      jbc.fillStyle = '#181a1e';
+      jbc.fillRect(0, 446, 512, 66);
+      // Nama punggung RAMADAN
+      jbc.textAlign = 'center';
+      jbc.textBaseline = 'middle';
+      jbc.font = '800 66px "Plus Jakarta Sans", sans-serif';
+      jbc.lineWidth = 10;
+      jbc.strokeStyle = '#14161a';
+      jbc.strokeText('RAMADAN', 256, 152);
+      jbc.fillStyle = '#ffffff';
+      jbc.fillText('RAMADAN', 256, 152);
+      // Nomor punggung besar 10
+      jbc.font = '900 220px "Plus Jakarta Sans", sans-serif';
+      jbc.lineWidth = 16;
+      jbc.strokeStyle = '#14161a';
+      jbc.strokeText('10', 256, 316);
+      jbc.fillStyle = '#ffffff';
+      jbc.fillText('10', 256, 316);
+    }
+    const jerseyBackTex = trackTex(new THREE.CanvasTexture(jerseyBackCanvas));
+    jerseyBackTex.colorSpace = THREE.SRGBColorSpace;
+    jerseyBackTex.anisotropy = maxAniso;
+
+    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#dfaa86', 4, 128, maxAniso, 21101, 'skin')), roughness: 0.56, envMapIntensity: 0.65 }));
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xc48a65, roughness: 0.62, envMapIntensity: 0.55 }));
+    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#191a1f', 8, 128, maxAniso, 21317, 'hair')), bumpMap: bumpHair, bumpScale: 0.018, roughness: 0.66 }));
+    const matHairHi = trackMat(new THREE.MeshStandardMaterial({ color: 0x2f323b, roughness: 0.62 }));
+    const matJerseyRed = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#c82028', 6, 128, maxAniso, 21503, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.015, roughness: 0.78 }));
+    const matJerseyBlack = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#1a1c21', 5, 128, maxAniso, 21611, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.014, roughness: 0.82 }));
+    const matJerseyWhite = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f4f5f7', 3, 128, maxAniso, 21737, 'fabric')), roughness: 0.82 }));
+    const matJerseyFrontPrint = trackMat(new THREE.MeshStandardMaterial({ map: jerseyFrontTex, bumpMap: bumpFabric, bumpScale: 0.01, roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    const matJerseyBackPrint = trackMat(new THREE.MeshStandardMaterial({ map: jerseyBackTex, bumpMap: bumpFabric, bumpScale: 0.01, roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    const matWatchWhite = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7f8fa, roughness: 0.32, metalness: 0.08 }));
+    const matWatchDial = trackMat(new THREE.MeshStandardMaterial({ color: 0x1b222c, roughness: 0.18, metalness: 0.35 }));
+    const matCargo = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#1d1f24', 6, 128, maxAniso, 21911, 'denim')), bumpMap: bumpDenim, bumpScale: 0.022, roughness: 0.80 }));
+    const matCargoDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x111216, roughness: 0.86 }));
+    const matShoeWhite = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f6f7f9', 3, 128, maxAniso, 22103, 'rubber')), bumpMap: bumpRubber, bumpScale: 0.012, roughness: 0.42 }));
+    const matShoeTrim = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9dee5, roughness: 0.48 }));
+    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x261d17, roughness: 0.14, metalness: 0.1 }));
+    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x1b1c20, roughness: 0.8 }));
+    const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xe47e73, transparent: true, opacity: EXPRESSION_PRESETS.normal.blushOpacity, depthWrite: false }));
+
+    // Tinggi persis se-Bayu (hipsGroup.y = 1.12)
+    const hipsGroup = new THREE.Group();
+    hipsGroup.position.set(0, 1.12, 0);
+    root.add(hipsGroup);
+    addBox(hipsGroup, 0.88, 0.24, 0.50, matCargo, 0, 0.04, 0, 0.03, true);
+    addBox(hipsGroup, 0.91, 0.085, 0.53, matCargoDark, 0, 0.11, 0, 0.015, true);
+    addBox(hipsGroup, 0.14, 0.10, 0.04, matShoeTrim, 0, 0.11, 0.275, 0.01);
+    addBox(hipsGroup, 0.07, 0.055, 0.05, matCargoDark, 0, 0.11, 0.278);
+    // Back pockets celana kargo hitam
+    addBox(hipsGroup, 0.22, 0.14, 0.032, matCargoDark, -0.21, 0.035, -0.254, 0.008);
+    addBox(hipsGroup, 0.22, 0.14, 0.032, matCargoDark, 0.21, 0.035, -0.254, 0.008);
+
+    const spineGroup = new THREE.Group();
+    spineGroup.position.set(0, 0.16, 0);
+    hipsGroup.add(spineGroup);
+
+    const torsoGroup = new THREE.Group();
+    spineGroup.add(torsoGroup);
+    // Jersey bola atletis merah-putih-hitam
+    addBox(torsoGroup, 1.00, 0.90, 0.56, matJerseyRed, 0, 0.44, 0, 0.055, true);
+    // Panel bahu hitam + list putih
+    addBox(torsoGroup, 1.01, 0.15, 0.575, matJerseyBlack, 0, 0.82, 0, 0.035, true);
+    addBox(torsoGroup, 1.015, 0.042, 0.582, matJerseyWhite, 0, 0.735, 0, 0.012);
+    // Kelim bawah jersey hitam-putih
+    addBox(torsoGroup, 1.015, 0.068, 0.578, matJerseyBlack, 0, 0.02, 0, 0.018, true);
+    // Kerah V/crew sporty hitam-putih-merah
+    addBox(torsoGroup, 0.44, 0.075, 0.40, matJerseyBlack, 0, 0.895, 0.02, 0.022, true);
+    addBox(torsoGroup, 0.36, 0.035, 0.34, matJerseyWhite, 0, 0.915, 0.03, 0.012);
+
+    // Panel grafis depan (merah-putih-hitam + nomor 10)
+    const frontGeo = trackGeo(new THREE.PlaneGeometry(0.90, 0.82));
+    const frontMesh = new THREE.Mesh(frontGeo, matJerseyFrontPrint);
+    frontMesh.position.set(0, 0.445, 0.283);
+    frontMesh.castShadow = false;
+    frontMesh.receiveShadow = true;
+    torsoGroup.add(frontMesh);
+
+    // Panel grafis belakang (RAMADAN + 10 besar)
+    const backGeo = trackGeo(new THREE.PlaneGeometry(0.90, 0.82));
+    const backMesh = new THREE.Mesh(backGeo, matJerseyBackPrint);
+    backMesh.position.set(0, 0.445, -0.283);
+    backMesh.rotation.y = Math.PI;
+    backMesh.castShadow = false;
+    backMesh.receiveShadow = true;
+    torsoGroup.add(backMesh);
+
+    const neckGroup = new THREE.Group();
+    neckGroup.position.set(0, 0.89, 0);
+    spineGroup.add(neckGroup);
+    addBox(neckGroup, 0.34, 0.20, 0.34, matSkinDark, 0, 0.08, 0, 0.03, true);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.15, 0);
+    neckGroup.add(headGroup);
+    addBox(headGroup, 0.96, 0.94, 0.90, matSkin, 0, 0.47, 0, 0.08, true);
+    addBox(headGroup, 0.11, 0.22, 0.14, matSkin, 0.50, 0.43, -0.02, 0.025, true);
+    addBox(headGroup, 0.04, 0.12, 0.07, matSkinDark, 0.535, 0.43, -0.01, 0.01);
+    addBox(headGroup, 0.11, 0.22, 0.14, matSkin, -0.50, 0.43, -0.02, 0.025, true);
+    addBox(headGroup, 0.04, 0.12, 0.07, matSkinDark, -0.535, 0.43, -0.01, 0.01);
+
+    // Rambut cepak mekar: samping & belakang pendek rapi (cepak), atas mengembang mekar bervolume
+    addBox(headGroup, 1.06, 0.22, 0.96, matHair, 0, 0.94, -0.01, 0.045, true);
+    // Mahkota mekar melebar & bertekstur di atas kepala
+    addBox(headGroup, 1.12, 0.17, 0.88, matHair, 0, 1.05, -0.02, 0.04, true);
+    addBox(headGroup, 0.92, 0.13, 0.72, matHairHi, 0, 1.13, -0.01, 0.035, true);
+    addBox(headGroup, 0.36, 0.10, 0.34, matHairHi, -0.24, 1.15, 0.12, 0.025);
+    addBox(headGroup, 0.36, 0.10, 0.34, matHair, 0.24, 1.15, 0.08, 0.025);
+    // Poni cepak pendek mekar di dahi (aman tidak menutupi alis/mata)
+    addBox(headGroup, 0.88, 0.11, 0.16, matHair, 0, 0.87, 0.42, 0.022);
+    // Sisi cepak pendek tipis dekat telinga & tengkuk
+    addBox(headGroup, 0.98, 0.50, 0.14, matHair, 0, 0.64, -0.43, 0.03, true);
+    addBox(headGroup, 0.075, 0.28, 0.48, matHair, 0.47, 0.70, -0.16, 0.018);
+    addBox(headGroup, 0.075, 0.28, 0.48, matHair, -0.47, 0.70, -0.16, 0.018);
+
+    const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
+
+    // Lengan jersey bola merah-putih-hitam + jam tangan putih di pergelangan kiri
+    const buildArm = (side: 1 | -1): ArmRig => {
+      const shoulderGroup = new THREE.Group();
+      shoulderGroup.position.set(side * 0.67, 0.78, 0);
+      spineGroup.add(shoulderGroup);
+      // Lengan jersey hitam-merah + ban ujung putih-hitam
+      addBox(shoulderGroup, 0.33, 0.33, 0.35, matJerseyBlack, 0, -0.12, 0, 0.042, true);
+      addBox(shoulderGroup, 0.34, 0.16, 0.36, matJerseyRed, 0, -0.22, 0, 0.035, true);
+      addBox(shoulderGroup, 0.348, 0.045, 0.368, matJerseyWhite, 0, -0.30, 0, 0.012);
+      addBox(shoulderGroup, 0.265, 0.11, 0.265, matSkin, 0, -0.365, 0, 0.028, true);
+
+      const elbowGroup = new THREE.Group();
+      elbowGroup.position.set(0, -0.39, 0);
+      shoulderGroup.add(elbowGroup);
+      addBox(elbowGroup, 0.255, 0.32, 0.255, matSkin, 0, -0.15, 0, 0.036, true);
+      // Jam tangan putih di pergelangan tangan kiri (side === 1)
+      if (side === 1) {
+        addBox(elbowGroup, 0.278, 0.068, 0.278, matWatchWhite, 0, -0.305, 0, 0.014, true);
+        addBox(elbowGroup, 0.045, 0.11, 0.115, matWatchWhite, 0.145, -0.305, 0, 0.012, true);
+        addBox(elbowGroup, 0.022, 0.082, 0.088, matWatchDial, 0.162, -0.305, 0, 0.005, false);
+        addBox(elbowGroup, 0.025, 0.024, 0.024, matWatchWhite, 0.152, -0.305, 0.065, 0.004, false);
+      } else {
+        addBox(elbowGroup, 0.23, 0.05, 0.23, matSkinDark, 0, -0.34, 0, 0.012);
+      }
+      addBox(elbowGroup, 0.255, 0.22, 0.255, matSkin, 0, -0.435, 0, 0.038, true);
+      addBox(elbowGroup, 0.09, 0.13, 0.095, matSkinDark, -side * 0.132, -0.405, 0.085, 0.02, true);
+      addBox(elbowGroup, 0.19, 0.028, 0.035, matSkinDark, 0, -0.49, 0.125, 0.008);
+      return { shoulderGroup, elbowGroup, shoulderY: 0.78 };
+    };
+
+    // Celana kargo hitam dengan kantong samping + sepatu putih bersih (grounding y = 0.000)
+    const buildLeg = (side: 1 | -1): LegRig => {
+      const hipJoint = new THREE.Group();
+      hipJoint.position.set(side * 0.22, -0.02, 0);
+      hipsGroup.add(hipJoint);
+      addBox(hipJoint, 0.37, 0.50, 0.39, matCargo, 0, -0.25, 0, 0.038, true);
+      // Kantong kargo besar di sisi paha kiri & kanan + tutup flap kantong
+      addBox(hipJoint, 0.085, 0.24, 0.27, matCargo, side * 0.195, -0.27, 0, 0.018, true);
+      addBox(hipJoint, 0.092, 0.055, 0.28, matCargoDark, side * 0.198, -0.17, 0, 0.01);
+      addBox(hipJoint, 0.38, 0.05, 0.40, matCargoDark, 0, -0.465, 0, 0.012);
+      const kneeJoint = new THREE.Group();
+      kneeJoint.position.set(0, -0.50, 0);
+      hipJoint.add(kneeJoint);
+      addBox(kneeJoint, 0.345, 0.42, 0.365, matCargo, 0, -0.21, 0, 0.035, true);
+      // Ujung celana kargo hitam di atas sepatu
+      addBox(kneeJoint, 0.365, 0.075, 0.385, matCargoDark, 0, -0.378, 0, 0.016, true);
+      const ankleJoint = new THREE.Group();
+      ankleJoint.position.set(0, -0.42, 0);
+      kneeJoint.add(ankleJoint);
+      // Sepatu putih bersih
+      addBox(ankleJoint, 0.34, 0.125, 0.47, matShoeWhite, 0, -0.055, 0.045, 0.028, true);
+      addBox(ankleJoint, 0.355, 0.075, 0.12, matShoeTrim, 0, -0.045, -0.145, 0.015);
+      addBox(ankleJoint, 0.348, 0.08, 0.16, matShoeWhite, 0, -0.078, 0.24, 0.02);
+      addBox(ankleJoint, 0.18, 0.028, 0.18, matShoeWhite, 0, 0.012, 0.11, 0.008);
+      addBox(ankleJoint, 0.20, 0.022, 0.04, matShoeTrim, 0, 0.026, 0.145, 0.006);
+      addBox(ankleJoint, 0.20, 0.022, 0.04, matShoeTrim, 0, 0.026, 0.08, 0.006);
+      addBox(ankleJoint, 0.375, 0.07, 0.54, matShoeWhite, 0, -0.145, 0.065, 0.018, true);
+      return { hipJoint, kneeJoint, ankleJoint };
+    };
+
+    return {
+      id: 'cekdan',
+      root,
+      contactShadow,
+      hipsGroup,
+      spineGroup,
+      torsoGroup,
+      neckGroup,
+      headGroup,
+      ...face,
+      matBlush,
+      leftArm: buildArm(1),
+      rightArm: buildArm(-1),
+      leftLeg: buildLeg(1),
+      rightLeg: buildLeg(-1),
+      faceState: { ...EXPRESSION_PRESETS.normal },
+      nextBlinkTimer: THREE.MathUtils.randFloat(2.3, 4.1),
+      blinkElapsed: -1,
+      blinkDoublePending: false,
+      blinkAmount: 0,
+      lookTimer: THREE.MathUtils.randFloat(1.7, 3.3),
+      targetHeadYaw: 0,
+      targetHeadPitch: 0,
+      targetGazeX: 0,
+      targetGazeY: 0,
+      headYaw: 0,
+      headPitch: 0,
+      gazeX: 0,
+      gazeY: 0,
+      talkBurstTimer: 0,
+      talkPause: false,
+      talkOpen: 0,
+      talkWidthScale: 1,
+      wWalk: 0,
+      wWave: 0,
+      walkPhase: 0.7,
+      wavePhase: 0.3,
+      phaseOffset: 6.4,
+      happyImpulse: 0,
+      surpriseImpulse: 0,
+      targetX: 0,
+      targetY: 0,
+      targetZ: 0,
+      targetRotY: 0,
+    };
+  }
+
+  // =========================================================================
+  // KARAKTER 9: WA LIMAH (nenek paruh baya perempuan agak bungkuk, berkacamata,
+  // kebaya maroon, selendang krem, kain batik sogan, rambut uban bersanggul)
+  // Grounded flush at y = 0.000
+  // =========================================================================
+  function buildWaLimah(): CharacterRig {
+    const root = new THREE.Group();
+    root.name = 'Character_WaLimah';
+    scene.add(root);
+
+    const contactShadow = makeContactShadow();
+
+    // Batik sogan tradisional coklat-emas untuk kain jarik panjang
+    const batikCanvas = document.createElement('canvas');
+    batikCanvas.width = 256;
+    batikCanvas.height = 256;
+    const btc = batikCanvas.getContext('2d');
+    if (btc) {
+      btc.fillStyle = '#462b1f';
+      btc.fillRect(0, 0, 256, 256);
+      // Garis diagonal parang lembut
+      btc.strokeStyle = 'rgba(196, 148, 86, 0.28)';
+      btc.lineWidth = 6;
+      for (let i = -256; i < 512; i += 32) {
+        btc.beginPath();
+        btc.moveTo(i, 0);
+        btc.lineTo(i + 256, 256);
+        btc.stroke();
+      }
+      // Motif ceplok bunga & titik cecek batik
+      for (let y = 16; y < 256; y += 32) {
+        for (let x = 16; x < 256; x += 32) {
+          btc.fillStyle = '#2a1810';
+          btc.beginPath();
+          btc.arc(x, y, 8, 0, Math.PI * 2);
+          btc.fill();
+          btc.fillStyle = '#c89b5e';
+          btc.beginPath();
+          btc.arc(x, y, 3.2, 0, Math.PI * 2);
+          btc.fill();
+          btc.fillStyle = 'rgba(230, 198, 142, 0.55)';
+          for (let a = 0; a < 4; a++) {
+            const ang = (a * Math.PI) / 2;
+            btc.fillRect(x + Math.cos(ang) * 7 - 1.5, y + Math.sin(ang) * 7 - 1.5, 3, 3);
+          }
+        }
+      }
+    }
+    const batikTex = trackTex(new THREE.CanvasTexture(batikCanvas));
+    batikTex.colorSpace = THREE.SRGBColorSpace;
+    batikTex.wrapS = THREE.RepeatWrapping;
+    batikTex.wrapT = THREE.RepeatWrapping;
+    batikTex.anisotropy = maxAniso;
+
+    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#c89775', 4, 128, maxAniso, 23101, 'skin')), roughness: 0.60, envMapIntensity: 0.56 }));
+    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xaa7856, roughness: 0.66, envMapIntensity: 0.5 }));
+    const matHairGray = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#9ea3a9', 8, 128, maxAniso, 23311, 'hair')), bumpMap: bumpHair, bumpScale: 0.015, roughness: 0.76 }));
+    const matHairDarkGray = trackMat(new THREE.MeshStandardMaterial({ color: 0x676c74, roughness: 0.80 }));
+    const matKebaya = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#7f3540', 7, 128, maxAniso, 23503, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.016, roughness: 0.84 }));
+    const matKebayaDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c232c, roughness: 0.88 }));
+    const matLace = trackMat(new THREE.MeshStandardMaterial({ color: 0xede1ce, roughness: 0.86 }));
+    const matShawl = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#d9c29c', 6, 128, maxAniso, 23719, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.014, roughness: 0.86 }));
+    const matShawlTrim = trackMat(new THREE.MeshStandardMaterial({ color: 0xb99d72, roughness: 0.88 }));
+    const matBatik = trackMat(new THREE.MeshStandardMaterial({ map: batikTex, bumpMap: bumpFabric, bumpScale: 0.018, roughness: 0.85 }));
+    const matBatikDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x2e1b13, roughness: 0.88 }));
+    const matGlasses = trackMat(new THREE.MeshStandardMaterial({ color: 0x422b1f, roughness: 0.32, metalness: 0.42 }));
+    const matSandal = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#472c21', 5, 128, maxAniso, 23909, 'rubber')), roughness: 0.60 }));
+    const matSandalSole = trackMat(new THREE.MeshStandardMaterial({ color: 0x241711, bumpMap: bumpRubber, bumpScale: 0.014, roughness: 0.72 }));
+    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x36241b, roughness: 0.16, metalness: 0.08 }));
+    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x8f949a, roughness: 0.82 }));
+    const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xdf8278, transparent: true, opacity: 0.24, depthWrite: false }));
+
+    // Pinggul (y = 1.01 -> grounding: 1.01 - 0.02 - 0.45 - 0.36 - 0.145 - 0.035 = 0.000)
+    const hipsGroup = new THREE.Group();
+    hipsGroup.position.set(0, 1.01, 0);
+    root.add(hipsGroup);
+    addBox(hipsGroup, 0.94, 0.26, 0.56, matBatik, 0, 0.02, 0, 0.038, true);
+    addBox(hipsGroup, 0.98, 0.10, 0.59, matKebayaDark, 0, 0.11, 0, 0.025, true);
+    // Wiru / lipatan depan kain batik
+    addBox(hipsGroup, 0.19, 0.26, 0.045, matBatikDark, 0.05, 0.0, 0.285, 0.012);
+
+    const spineGroup = new THREE.Group();
+    spineGroup.position.set(0, 0.15, 0);
+    hipsGroup.add(spineGroup);
+
+    const torsoGroup = new THREE.Group();
+    spineGroup.add(torsoGroup);
+    // Kebaya nenek paruh baya + kontur punggung agak membungkuk alami
+    addBox(torsoGroup, 0.92, 0.80, 0.52, matKebaya, 0, 0.39, 0.02, 0.054, true);
+    // Punggung atas sedikit membulat (memperkuat postur agak bungkuk)
+    addBox(torsoGroup, 0.84, 0.36, 0.15, matKebaya, 0, 0.57, -0.225, 0.055, true);
+    // Bawah kebaya melebar lembut (kutubaru / peplum kebaya)
+    addBox(torsoGroup, 0.98, 0.16, 0.58, matKebaya, 0, 0.01, 0.02, 0.035, true);
+    addBox(torsoGroup, 0.99, 0.035, 0.59, matLace, 0, -0.06, 0.02, 0.008);
+    // Bef / panel renda krem kebaya kutubaru + bros emas
+    addBox(torsoGroup, 0.24, 0.68, 0.048, matLace, 0, 0.41, 0.274, 0.014);
+    addBox(torsoGroup, 0.06, 0.66, 0.052, matKebayaDark, 0.145, 0.40, 0.274, 0.01);
+    addBox(torsoGroup, 0.06, 0.66, 0.052, matKebayaDark, -0.145, 0.40, 0.274, 0.01);
+    for (let i = 0; i < 3; i++) {
+      addBox(torsoGroup, 0.052, 0.052, 0.03, matBrass, 0, 0.26 + i * 0.16, 0.30, 0.01);
+    }
+    // Kerah kebaya rapi mengelilingi leher
+    addBox(torsoGroup, 0.48, 0.075, 0.38, matKebayaDark, 0, 0.78, 0.03, 0.02);
+
+    // Selendang krem lembut tersampir di bahu kiri ke samping pinggang
+    addBox(torsoGroup, 0.21, 0.10, 0.58, matShawl, 0.33, 0.79, 0.01, 0.026, true);
+    const shawlFront = addBox(torsoGroup, 0.17, 0.64, 0.05, matShawl, 0.28, 0.44, 0.295, 0.016, true);
+    shawlFront.rotation.z = -0.16;
+    const shawlBack = addBox(torsoGroup, 0.19, 0.54, 0.06, matShawl, 0.27, 0.48, -0.28, 0.016, true);
+    shawlBack.rotation.z = -0.12;
+    addBox(torsoGroup, 0.17, 0.05, 0.055, matShawlTrim, 0.33, 0.12, 0.298, 0.008);
+
+    // Leher condong sedikit ke depan mengikuti bungkuk halus
+    const neckGroup = new THREE.Group();
+    neckGroup.position.set(0, 0.81, 0.05);
+    spineGroup.add(neckGroup);
+    addBox(neckGroup, 0.31, 0.19, 0.31, matSkinDark, 0, 0.07, 0, 0.03, true);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.13, 0.02);
+    neckGroup.add(headGroup);
+    addBox(headGroup, 0.92, 0.90, 0.86, matSkin, 0, 0.45, 0, 0.09, true);
+    // Kerut dahi halus & garis pipi nenek ramah
+    addBox(headGroup, 0.40, 0.012, 0.012, matSkinDark, 0, 0.74, 0.433, 0.003, false);
+    addBox(headGroup, 0.30, 0.011, 0.012, matSkinDark, 0, 0.70, 0.433, 0.003, false);
+
+    // Telinga & anting mutiara kecil sederhana
+    for (const side of [1, -1] as const) {
+      addBox(headGroup, 0.11, 0.21, 0.14, matSkin, side * 0.48, 0.42, -0.02, 0.026, true);
+      addBox(headGroup, 0.04, 0.11, 0.065, matSkinDark, side * 0.515, 0.42, -0.01, 0.01);
+      addBox(headGroup, 0.042, 0.042, 0.042, matLace, side * 0.485, 0.30, 0.01, 0.012);
+    }
+
+    // Rambut uban abu-abu nenek disisir rapi ke belakang + konde/sanggul tradisional
+    addBox(headGroup, 0.98, 0.21, 0.92, matHairGray, 0, 0.89, -0.03, 0.055, true);
+    addBox(headGroup, 0.45, 0.11, 0.22, matHairGray, -0.24, 0.835, 0.34, 0.032, true);
+    addBox(headGroup, 0.45, 0.11, 0.22, matHairDarkGray, 0.24, 0.835, 0.34, 0.032, true);
+    // Sisi rambut uban di atas telinga
+    addBox(headGroup, 0.11, 0.44, 0.62, matHairGray, 0.46, 0.63, -0.10, 0.032, true);
+    addBox(headGroup, 0.11, 0.44, 0.62, matHairGray, -0.46, 0.63, -0.10, 0.032, true);
+    addBox(headGroup, 0.08, 0.22, 0.18, matHairDarkGray, 0.455, 0.56, 0.19, 0.02, true);
+    addBox(headGroup, 0.08, 0.22, 0.18, matHairDarkGray, -0.455, 0.56, 0.19, 0.02, true);
+    // Rambut belakang & konde sanggul bulat di belakang kepala
+    addBox(headGroup, 0.96, 0.68, 0.22, matHairGray, 0, 0.55, -0.40, 0.045, true);
+    addBox(headGroup, 0.44, 0.38, 0.26, matHairDarkGray, 0, 0.46, -0.52, 0.085, true);
+    addBox(headGroup, 0.32, 0.28, 0.16, matHairGray, 0, 0.47, -0.60, 0.06, true);
+    // Tusuk konde emas kecil di sanggul
+    const pin = addBox(headGroup, 0.46, 0.024, 0.024, matBrass, 0, 0.54, -0.55, 0.006);
+    pin.rotation.z = 0.32;
+
+    const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
+    addBox(headGroup, 0.125, 0.09, 0.075, matSkin, 0, 0.365, 0.468, 0.025, false);
+
+    // Kacamata nenek klasik bingkai cokelat-emas hangat (aman di depan mata, tidak menabrak kelopak)
+    const frameZ = 0.502;
+    for (const side of [1, -1] as const) {
+      const cx = side * 0.215;
+      const cy = 0.475;
+      addBox(headGroup, 0.295, 0.026, 0.024, matGlasses, cx, cy + 0.132, frameZ, 0.007, false);
+      addBox(headGroup, 0.295, 0.026, 0.024, matGlasses, cx, cy - 0.132, frameZ, 0.007, false);
+      addBox(headGroup, 0.026, 0.288, 0.024, matGlasses, cx + side * 0.136, cy, frameZ, 0.007, false);
+      addBox(headGroup, 0.026, 0.288, 0.024, matGlasses, cx - side * 0.136, cy, frameZ, 0.007, false);
+      addBox(headGroup, 0.135, 0.022, 0.022, matGlasses, side * 0.415, cy + 0.032, frameZ - 0.004, 0.004, false);
+      addBox(headGroup, 0.022, 0.022, 0.52, matGlasses, side * 0.48, cy + 0.032, 0.23, 0.004, false);
+    }
+    addBox(headGroup, 0.145, 0.026, 0.024, matBrass, 0, 0.488, frameZ + 0.004, 0.005, false);
+
+    // Lengan kebaya 3/4 + pergelangan kulit hangat & gelang emas tipis
+    const buildArm = (side: 1 | -1): ArmRig => {
+      const shoulderGroup = new THREE.Group();
+      shoulderGroup.position.set(side * 0.59, 0.69, 0.02);
+      spineGroup.add(shoulderGroup);
+      addBox(shoulderGroup, 0.29, 0.36, 0.31, matKebaya, 0, -0.15, 0, 0.042, true);
+      const elbowGroup = new THREE.Group();
+      elbowGroup.position.set(0, -0.32, 0);
+      shoulderGroup.add(elbowGroup);
+      addBox(elbowGroup, 0.265, 0.24, 0.28, matKebaya, 0, -0.11, 0, 0.034, true);
+      addBox(elbowGroup, 0.278, 0.045, 0.292, matLace, 0, -0.22, 0, 0.01);
+      addBox(elbowGroup, 0.215, 0.10, 0.215, matSkin, 0, -0.285, 0, 0.022, true);
+      if (side === -1) {
+        addBox(elbowGroup, 0.235, 0.032, 0.235, matBrass, 0, -0.315, 0, 0.008);
+      }
+      addBox(elbowGroup, 0.225, 0.19, 0.225, matSkin, 0, -0.40, 0, 0.036, true);
+      addBox(elbowGroup, 0.078, 0.11, 0.082, matSkinDark, -side * 0.115, -0.375, 0.072, 0.018, true);
+      return { shoulderGroup, elbowGroup, shoulderY: 0.69 };
+    };
+
+    // Kaki kain batik panjang + selop ibu-ibu (grounding exact y = 0.000)
+    const buildLeg = (side: 1 | -1): LegRig => {
+      const hipJoint = new THREE.Group();
+      hipJoint.position.set(side * 0.20, -0.02, 0);
+      hipsGroup.add(hipJoint);
+      addBox(hipJoint, 0.41, 0.47, 0.43, matBatik, 0, -0.23, 0, 0.036, true);
+      const kneeJoint = new THREE.Group();
+      kneeJoint.position.set(0, -0.45, 0);
+      hipJoint.add(kneeJoint);
+      addBox(kneeJoint, 0.40, 0.30, 0.42, matBatik, 0, -0.15, 0, 0.032, true);
+      addBox(kneeJoint, 0.41, 0.038, 0.43, matBatikDark, 0, -0.28, 0, 0.01);
+      addBox(kneeJoint, 0.245, 0.085, 0.255, matSkin, 0, -0.33, 0, 0.022, true);
+      const ankleJoint = new THREE.Group();
+      ankleJoint.position.set(0, -0.36, 0);
+      kneeJoint.add(ankleJoint);
+      addBox(ankleJoint, 0.27, 0.08, 0.39, matSkin, 0, -0.068, 0.045, 0.024, true);
+      addBox(ankleJoint, 0.315, 0.06, 0.21, matSandal, 0, -0.056, 0.10, 0.018, true);
+      addBox(ankleJoint, 0.33, 0.07, 0.48, matSandalSole, 0, -0.145, 0.06, 0.016, true);
+      return { hipJoint, kneeJoint, ankleJoint };
+    };
+
+    return {
+      id: 'walimah',
+      root,
+      contactShadow,
+      hipsGroup,
+      spineGroup,
+      torsoGroup,
+      neckGroup,
+      headGroup,
+      ...face,
+      matBlush,
+      leftArm: buildArm(1),
+      rightArm: buildArm(-1),
+      leftLeg: buildLeg(1),
+      rightLeg: buildLeg(-1),
+      faceState: {
+        ...EXPRESSION_PRESETS.normal,
+        browY: 0.642,
+        browRot: 0.05,
+        cornerLift: 0.028,
+        cornerRot: 0.45,
+        blushOpacity: 0.24,
+      },
+      nextBlinkTimer: THREE.MathUtils.randFloat(2.8, 4.8),
+      blinkElapsed: -1,
+      blinkDoublePending: false,
+      blinkAmount: 0,
+      lookTimer: THREE.MathUtils.randFloat(2.1, 4.0),
+      targetHeadYaw: 0,
+      targetHeadPitch: 0,
+      targetGazeX: 0,
+      targetGazeY: 0,
+      headYaw: 0,
+      headPitch: 0,
+      gazeX: 0,
+      gazeY: 0,
+      talkBurstTimer: 0,
+      talkPause: false,
+      talkOpen: 0,
+      talkWidthScale: 1,
+      wWalk: 0,
+      wWave: 0,
+      walkPhase: 1.9,
+      wavePhase: 1.1,
+      phaseOffset: 7.2,
+      happyImpulse: 0,
+      surpriseImpulse: 0,
+      targetX: 0,
+      targetY: 0,
+      targetZ: 0,
+      targetRotY: 0,
+    };
+  }
+
   const bayu = buildBayu();
   const risma = buildRisma();
   const zezen = buildZezen();
@@ -3133,6 +3704,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const omyek = buildOmYek();
   const budi = buildBudi();
   const nekdin = buildNekDin();
+  const cekdan = buildCekDan();
+  const walimah = buildWaLimah();
   const scoopy = buildScoopyProp(scene, contactTex, maxAniso, palette0.shadowOpacity);
   const horrorGroup = buildHorrorGroup(scene, contactTex, maxAniso, palette0.shadowOpacity);
   const setHorrorVisible = (rig: HorrorRig, visible: boolean) => {
@@ -3239,7 +3812,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     });
   };
   hideAllSenjata();
-  const rigs: CharacterRig[] = [bayu, risma, zezen, dekdun, omyek, budi, nekdin];
+  const rigs: CharacterRig[] = [bayu, risma, zezen, dekdun, omyek, budi, nekdin, cekdan, walimah];
 
   const createVoxelClouds = (): THREE.Group => {
     const cg = new THREE.Group();
@@ -3328,39 +3901,47 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   };
   if (initialCharacter === 'bayu') {
     bayu.root.position.set(0, 0, 0); bayu.root.rotation.y = 0; bayu.targetX = 0; bayu.targetZ = 0; bayu.targetRotY = 0;
-    setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+    setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'risma') {
     risma.root.position.set(0, 0, 0); risma.root.rotation.y = 0; risma.targetX = 0; risma.targetZ = 0; risma.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+    setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'zezen') {
     zezen.root.position.set(0, 0, 0); zezen.root.rotation.y = 0; zezen.targetX = 0; zezen.targetZ = 0; zezen.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'dekdun') {
     dekdun.root.position.set(0, 0, 0); dekdun.root.rotation.y = 0; dekdun.targetX = 0; dekdun.targetZ = 0; dekdun.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'omyek') {
     omyek.root.position.set(0, 0, 0); omyek.root.rotation.y = 0; omyek.targetX = 0; omyek.targetZ = 0; omyek.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'budi') {
     budi.root.position.set(0, 0, 0); budi.root.rotation.y = 0; budi.targetX = 0; budi.targetZ = 0; budi.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(nekdin, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'nekdin') {
     nekdin.root.position.set(0, 0, 0); nekdin.root.rotation.y = 0; nekdin.targetX = 0; nekdin.targetZ = 0; nekdin.targetRotY = 0;
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
+    scoopy.root.visible = false;
+  } else if (initialCharacter === 'cekdan') {
+    cekdan.root.position.set(0, 0, 0); cekdan.root.rotation.y = 0; cekdan.targetX = 0; cekdan.targetZ = 0; cekdan.targetRotY = 0;
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(walimah, false);
+    scoopy.root.visible = false;
+  } else if (initialCharacter === 'walimah') {
+    walimah.root.position.set(0, 0, 0); walimah.root.rotation.y = 0; walimah.targetX = 0; walimah.targetZ = 0; walimah.targetRotY = 0;
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false);
     scoopy.root.visible = false;
   } else if (initialCharacter === 'scoopy') {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = true;
     scoopy.root.position.set(0, 0, 0); scoopy.root.rotation.y = 0.56;
     scoopy.targetX = 0; scoopy.targetZ = 0; scoopy.targetRotY = 0.56;
   } else if (isHorrorView(initialCharacter)) {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = false;
     if (initialCharacter === 'seram') {
       layoutHorrorGroup(true);
@@ -3374,7 +3955,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       updateShadowBounds('small');
     }
   } else if (isArmadaView(initialCharacter)) {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = false;
     if (initialCharacter === 'armada') {
       layoutArmadaGroup(true);
@@ -3388,7 +3969,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       updateShadowBounds('medium');
     }
   } else if (isSenjataView(initialCharacter)) {
-    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+    setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = false;
     if (initialCharacter === 'senjata') {
       layoutSenjataGroup(true);
@@ -3410,6 +3991,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     dekdun.root.position.set(-1.25, gy, 1.88); dekdun.root.rotation.y = -0.05; dekdun.targetX = -1.25; dekdun.targetZ = 1.88; dekdun.targetRotY = -0.05;
     risma.root.position.set(-0.05, gy, 1.45); risma.root.rotation.y = -0.14; risma.targetX = -0.05; risma.targetZ = 1.45; risma.targetRotY = -0.14;
     nekdin.root.position.set(1.25, gy, 1.40); nekdin.root.rotation.y = -0.18; nekdin.targetX = 1.25; nekdin.targetZ = 1.40; nekdin.targetRotY = -0.18;
+    cekdan.root.position.set(2.55, gy, 1.48); cekdan.root.rotation.y = -0.22; cekdan.targetX = 2.55; cekdan.targetZ = 1.48; cekdan.targetRotY = -0.22;
+    walimah.root.position.set(3.80, gy, 1.44); walimah.root.rotation.y = -0.25; walimah.targetX = 3.80; walimah.targetZ = 1.44; walimah.targetRotY = -0.25;
     scoopy.root.visible = true;
     scoopy.root.position.set(-8.8, gy, 1.2); scoopy.root.rotation.y = 0.72;
     scoopy.targetX = -8.8; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
@@ -3430,8 +4013,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   let currentTheme: ThemeMode = initialTheme;
   let elapsedTime = 0;
   let camTransitioning = false;
-  const speakerOrder: ('bayu' | 'zezen' | 'budi' | 'nekdin' | 'omyek' | 'dekdun' | 'risma')[] = ['bayu', 'zezen', 'budi', 'nekdin', 'omyek', 'dekdun', 'risma'];
-  let activeSpeaker: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'budi' | 'nekdin' = 'bayu';
+  const speakerOrder: ('bayu' | 'zezen' | 'budi' | 'nekdin' | 'cekdan' | 'walimah' | 'omyek' | 'dekdun' | 'risma')[] = ['bayu', 'zezen', 'budi', 'nekdin', 'cekdan', 'walimah', 'omyek', 'dekdun', 'risma'];
+  let activeSpeaker: 'bayu' | 'risma' | 'zezen' | 'dekdun' | 'omyek' | 'budi' | 'nekdin' | 'cekdan' | 'walimah' = 'bayu';
   let speakerSwitchTimer = 2.6;
 
   const damp = THREE.MathUtils.damp;
@@ -3824,11 +4407,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.wWave = damp(rig.wWave, currentPose === 'wave' ? 1 : 0, 7.5, dt);
     const wIdle = Math.max(0, 1 - rig.wWalk - rig.wWave);
 
-    rig.walkPhase += dt * (rig.id === 'zezen' ? 7.4 : rig.id === 'dekdun' ? 7.05 : rig.id === 'risma' ? 6.75 : rig.id === 'omyek' ? 5.9 : 6.4);
-    rig.wavePhase += dt * (rig.id === 'zezen' ? 8.4 : rig.id === 'dekdun' ? 8.1 : rig.id === 'risma' ? 7.6 : rig.id === 'omyek' ? 6.6 : 7.2);
+    rig.walkPhase += dt * (rig.id === 'zezen' ? 7.4 : rig.id === 'dekdun' ? 7.05 : rig.id === 'risma' ? 6.75 : rig.id === 'omyek' ? 5.9 : rig.id === 'walimah' ? 5.65 : 6.4);
+    rig.wavePhase += dt * (rig.id === 'zezen' ? 8.4 : rig.id === 'dekdun' ? 8.1 : rig.id === 'risma' ? 7.6 : rig.id === 'omyek' ? 6.6 : rig.id === 'walimah' ? 6.5 : 7.2);
 
-    const breath = Math.sin(t * (rig.id === 'zezen' ? 2.75 : rig.id === 'dekdun' ? 2.55 : rig.id === 'risma' ? 2.3 : rig.id === 'omyek' ? 1.85 : 2.15));
-    const breathSlow = Math.sin(t * (rig.id === 'zezen' ? 1.3 : rig.id === 'dekdun' ? 1.24 : rig.id === 'risma' ? 1.15 : rig.id === 'omyek' ? 0.92 : 1.05));
+    const breath = Math.sin(t * (rig.id === 'zezen' ? 2.75 : rig.id === 'dekdun' ? 2.55 : rig.id === 'risma' ? 2.3 : rig.id === 'omyek' ? 1.85 : rig.id === 'walimah' ? 1.95 : 2.15));
+    const breathSlow = Math.sin(t * (rig.id === 'zezen' ? 1.3 : rig.id === 'dekdun' ? 1.24 : rig.id === 'risma' ? 1.15 : rig.id === 'omyek' ? 0.92 : rig.id === 'walimah' ? 0.96 : 1.05));
 
     // Automatic Blink (3 - 5s random)
     rig.nextBlinkTimer -= dt;
@@ -4132,7 +4715,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.hipsGroup.rotation.y = rig.wWalk * (sw * 0.14) + wIdle * (breathSlow * 0.03) + rig.wWave * -0.06;
     rig.hipsGroup.rotation.z = wIdle * (breathSlow * 0.025) + rig.wWalk * (cw * 0.045) + rig.wWave * 0.04;
 
-    rig.spineGroup.rotation.x = rig.wWalk * 0.09 + wIdle * (breath * 0.022 - rig.surpriseImpulse * 0.12) + rig.wWave * -0.03;
+    const hunchSpine = rig.id === 'walimah' ? 0.22 : 0;
+    const hunchHead = rig.id === 'walimah' ? -0.17 : 0;
+    const armIdleOffsetX = rig.id === 'walimah' ? -0.15 : -0.06;
+
+    rig.spineGroup.rotation.x = hunchSpine + rig.wWalk * 0.09 + wIdle * (breath * 0.022 - rig.surpriseImpulse * 0.12) + rig.wWave * -0.03;
     rig.spineGroup.rotation.y = rig.wWalk * (-sw * 0.18) + wIdle * (-breathSlow * 0.035) + rig.wWave * 0.1;
     rig.spineGroup.rotation.z = wIdle * (-breathSlow * 0.028) + rig.wWalk * (-cw * 0.035) + rig.wWave * -0.065;
     rig.torsoGroup.scale.set(1 + breath * 0.01, 1 + breath * 0.016, 1 + breath * 0.024);
@@ -4140,6 +4727,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.neckGroup.rotation.y = rig.headYaw * 0.35;
     rig.headGroup.rotation.y = rig.headYaw * 0.65 + rig.wWalk * (sw * 0.05) + rig.wWave * -0.05;
     rig.headGroup.rotation.x =
+      hunchHead +
       rig.headPitch +
       rig.faceState.headTiltX +
       talkNod +
@@ -4147,7 +4735,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       rig.wWalk * (Math.abs(cw) * 0.04);
     rig.headGroup.rotation.z =
       rig.wWave * (-0.11 + Math.sin(rig.wavePhase * 0.5) * 0.04) +
-      wIdle * (breathSlow * (rig.id === 'zezen' ? 0.06 : rig.id === 'dekdun' ? 0.055 : rig.id === 'risma' ? 0.05 : rig.id === 'omyek' ? 0.028 : 0.035)) +
+      wIdle * (breathSlow * (rig.id === 'zezen' ? 0.06 : rig.id === 'dekdun' ? 0.055 : rig.id === 'risma' ? 0.05 : rig.id === 'omyek' ? 0.028 : rig.id === 'walimah' ? 0.03 : 0.035)) +
       (currentExpression === 'happy' || rig.id === 'dekdun' ? Math.sin(t * 2.2) * 0.04 : 0);
 
     // Arms
@@ -4158,7 +4746,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (useLeftWave) {
       // Risma waves cheerfully with +X (viewer's right) outer arm
       rig.leftArm.shoulderGroup.rotation.set(
-        wIdle * (-0.06 + breath * 0.03 - lTalk) + rig.wWalk * (-sw * 0.68) + rig.wWave * -0.35,
+        wIdle * (armIdleOffsetX + breath * 0.03 - lTalk) + rig.wWalk * (-sw * 0.68) + rig.wWave * -0.35,
         rig.wWave * -0.22,
         wIdle * (0.09 + breath * 0.032) + rig.wWalk * 0.08 + rig.wWave * (2.12 - Math.sin(rig.wavePhase) * 0.16),
       );
@@ -4168,7 +4756,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         rig.wWave * (0.42 - Math.sin(rig.wavePhase - 0.5) * 0.42),
       );
       rig.rightArm.shoulderGroup.rotation.set(
-        wIdle * (-0.06 + breath * 0.03 - rTalk) + rig.wWalk * (sw * 0.68) + rig.wWave * (-0.12 - rTalk * 0.5),
+        wIdle * (armIdleOffsetX + breath * 0.03 - rTalk) + rig.wWalk * (sw * 0.68) + rig.wWave * (-0.12 - rTalk * 0.5),
         0,
         wIdle * (-0.09 - breath * 0.032) + rig.wWalk * -0.08 + rig.wWave * -0.22,
       );
@@ -4179,7 +4767,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       );
     } else {
       rig.leftArm.shoulderGroup.rotation.set(
-        wIdle * (-0.06 + breath * 0.03 - lTalk) + rig.wWalk * (-sw * 0.68) + rig.wWave * (-0.12 - lTalk * 0.5),
+        wIdle * (armIdleOffsetX + breath * 0.03 - lTalk) + rig.wWalk * (-sw * 0.68) + rig.wWave * (-0.12 - lTalk * 0.5),
         0,
         wIdle * (0.09 + breath * 0.032) + rig.wWalk * 0.08 + rig.wWave * 0.22,
       );
@@ -4189,7 +4777,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         0,
       );
       rig.rightArm.shoulderGroup.rotation.set(
-        wIdle * (-0.06 + breath * 0.03 - rTalk) + rig.wWalk * (sw * 0.68) + rig.wWave * -0.35,
+        wIdle * (armIdleOffsetX + breath * 0.03 - rTalk) + rig.wWalk * (sw * 0.68) + rig.wWave * -0.35,
         rig.wWave * 0.22,
         wIdle * (-0.09 - breath * 0.032) + rig.wWalk * -0.08 + rig.wWave * (-2.12 + Math.sin(rig.wavePhase) * 0.16),
       );
@@ -4256,63 +4844,73 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     hideAllSenjata();
     if (id === 'bayu') {
       setRigVisible(bayu, true); bayu.targetX = 0; bayu.targetZ = 0; bayu.targetRotY = 0;
-      setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'risma') {
       setRigVisible(risma, true); risma.targetX = 0; risma.targetZ = 0; risma.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'zezen') {
       setRigVisible(zezen, true); zezen.targetX = 0; zezen.targetZ = 0; zezen.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'dekdun') {
       setRigVisible(dekdun, true); dekdun.targetX = 0; dekdun.targetZ = 0; dekdun.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'omyek') {
       setRigVisible(omyek, true); omyek.targetX = 0; omyek.targetZ = 0; omyek.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'budi') {
       setRigVisible(budi, true); budi.targetX = 0; budi.targetZ = 0; budi.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'nekdin') {
       setRigVisible(nekdin, true); nekdin.targetX = 0; nekdin.targetZ = 0; nekdin.targetRotY = 0;
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
+      scoopy.root.visible = false;
+      updateShadowBounds('small');
+    } else if (id === 'cekdan') {
+      setRigVisible(cekdan, true); cekdan.targetX = 0; cekdan.targetZ = 0; cekdan.targetRotY = 0;
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(walimah, false);
+      scoopy.root.visible = false;
+      updateShadowBounds('small');
+    } else if (id === 'walimah') {
+      setRigVisible(walimah, true); walimah.targetX = 0; walimah.targetZ = 0; walimah.targetRotY = 0;
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false);
       scoopy.root.visible = false;
       updateShadowBounds('small');
     } else if (id === 'scoopy') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = true;
       scoopy.targetX = 0; scoopy.targetZ = 0; scoopy.targetRotY = 0.56;
       updateShadowBounds('small');
     } else if (id === 'seram') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       layoutHorrorGroup(false);
       updateShadowBounds('medium');
     } else if (isHorrorCharacterId(id)) {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       const hr = horrorGroup.byId[id];
       setHorrorVisible(hr, true);
       hr.targetX = 0; hr.targetZ = 0; hr.targetRotY = 0;
       updateShadowBounds('small');
     } else if (id === 'armada') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       layoutArmadaGroup(false);
       updateShadowBounds('large');
     } else if (isArmadaId(id)) {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       const ar = armadaGroup.byId[id];
       setArmadaVisible(ar, true);
@@ -4326,12 +4924,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
       updateShadowBounds(id === 'astronot' ? 'medium' : 'large');
     } else if (id === 'senjata') {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       layoutSenjataGroup(false);
       updateShadowBounds('medium');
     } else if (isSenjataId(id)) {
-      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false);
+      setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
       const sr = senjataGroup.byId[id];
       setSenjataVisible(sr, true);
@@ -4345,6 +4943,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       setRigVisible(dekdun, true); dekdun.targetX = -1.25; dekdun.targetZ = 1.88; dekdun.targetRotY = -0.05;
       setRigVisible(risma, true); risma.targetX = -0.05; risma.targetZ = 1.45; risma.targetRotY = -0.14;
       setRigVisible(nekdin, true); nekdin.targetX = 1.25; nekdin.targetZ = 1.40; nekdin.targetRotY = -0.18;
+      setRigVisible(cekdan, true); cekdan.targetX = 2.55; cekdan.targetZ = 1.48; cekdan.targetRotY = -0.22;
+      setRigVisible(walimah, true); walimah.targetX = 3.80; walimah.targetZ = 1.44; walimah.targetRotY = -0.25;
       scoopy.root.visible = true;
       scoopy.targetX = -8.8; scoopy.targetZ = 1.2; scoopy.targetRotY = 0.72;
       updateShadowBounds('medium');
@@ -4493,6 +5093,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         : activeSpeaker === 'omyek');
     const budiTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'budi');
     const nekdinTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'nekdin');
+    const cekdanTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'cekdan');
+    const walimahTalk = isTalking && (activeCharacter !== 'all' || activeSpeaker === 'walimah');
 
     if (bayu.root.visible) updateRig(bayu, dt, bayuTalk, isRoketSeated);
     if (risma.root.visible) updateRig(risma, dt, rismaTalk);
@@ -4501,6 +5103,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (omyek.root.visible) updateRig(omyek, dt, omyekTalk, isRobotSeated);
     if (budi.root.visible) updateRig(budi, dt, budiTalk);
     if (nekdin.root.visible) updateRig(nekdin, dt, nekdinTalk);
+    if (cekdan.root.visible) updateRig(cekdan, dt, cekdanTalk);
+    if (walimah.root.visible) updateRig(walimah, dt, walimahTalk);
 
     horrorGroup.rigs.forEach((hr) => {
       if (!hr.root.visible) return;
@@ -4633,7 +5237,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
                     ? 'budi'
                     : activeCharacter === 'nekdin'
                       ? 'nekdin'
-                      : 'bayu';
+                      : activeCharacter === 'cekdan'
+                        ? 'cekdan'
+                        : activeCharacter === 'walimah'
+                          ? 'walimah'
+                          : 'bayu';
         speakerSwitchTimer = 2.6;
         rigs.forEach((rig) => {
           rig.talkPause = false;

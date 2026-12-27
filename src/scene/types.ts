@@ -28,6 +28,8 @@ export type SoloCharacterId =
   | 'omyek'
   | 'budi'
   | 'nekdin'
+  | 'cekdan'
+  | 'walimah'
   | 'scoopy';
 
 export type CharacterId =
@@ -142,6 +144,8 @@ export const CHARACTERS: CharacterMeta[] = [
   { id: 'omyek', label: 'Om Yek' },
   { id: 'budi', label: 'Budi' },
   { id: 'nekdin', label: 'Nek Din' },
+  { id: 'cekdan', label: 'Cek Dan' },
+  { id: 'walimah', label: 'Wa Limah' },
   { id: 'seram', label: 'Seram' },
   { id: 'armada', label: 'Armada' },
   { id: 'senjata', label: 'Senjata' },

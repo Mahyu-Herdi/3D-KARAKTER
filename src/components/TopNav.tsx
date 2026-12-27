@@ -31,6 +31,8 @@ const HTML_LABELS: Record<DownloadableHtmlId, string> = {
   omyek: 'HTML Om Yek',
   budi: 'HTML Budi',
   nekdin: 'HTML Nek Din',
+  cekdan: 'HTML Cek Dan',
+  walimah: 'HTML Wa Limah',
   scoopy: 'HTML Scoopy',
   seram: 'Semua Seram (Kelompok)',
   pocong: 'HTML Pocong',
@@ -65,6 +67,8 @@ const SOLO_CHARACTER_DOWNLOADS: DownloadableHtmlId[] = [
   'omyek',
   'budi',
   'nekdin',
+  'cekdan',
+  'walimah',
 ];
 
 interface DownloadSection {
