@@ -34,6 +34,7 @@ import { buildSenjataGroup, type SenjataRig } from './senjataGroup';
 import { createProceduralSurfaceMaps } from './proceduralMaps';
 import { createSkyAtmosphere } from './skyAtmosphere';
 import { createColorGradingPipeline } from './colorGrading';
+import { buildSmoothBayuRigParts } from './smoothBayu';
 
 interface ExpressionParams {
   browY: number;
@@ -1469,219 +1470,33 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const contactShadow = makeContactShadow();
 
-    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e8b896', 4, 128, maxAniso, 1337, 'skin')), roughness: 0.56, envMapIntensity: 0.65 }));
-    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xd19570, roughness: 0.62, envMapIntensity: 0.55 }));
-    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3c2920', 8, 128, maxAniso, 1771, 'hair')), bumpMap: bumpHair, bumpScale: 0.018, roughness: 0.64 }));
-    const matHairHi = trackMat(new THREE.MeshStandardMaterial({ color: 0x563b2d, roughness: 0.60 }));
-    const matTee = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#272221', 7, 128, maxAniso, 2113, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.016, roughness: 0.88, envMapIntensity: 0.5 }));
-    const matTeeDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a1615, bumpMap: bumpFabric, bumpScale: 0.012, roughness: 0.92 }));
-    const matErbeaBeige = trackMat(new THREE.MeshStandardMaterial({ color: 0xd6c7ab, roughness: 0.8 }));
     const erbeaLogoTex = createStylizedErbeaLogoTexture();
-    const matErbeaPrint = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: erbeaLogoTex,
-        bumpMap: bumpFabric,
-        bumpScale: 0.01,
-        roughness: 0.84,
-        metalness: 0.0,
-        transparent: true,
-        alphaTest: 0.15,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }),
-    );
     const erbeaBackTex = createStylizedErbeaBackTexture();
-    const matErbeaBackPrint = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: erbeaBackTex,
-        bumpMap: bumpFabric,
-        bumpScale: 0.01,
-        roughness: 0.84,
-        metalness: 0.0,
-        transparent: true,
-        alphaTest: 0.15,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }),
-    );
-    const matPants = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#36404d', 7, 128, maxAniso, 4127, 'denim')), bumpMap: bumpDenim, bumpScale: 0.022, roughness: 0.76 }));
-    const matPantsDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x222933, roughness: 0.84 }));
-    const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f2efe8', 4, 128, maxAniso, 4519, 'rubber')), bumpMap: bumpRubber, bumpScale: 0.016, roughness: 0.44 }));
-    const matShoeUpper = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#2c6e7a', 6, 128, maxAniso, 4801, 'fabric')), roughness: 0.42 }));
-    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x2b5059, roughness: 0.14, metalness: 0.1 }));
-    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c1d16, roughness: 0.8 }));
-    const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xe67e73, transparent: true, opacity: EXPRESSION_PRESETS.normal.blushOpacity, depthWrite: false }));
 
-    const hipsGroup = new THREE.Group();
-    hipsGroup.position.set(0, 1.12, 0);
-    root.add(hipsGroup);
-    addBox(hipsGroup, 0.88, 0.24, 0.50, matPants, 0, 0.04, 0, 0.03, true);
-    addBox(hipsGroup, 0.91, 0.085, 0.53, matPantsDark, 0, 0.11, 0, 0.015, true);
-    addBox(hipsGroup, 0.16, 0.11, 0.04, matBrass, 0, 0.11, 0.275, 0.012);
-    addBox(hipsGroup, 0.08, 0.055, 0.05, matPantsDark, 0, 0.11, 0.278);
-    // Back trouser pockets
-    addBox(hipsGroup, 0.22, 0.14, 0.032, matPantsDark, -0.21, 0.035, -0.254, 0.008);
-    addBox(hipsGroup, 0.22, 0.14, 0.032, matPantsDark, 0.21, 0.035, -0.254, 0.008);
-
-    const spineGroup = new THREE.Group();
-    spineGroup.position.set(0, 0.16, 0);
-    hipsGroup.add(spineGroup);
-
-    const torsoGroup = new THREE.Group();
-    spineGroup.add(torsoGroup);
-    // Boxy heavyweight oversized t-shirt (drops loosely over hips!)
-    addBox(torsoGroup, 1.08, 0.92, 0.60, matTee, 0, 0.43, 0, 0.062, true);
-    // Thick oversized bottom hem rib + subtle side vent trims
-    addBox(torsoGroup, 1.10, 0.075, 0.62, matTeeDark, 0, 0.005, 0, 0.022, true);
-    addBox(torsoGroup, 0.04, 0.14, 0.045, matErbeaBeige, -0.538, 0.04, 0.26, 0.006);
-    // Heavyweight ribbed crewneck collar
-    addBox(torsoGroup, 0.46, 0.075, 0.42, matTeeDark, 0, 0.885, 0.02, 0.024, true);
-    // Subtle drop-shoulder top seam & back yoke stitch (lifted slightly for back graphic)
-    addBox(torsoGroup, 0.24, 0.036, 0.52, matTeeDark, -0.39, 0.885, 0, 0.008);
-    addBox(torsoGroup, 0.24, 0.036, 0.52, matTeeDark, 0.39, 0.885, 0, 0.008);
-    addBox(torsoGroup, 0.92, 0.026, 0.03, matTeeDark, 0, 0.775, -0.298, 0.006);
-    // Subtle woven brand tab at lower hem (coffee-beige accent)
-    addBox(torsoGroup, 0.11, 0.048, 0.034, matErbeaBeige, 0.38, 0.06, 0.30, 0.006);
-
-    // Front chest screen-printed stylized ERBEA Coffee Shop logo (standard centered size)
-    const logoGeo = trackGeo(new THREE.PlaneGeometry(0.56, 0.228));
-    const logoMesh = new THREE.Mesh(logoGeo, matErbeaPrint);
-    logoMesh.position.set(0, 0.56, 0.303);
-    logoMesh.castShadow = false;
-    logoMesh.receiveShadow = true;
-    torsoGroup.add(logoMesh);
-
-    // Back oversized screen-printed stylized ERBEA astronaut & rocket graphic
-    const backLogoGeo = trackGeo(new THREE.PlaneGeometry(0.50, 0.625));
-    const backLogoMesh = new THREE.Mesh(backLogoGeo, matErbeaBackPrint);
-    backLogoMesh.position.set(0, 0.425, -0.303);
-    backLogoMesh.rotation.y = Math.PI;
-    backLogoMesh.castShadow = false;
-    backLogoMesh.receiveShadow = true;
-    torsoGroup.add(backLogoMesh);
-
-    const neckGroup = new THREE.Group();
-    neckGroup.position.set(0, 0.89, 0);
-    spineGroup.add(neckGroup);
-    addBox(neckGroup, 0.34, 0.20, 0.34, matSkinDark, 0, 0.08, 0, 0.03, true);
-
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 0.15, 0);
-    neckGroup.add(headGroup);
-    addBox(headGroup, 0.96, 0.94, 0.90, matSkin, 0, 0.47, 0, 0.08, true);
-    addBox(headGroup, 0.11, 0.22, 0.14, matSkin, 0.50, 0.43, -0.02, 0.025, true);
-    addBox(headGroup, 0.04, 0.12, 0.07, matSkinDark, 0.535, 0.43, -0.01, 0.01);
-    addBox(headGroup, 0.11, 0.22, 0.14, matSkin, -0.50, 0.43, -0.02, 0.025, true);
-    addBox(headGroup, 0.04, 0.12, 0.07, matSkinDark, -0.535, 0.43, -0.01, 0.01);
-
-    // Bayu's layered short hair
-    addBox(headGroup, 1.04, 0.23, 0.98, matHair, 0, 0.92, -0.02, 0.045, true);
-    addBox(headGroup, 0.84, 0.13, 0.82, matHairHi, -0.05, 1.02, -0.03, 0.035);
-    addBox(headGroup, 0.28, 0.12, 0.26, matHairHi, 0.16, 1.07, 0.10, 0.025);
-    addBox(headGroup, 0.52, 0.13, 0.16, matHair, -0.22, 0.845, 0.42, 0.025);
-    addBox(headGroup, 0.36, 0.11, 0.16, matHairHi, 0.22, 0.865, 0.42, 0.022);
-    addBox(headGroup, 0.16, 0.11, 0.14, matHair, -0.43, 0.76, 0.40, 0.02);
-    addBox(headGroup, 1.02, 0.68, 0.20, matHair, 0, 0.57, -0.42, 0.035, true);
-    addBox(headGroup, 0.88, 0.16, 0.18, matHairHi, 0, 0.21, -0.41, 0.025);
-    addBox(headGroup, 0.12, 0.40, 0.56, matHair, 0.47, 0.64, -0.18, 0.025);
-    addBox(headGroup, 0.12, 0.40, 0.56, matHair, -0.47, 0.64, -0.18, 0.025);
-    addBox(headGroup, 0.09, 0.22, 0.18, matHair, 0.47, 0.57, 0.18, 0.02);
-    addBox(headGroup, 0.09, 0.22, 0.18, matHair, -0.47, 0.57, 0.18, 0.02);
-
-    const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
-
-    // Bayu's neat Spanish pencil mustache (thin, symmetrical, tapered & pointed at ends)
-    const mustacheGroup = new THREE.Group();
-    mustacheGroup.name = 'PencilMustache';
-    headGroup.add(mustacheGroup);
-    const mustacheTipGeo = trackGeo(new THREE.ConeGeometry(0.011, 0.068, 6));
-    for (const side of [1, -1] as const) {
-      // Inner sleek pencil stroke (subtle clean center gap under nose philtrum)
-      const segInner = addBox(mustacheGroup, 0.068, 0.02, 0.024, matBrow, side * 0.046, 0.314, 0.478, 0.006, false);
-      segInner.rotation.z = -side * 0.1;
-      // Mid taper sweep following upper lip arch
-      const segMid = addBox(mustacheGroup, 0.068, 0.016, 0.022, matBrow, side * 0.102, 0.304, 0.474, 0.005, false);
-      segMid.rotation.z = -side * 0.24;
-      // Pointed outward tip (gentle refined Spanish pencil lift)
-      const tip = new THREE.Mesh(mustacheTipGeo, matBrow);
-      tip.position.set(side * 0.158, 0.296, 0.468);
-      tip.rotation.z = -side * (Math.PI * 0.5 - 0.18);
-      tip.scale.set(0.85, 1.0, 0.9);
-      tip.castShadow = false;
-      tip.receiveShadow = true;
-      mustacheGroup.add(tip);
-    }
-
-    const buildArm = (side: 1 | -1): ArmRig => {
-      const shoulderGroup = new THREE.Group();
-      shoulderGroup.position.set(side * 0.71, 0.78, 0);
-      spineGroup.add(shoulderGroup);
-      // Wide boxy drop-shoulder oversized half-sleeve + stitched cuff hem
-      addBox(shoulderGroup, 0.38, 0.38, 0.40, matTee, 0, -0.15, 0, 0.048, true);
-      addBox(shoulderGroup, 0.398, 0.06, 0.418, matTeeDark, 0, -0.32, 0, 0.014, true);
-      if (side === 1) {
-        // Subtle coffee-beige woven sleeve tag
-        addBox(shoulderGroup, 0.04, 0.055, 0.09, matErbeaBeige, 0.195, -0.295, 0.08, 0.006);
-      }
-      // Upper arm skin emerging cleanly from oversized sleeve
-      addBox(shoulderGroup, 0.265, 0.11, 0.265, matSkin, 0, -0.365, 0, 0.028, true);
-      const elbowGroup = new THREE.Group();
-      elbowGroup.position.set(0, -0.39, 0);
-      shoulderGroup.add(elbowGroup);
-      // Bare forearm + wrist shading band + sculpted hand + thumb + knuckle line
-      addBox(elbowGroup, 0.255, 0.32, 0.255, matSkin, 0, -0.15, 0, 0.036, true);
-      addBox(elbowGroup, 0.23, 0.05, 0.23, matSkinDark, 0, -0.34, 0, 0.012);
-      addBox(elbowGroup, 0.255, 0.22, 0.255, matSkin, 0, -0.435, 0, 0.038, true);
-      addBox(elbowGroup, 0.09, 0.13, 0.095, matSkinDark, -side * 0.132, -0.405, 0.085, 0.02, true);
-      addBox(elbowGroup, 0.19, 0.028, 0.035, matSkinDark, 0, -0.49, 0.125, 0.008);
-      return { shoulderGroup, elbowGroup, shoulderY: 0.78 };
-    };
-
-    const buildLeg = (side: 1 | -1): LegRig => {
-      const hipJoint = new THREE.Group();
-      hipJoint.position.set(side * 0.22, -0.02, 0);
-      hipsGroup.add(hipJoint);
-      addBox(hipJoint, 0.36, 0.50, 0.38, matPants, 0, -0.25, 0, 0.038, true);
-      addBox(hipJoint, 0.058, 0.22, 0.24, matPantsDark, side * 0.185, -0.26, 0, 0.015);
-      // Distinct thigh-to-knee joint seam band
-      addBox(hipJoint, 0.375, 0.055, 0.395, matPantsDark, 0, -0.465, 0, 0.012);
-      const kneeJoint = new THREE.Group();
-      kneeJoint.position.set(0, -0.50, 0);
-      hipJoint.add(kneeJoint);
-      addBox(kneeJoint, 0.335, 0.42, 0.355, matPants, 0, -0.21, 0, 0.035, true);
-      // Folded trouser ankle cuff
-      addBox(kneeJoint, 0.37, 0.085, 0.39, matPantsDark, 0, -0.378, 0, 0.018, true);
-      const ankleJoint = new THREE.Group();
-      ankleJoint.position.set(0, -0.42, 0);
-      kneeJoint.add(ankleJoint);
-      addBox(ankleJoint, 0.34, 0.125, 0.47, matShoeUpper, 0, -0.055, 0.045, 0.028, true);
-      addBox(ankleJoint, 0.355, 0.075, 0.12, matErbeaBeige, 0, -0.045, -0.145, 0.015);
-      addBox(ankleJoint, 0.348, 0.08, 0.16, matShoeSole, 0, -0.078, 0.24, 0.02);
-      // Crisp double sneaker lace bars + tongue
-      addBox(ankleJoint, 0.18, 0.028, 0.18, matShoeSole, 0, 0.012, 0.11, 0.008);
-      addBox(ankleJoint, 0.20, 0.022, 0.04, matErbeaBeige, 0, 0.026, 0.145, 0.006);
-      addBox(ankleJoint, 0.20, 0.022, 0.04, matErbeaBeige, 0, 0.026, 0.08, 0.006);
-      addBox(ankleJoint, 0.375, 0.07, 0.54, matShoeSole, 0, -0.145, 0.065, 0.018, true);
-      return { hipJoint, kneeJoint, ankleJoint };
-    };
+    const smoothParts = buildSmoothBayuRigParts({
+      root,
+      trackGeo,
+      trackMat,
+      surfaceMaps,
+      erbeaLogoTex,
+      erbeaBackTex,
+      blushOpacity: EXPRESSION_PRESETS.normal.blushOpacity,
+      sharedFaceMats: {
+        eyeWhite: matEyeWhite,
+        pupil: matPupil,
+        catchlight: matCatchlight,
+        mouthDark: matMouthDark,
+        mouthLip: matMouthLip,
+        teeth: matTeeth,
+        tongue: matTongue,
+      },
+    });
 
     return {
       id: 'bayu',
       root,
       contactShadow,
-      hipsGroup,
-      spineGroup,
-      torsoGroup,
-      neckGroup,
-      headGroup,
-      ...face,
-      matBlush,
-      leftArm: buildArm(1),
-      rightArm: buildArm(-1),
-      leftLeg: buildLeg(1),
-      rightLeg: buildLeg(-1),
+      ...smoothParts,
       faceState: { ...EXPRESSION_PRESETS.normal },
       nextBlinkTimer: THREE.MathUtils.randFloat(2.4, 4.0),
       blinkElapsed: -1,
