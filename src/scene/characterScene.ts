@@ -37,6 +37,7 @@ import { createColorGradingPipeline } from './colorGrading';
 import { buildSmoothBayuRigParts } from './smoothBayu';
 import { buildSmoothRismaRigParts } from './smoothRisma';
 import { buildSmoothZezenRigParts } from './smoothZezen';
+import { normalizeCharacterRig } from './rigContract';
 import {
   buildSmoothBudiRigParts,
   buildSmoothCekDanRigParts,
@@ -1903,6 +1904,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   };
   hideAllSenjata();
   const rigs: CharacterRig[] = [bayu, risma, zezen, dekdun, omyek, budi, nekdin, cekdan, walimah];
+  rigs.forEach(normalizeCharacterRig);
 
   const createVoxelClouds = (): THREE.Group => {
     const cg = new THREE.Group();
