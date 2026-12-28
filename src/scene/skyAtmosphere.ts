@@ -112,7 +112,7 @@ export function createSkyAtmosphere(): SkyAtmosphereInstance {
   const group = new THREE.Group();
   group.name = 'SkyAtmosphere';
 
-  const skyGeo = new THREE.SphereGeometry(480, 36, 24);
+  const skyGeo = new THREE.SphereGeometry(760, 36, 24);
   const skyMat = new THREE.ShaderMaterial({
     uniforms: {
       uZenithColor: { value: new THREE.Color(0x3a7bc8) },
@@ -168,21 +168,21 @@ export function createSkyAtmosphere(): SkyAtmosphereInstance {
   group.add(dustInst);
 
   // Pre-allocated color & matrix helpers (zero GC inside tick loop)
-  const zenithDay = new THREE.Color(0x3a7bc8);
-  const zenithSore = new THREE.Color(0x3b4875);
-  const zenithNight = new THREE.Color(0x060b16);
+  const zenithDay = new THREE.Color(0x2869be);
+  const zenithSore = new THREE.Color(0x242e5c);
+  const zenithNight = new THREE.Color(0x02050d);
 
-  const midDay = new THREE.Color(0x7fb4e6);
-  const midSore = new THREE.Color(0xb8665a);
-  const midNight = new THREE.Color(0x121d33);
+  const midDay = new THREE.Color(0x69aae6);
+  const midSore = new THREE.Color(0xa64e5a);
+  const midNight = new THREE.Color(0x071226);
 
-  const glowDay = new THREE.Color(0xfff0cc);
-  const glowSore = new THREE.Color(0xff9b52);
-  const glowNight = new THREE.Color(0x6e9bd1);
+  const glowDay = new THREE.Color(0xfff1c4);
+  const glowSore = new THREE.Color(0xff8433);
+  const glowNight = new THREE.Color(0x88b4ef);
 
   const dustDay = new THREE.Color(0xffffff);
-  const dustSore = new THREE.Color(0xffcf9e);
-  const dustNight = new THREE.Color(0x9bc0eb);
+  const dustSore = new THREE.Color(0xffba75);
+  const dustNight = new THREE.Color(0x7ba4dc);
 
   const _c1 = new THREE.Color();
   const _c2 = new THREE.Color();
@@ -214,16 +214,16 @@ export function createSkyAtmosphere(): SkyAtmosphereInstance {
       _c3.copy(glowNight).multiplyScalar(wMalam);
       u.uSunGlowColor.value.copy(_c1).add(_c2).add(_c3);
 
-      // Gentle sun/moon halo (never glaring)
-      u.uSunGlowStrength.value = wSiang * 0.36 + wSore * 0.62 + wMalam * 0.24;
-      u.uCloudOpacity.value = wSiang * 0.24 + wSore * 0.28 + wMalam * 0.08;
+      // Strong golden-hour scattering & gentle cool moonlight halo
+      u.uSunGlowStrength.value = wSiang * 0.44 + wSore * 0.95 + wMalam * 0.36;
+      u.uCloudOpacity.value = wSiang * 0.28 + wSore * 0.38 + wMalam * 0.12;
 
       // Update floating instanced dust motes
       _c1.copy(dustDay).multiplyScalar(wSiang);
       _c2.copy(dustSore).multiplyScalar(wSore);
       _c3.copy(dustNight).multiplyScalar(wMalam);
       dustMat.color.copy(_c1).add(_c2).add(_c3);
-      dustMat.opacity = wSiang * 0.16 + wSore * 0.26 + wMalam * 0.20;
+      dustMat.opacity = wSiang * 0.14 + wSore * 0.32 + wMalam * 0.18;
 
       for (let i = 0; i < dustCount; i++) {
         const m = dustMotes[i];

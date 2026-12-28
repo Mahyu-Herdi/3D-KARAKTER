@@ -6,12 +6,15 @@ import {
   Download,
   Eye,
   EyeOff,
+  Footprints,
+  Home,
   LogOut,
   MessageSquare,
   Moon,
   RefreshCw,
   Shield,
   SlidersHorizontal,
+  Smartphone,
   Sun,
   Sunset,
   Swords,
@@ -20,20 +23,32 @@ import {
 import {
   ARMADA_ITEMS,
   CHARACTERS,
+  EXPLORE_ACTORS,
+  EXPLORE_PROPS,
+  EXPLORE_VEHICLES,
   EXPRESSIONS,
   HORROR_CHARACTERS,
+  LOKASI_ITEMS,
   POSES,
   SENJATA_ITEMS,
+  TANI_CATEGORIES,
+  TANI_ITEMS,
   TIME_OF_DAY_LIST,
   isArmadaView,
   isHorrorView,
+  isLokasiView,
   isSenjataView,
+  isTaniView,
   type CharacterId,
   type DownloadableHtmlId,
+  type ExploreActorId,
+  type ExplorePropId,
+  type ExploreVehicleId,
   type Expression,
   type Pose,
   type ShipBoardingState,
   type ShipCameraMode,
+  type TaniCategory,
   type TimeOfDay,
 } from '../scene/types';
 
@@ -48,6 +63,12 @@ interface ControlDockProps {
   shipCameraMode: ShipCameraMode;
   robotCombatMode: boolean;
   robotShieldActive: boolean;
+  houseRoofOpen: boolean;
+  reelsFrame: boolean;
+  exploreMode: boolean;
+  exploreActor: ExploreActorId;
+  exploreVehicle: ExploreVehicleId;
+  exploreProp: ExplorePropId;
   collapsed: boolean;
   onCharacterChange: (id: CharacterId) => void;
   onExpressionChange: (expr: Expression) => void;
@@ -59,6 +80,12 @@ interface ControlDockProps {
   onShipCameraModeChange: (mode: ShipCameraMode) => void;
   onRobotCombatToggle: () => void;
   onRobotShieldToggle: () => void;
+  onHouseRoofToggle: () => void;
+  onReelsFrameToggle: () => void;
+  onExploreToggle: () => void;
+  onExploreActorChange: (actor: ExploreActorId) => void;
+  onExploreVehicleChange: (vehicle: ExploreVehicleId) => void;
+  onExplorePropChange: (prop: ExplorePropId) => void;
   onToggleCollapse: () => void;
   onDownloadCharacterHtml: (target: DownloadableHtmlId) => void;
 }
@@ -74,6 +101,12 @@ export function ControlDock({
   shipCameraMode,
   robotCombatMode,
   robotShieldActive,
+  houseRoofOpen,
+  reelsFrame,
+  exploreMode,
+  exploreActor,
+  exploreVehicle,
+  exploreProp,
   collapsed,
   onCharacterChange,
   onExpressionChange,
@@ -85,13 +118,27 @@ export function ControlDock({
   onShipCameraModeChange,
   onRobotCombatToggle,
   onRobotShieldToggle,
+  onHouseRoofToggle,
+  onReelsFrameToggle,
+  onExploreToggle,
+  onExploreActorChange,
+  onExploreVehicleChange,
+  onExplorePropChange,
   onToggleCollapse,
   onDownloadCharacterHtml,
 }: ControlDockProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [taniCategory, setTaniCategory] = useState<TaniCategory>('semua');
   const showHorrorBar = isHorrorView(activeCharacter);
   const showArmadaBar = isArmadaView(activeCharacter);
   const showSenjataBar = isSenjataView(activeCharacter);
+  const showTaniBar = isTaniView(activeCharacter);
+  const showLokasiBar = isLokasiView(activeCharacter);
+  const isEnvOnly = showTaniBar || showLokasiBar;
+  const filteredTaniItems =
+    taniCategory === 'semua'
+      ? TANI_ITEMS
+      : TANI_ITEMS.filter((i) => i.category === taniCategory);
   const activeHorrorItem = HORROR_CHARACTERS.find((i) => i.id === activeCharacter);
   const activeArmadaItem = ARMADA_ITEMS.find((i) => i.id === activeCharacter);
   const activeSenjataItem = SENJATA_ITEMS.find((i) => i.id === activeCharacter);
@@ -456,6 +503,202 @@ export function ControlDock({
           </div>
         )}
 
+        {showTaniBar && (
+          <div
+            role="region"
+            aria-label="Pilih properti pertanian padi"
+            className="border-t border-slate-900/10 bg-white px-2.5 py-1.5 transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] sm:px-4"
+          >
+            <div className="mb-1.5 flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {TANI_CATEGORIES.map((cat) => {
+                const active = taniCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setTaniCategory(cat.id)}
+                    aria-pressed={active}
+                    className={`h-7 shrink-0 whitespace-nowrap rounded-md px-2 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+                      active
+                        ? 'bg-[#15803d] text-white'
+                        : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-900/60'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {filteredTaniItems.map((item) => {
+                const active = activeCharacter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onCharacterChange(item.id)}
+                    aria-pressed={active}
+                    className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#15803d] text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {showLokasiBar && (
+          <div
+            role="region"
+            aria-label="Pilih sudut kamera studio desa & sawah"
+            className="border-t border-slate-900/10 bg-white px-2.5 py-1.5 transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] sm:px-4"
+          >
+            <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <button
+                type="button"
+                onClick={() => onCharacterChange('lokasi')}
+                aria-pressed={activeCharacter === 'lokasi'}
+                className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                  activeCharacter === 'lokasi'
+                    ? 'bg-[#b45309] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                }`}
+              >
+                Studio Penuh
+              </button>
+              {LOKASI_ITEMS.map((item) => {
+                const active = activeCharacter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onCharacterChange(item.id)}
+                    aria-pressed={active}
+                    className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#b45309] text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={onExploreToggle}
+                aria-pressed={exploreMode}
+                title={exploreMode ? 'Matikan mode jelajah' : 'Jalan-jalan bebas di dalam Studio Desa & Sawah'}
+                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                  exploreMode
+                    ? 'bg-[#15803d] text-white shadow-xs'
+                    : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900/60'
+                }`}
+              >
+                <Footprints className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span>{exploreMode ? 'Stop Jelajah' : 'Jelajah'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onHouseRoofToggle}
+                aria-pressed={houseRoofOpen}
+                title={houseRoofOpen ? 'Tutup atap rumah' : 'Buka atap untuk melihat seluruh ruangan'}
+                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                  houseRoofOpen
+                    ? 'bg-[#d96b43] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                }`}
+              >
+                <Home className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span>{houseRoofOpen ? 'Tutup Atap' : 'Buka Atap'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onReelsFrameToggle}
+                aria-pressed={reelsFrame}
+                title="Tampilkan bingkai vertikal 9:16 untuk Reels"
+                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                  reelsFrame
+                    ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span>9:16</span>
+              </button>
+            </div>
+            {exploreMode && (
+              <div className="mt-1.5 flex flex-col gap-1.5 border-t border-slate-900/10 pt-1.5 dark:border-white/10">
+                <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <span className="shrink-0 pr-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Karakter
+                  </span>
+                  {EXPLORE_ACTORS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onExploreActorChange(item.id)}
+                      aria-pressed={exploreActor === item.id}
+                      className={`h-7 shrink-0 whitespace-nowrap rounded-md px-2 text-[11px] font-semibold transition-colors ${
+                        exploreActor === item.id
+                          ? 'bg-[#d96b43] text-white'
+                          : 'bg-slate-100 text-slate-700 dark:bg-[#262e3a] dark:text-slate-200'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <span className="shrink-0 pr-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Naik
+                  </span>
+                  {EXPLORE_VEHICLES.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onExploreVehicleChange(item.id)}
+                      aria-pressed={exploreVehicle === item.id}
+                      className={`h-7 shrink-0 whitespace-nowrap rounded-md px-2 text-[11px] font-semibold transition-colors ${
+                        exploreVehicle === item.id
+                          ? 'bg-[#1d4ed8] text-white'
+                          : 'bg-slate-100 text-slate-700 dark:bg-[#262e3a] dark:text-slate-200'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <span className="shrink-0 pr-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Pegang
+                  </span>
+                  {EXPLORE_PROPS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onExplorePropChange(item.id)}
+                      aria-pressed={exploreProp === item.id}
+                      className={`h-7 shrink-0 whitespace-nowrap rounded-md px-2 text-[11px] font-semibold transition-colors ${
+                        exploreProp === item.id
+                          ? 'bg-[#3f6212] text-white'
+                          : 'bg-slate-100 text-slate-700 dark:bg-[#262e3a] dark:text-slate-200'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <nav
           aria-label="Navigasi karakter dan kontrol"
           className="border-t border-slate-900/10 bg-white pb-[env(safe-area-inset-bottom)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c]"
@@ -472,7 +715,9 @@ export function ControlDock({
                   activeCharacter === item.id ||
                   (item.id === 'seram' && isHorrorView(activeCharacter)) ||
                   (item.id === 'armada' && isArmadaView(activeCharacter)) ||
-                  (item.id === 'senjata' && isSenjataView(activeCharacter));
+                  (item.id === 'senjata' && isSenjataView(activeCharacter)) ||
+                  (item.id === 'tani' && isTaniView(activeCharacter)) ||
+                  (item.id === 'lokasi' && isLokasiView(activeCharacter));
                 return (
                   <button
                     key={item.id}
@@ -487,7 +732,11 @@ export function ControlDock({
                             ? 'bg-[#1d4ed8] text-white shadow-xs'
                             : item.id === 'senjata'
                               ? 'bg-[#3f6212] text-white shadow-xs'
-                              : 'bg-[#d96b43] text-white shadow-xs'
+                              : item.id === 'tani'
+                                ? 'bg-[#15803d] text-white shadow-xs'
+                                : item.id === 'lokasi'
+                                  ? 'bg-[#b45309] text-white shadow-xs'
+                                  : 'bg-[#d96b43] text-white shadow-xs'
                         : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
                     }`}
                   >
@@ -782,6 +1031,212 @@ export function ControlDock({
           </div>
         )}
 
+        {!collapsed && showTaniBar && (
+          <div
+            role="group"
+            aria-label="Pilih properti Upgrade Berantai Pertanian Padi"
+            className="pointer-events-auto flex max-w-[96vw] flex-col items-center gap-1.5 rounded-2xl border border-slate-900/10 bg-white px-3 py-2 shadow-[0_8px_24px_rgba(15,23,42,0.08)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
+          >
+            <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
+              <span className="whitespace-nowrap text-xs font-semibold text-[#15803d] dark:text-emerald-400">
+                Pertanian Padi
+              </span>
+              <div className="flex items-center gap-1 rounded-lg bg-emerald-50 p-0.5 dark:bg-emerald-950/40">
+                {TANI_CATEGORIES.map((cat) => {
+                  const active = taniCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setTaniCategory(cat.id)}
+                      aria-pressed={active}
+                      className={`h-6 shrink-0 whitespace-nowrap rounded-md px-2 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-[#15803d] text-white shadow-xs'
+                          : 'text-emerald-900 hover:bg-white/80 dark:text-emerald-200 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:bg-[#262e3a]">
+              {filteredTaniItems.map((item) => {
+                const active = activeCharacter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onCharacterChange(item.id)}
+                    aria-pressed={active}
+                    className={`h-7 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                      active
+                        ? 'bg-[#15803d] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {!collapsed && showLokasiBar && (
+          <div
+            role="group"
+            aria-label="Pilih sudut kamera studio desa & sawah"
+            className="pointer-events-auto inline-flex max-w-[96vw] flex-wrap items-center justify-center gap-2 rounded-2xl border border-slate-900/10 bg-white px-3 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.08)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
+          >
+            <span className="whitespace-nowrap text-xs font-semibold text-[#b45309] dark:text-amber-400">
+              Studio Desa
+            </span>
+            <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:bg-[#262e3a]">
+              <button
+                type="button"
+                onClick={() => onCharacterChange('lokasi')}
+                aria-pressed={activeCharacter === 'lokasi'}
+                title="Lihat keseluruhan studio desa & sawah dalam 1 peta terpadu"
+                className={`h-7 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                  activeCharacter === 'lokasi'
+                    ? 'bg-[#b45309] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                }`}
+              >
+                Studio Penuh
+              </button>
+              {LOKASI_ITEMS.map((item) => {
+                const active = activeCharacter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onCharacterChange(item.id)}
+                    aria-pressed={active}
+                    title={item.subtitle}
+                    className={`h-7 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                      active
+                        ? 'bg-[#b45309] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="h-5 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={onExploreToggle}
+              aria-pressed={exploreMode}
+              title={exploreMode ? 'Keluar dari mode jelajah' : 'Jalan-jalan bebas di Studio Desa & Sawah (WASD, Shift lari, E pintu)'}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
+                exploreMode
+                  ? 'border-[#15803d] bg-[#15803d] text-white shadow-xs'
+                  : 'border-emerald-800/20 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:border-emerald-400/25 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900/60'
+              }`}
+            >
+              <Footprints className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span>{exploreMode ? 'Stop Jelajah' : 'Jelajah'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onHouseRoofToggle}
+              aria-pressed={houseRoofOpen}
+              title={houseRoofOpen ? 'Tutup kembali atap genteng rumah' : 'Buka atap untuk masuk & lihat seluruh ruangan'}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
+                houseRoofOpen
+                  ? 'border-[#d96b43] bg-[#d96b43] text-white shadow-xs'
+                  : 'border-slate-900/10 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+              }`}
+            >
+              <Home className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span>{houseRoofOpen ? 'Tutup Atap' : 'Buka Atap'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onReelsFrameToggle}
+              aria-pressed={reelsFrame}
+              title="Tampilkan panduan bingkai vertikal 9:16 untuk syuting Reels"
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
+                reelsFrame
+                  ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white shadow-xs dark:border-[#4c9aa8] dark:bg-[#4c9aa8] dark:text-[#0e1419]'
+                  : 'border-slate-900/10 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span>9:16 Reels</span>
+            </button>
+          </div>
+        )}
+
+        {!collapsed && showLokasiBar && exploreMode && (
+          <div
+            role="group"
+            aria-label="Pengaturan mode jelajah karakter, kendaraan, dan properti"
+            className="pointer-events-auto inline-flex max-w-[96vw] flex-wrap items-center justify-center gap-2 rounded-2xl border border-emerald-700/20 bg-white px-3 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.08)] transition-colors duration-200 dark:border-emerald-400/20 dark:bg-[#1c222c] dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)]"
+          >
+            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]">
+              <span className="px-1.5 text-[11px] font-semibold text-[#d96b43]">Karakter</span>
+              {EXPLORE_ACTORS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onExploreActorChange(item.id)}
+                  aria-pressed={exploreActor === item.id}
+                  className={`h-7 shrink-0 whitespace-nowrap rounded-lg px-2 text-xs font-medium transition-colors ${
+                    exploreActor === item.id
+                      ? 'bg-[#d96b43] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]">
+              <span className="px-1.5 text-[11px] font-semibold text-[#1d4ed8] dark:text-blue-400">Naik</span>
+              {EXPLORE_VEHICLES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onExploreVehicleChange(item.id)}
+                  aria-pressed={exploreVehicle === item.id}
+                  className={`h-7 shrink-0 whitespace-nowrap rounded-lg px-2 text-xs font-medium transition-colors ${
+                    exploreVehicle === item.id
+                      ? 'bg-[#1d4ed8] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:bg-[#262e3a]">
+              <span className="px-1.5 text-[11px] font-semibold text-[#3f6212] dark:text-lime-400">Pegang</span>
+              {EXPLORE_PROPS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onExplorePropChange(item.id)}
+                  aria-pressed={exploreProp === item.id}
+                  className={`h-7 shrink-0 whitespace-nowrap rounded-lg px-2 text-xs font-medium transition-colors ${
+                    exploreProp === item.id
+                      ? 'bg-[#3f6212] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {collapsed ? (
           <button
             type="button"
@@ -799,62 +1254,66 @@ export function ControlDock({
             aria-label="Kontrol ekspresi, pose, dan bicara"
             className="pointer-events-auto inline-flex max-w-full items-center gap-2.5 rounded-2xl border border-slate-900/10 bg-white px-3 py-2 shadow-[0_10px_32px_rgba(15,23,42,0.09)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_12px_36px_rgba(0,0,0,0.42)]"
           >
-            {/* Expressions */}
-            <div
-              role="group"
-              aria-label="Ekspresi wajah"
-              className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
-            >
-              {EXPRESSIONS.map((item) => {
-                const active = expression === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onExpressionChange(item.id)}
-                    aria-pressed={active}
-                    title={`${item.label} (${item.shortcut})`}
-                    className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors lg:px-3 ${
-                      active
-                        ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
-                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+            {!isEnvOnly && (
+              <>
+                {/* Expressions */}
+                <div
+                  role="group"
+                  aria-label="Ekspresi wajah"
+                  className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
+                >
+                  {EXPRESSIONS.map((item) => {
+                    const active = expression === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onExpressionChange(item.id)}
+                        aria-pressed={active}
+                        title={`${item.label} (${item.shortcut})`}
+                        className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors lg:px-3 ${
+                          active
+                            ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
+                            : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <div className="h-6 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
+                <div className="h-6 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
 
-            {/* Poses */}
-            <div
-              role="group"
-              aria-label="Aksi dan pose karakter"
-              className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
-            >
-              {POSES.map((item) => {
-                const active = pose === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onPoseChange(item.id)}
-                    aria-pressed={active}
-                    className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors lg:px-3 ${
-                      active
-                        ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
-                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+                {/* Poses */}
+                <div
+                  role="group"
+                  aria-label="Aksi dan pose karakter"
+                  className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
+                >
+                  {POSES.map((item) => {
+                    const active = pose === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onPoseChange(item.id)}
+                        aria-pressed={active}
+                        className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors lg:px-3 ${
+                          active
+                            ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
+                            : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <div className="h-6 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
+                <div className="h-6 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
+              </>
+            )}
 
             {/* Siklus Waktu Langit */}
             <div

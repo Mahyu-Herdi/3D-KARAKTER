@@ -20,6 +20,40 @@ export type SenjataId =
   | 'tombak'
   | 'plasma';
 
+export type TaniId =
+  | 'cangkul'
+  | 'sabit'
+  | 'semprot'
+  | 'thresher'
+  | 'caping'
+  | 'traktor'
+  | 'transplanter'
+  | 'drone'
+  | 'controller'
+  | 'harvester'
+  | 'iot'
+  | 'tablet'
+  | 'saung'
+  | 'kopi'
+  | 'sawah_lumpur'
+  | 'sawah_hijau'
+  | 'sawah_kuning'
+  | 'karung'
+  | 'meja_makan'
+  | 'nasi_panas'
+  | 'sambal'
+  | 'ikan_telur';
+
+export type LokasiId =
+  | 'pematang'
+  | 'saung_eksterior'
+  | 'rumah_desa'
+  | 'ruang_tamu'
+  | 'ruang_makan'
+  | 'kamar_tidur'
+  | 'toilet'
+  | 'sawah_sunset';
+
 export type SoloCharacterId =
   | 'bayu'
   | 'risma'
@@ -37,12 +71,16 @@ export type CharacterId =
   | HorrorCharacterId
   | ArmadaId
   | SenjataId
+  | TaniId
+  | LokasiId
   | 'seram'
   | 'armada'
   | 'senjata'
+  | 'tani'
+  | 'lokasi'
   | 'all';
 
-export type DownloadableHtmlId = Exclude<CharacterId, 'all'>;
+export type DownloadableHtmlId = Exclude<CharacterId, 'all' | 'tani' | TaniId | 'lokasi' | LokasiId>;
 
 export type Expression = 'normal' | 'happy' | 'angry' | 'surprised';
 
@@ -56,6 +94,48 @@ export type ShipBoardingState = 'hidden' | 'outside' | 'inside';
 
 export type ShipCameraMode = 'exterior' | 'cockpit';
 
+export type ExploreActorId = Exclude<SoloCharacterId, 'scoopy'>;
+
+export type ExploreVehicleId =
+  | 'foot'
+  | 'scoopy'
+  | 'sepeda'
+  | 'traktor'
+  | 'transplanter'
+  | 'harvester'
+  | 'drone'
+  | 'roket'
+  | 'robot'
+  | 'ufo';
+
+export type ExplorePropId =
+  | 'none'
+  | 'cangkul'
+  | 'sabit'
+  | 'semprot'
+  | 'caping'
+  | 'controller'
+  | 'pistol'
+  | 'ak47'
+  | 'sniper'
+  | 'm14'
+  | 'pisau'
+  | 'tombak'
+  | 'plasma';
+
+export type ExploreStance = 'stand' | 'crouch' | 'prone';
+
+export interface ExploreDoorPrompt {
+  id: 'front' | 'bedroom' | 'toilet';
+  label: string;
+  open: boolean;
+}
+
+export interface ExploreVehiclePrompt {
+  id: Exclude<ExploreVehicleId, 'foot'>;
+  label: string;
+}
+
 export interface CharacterController {
   setActiveCharacter: (id: CharacterId) => void;
   setExpression: (expr: Expression) => void;
@@ -68,6 +148,27 @@ export interface CharacterController {
   setShipCameraMode?: (mode: ShipCameraMode) => void;
   setRobotCombatMode?: (enabled: boolean) => void;
   setRobotShieldActive?: (enabled: boolean) => void;
+  setHouseRoofOpen?: (open: boolean) => void;
+  setExploreMode?: (enabled: boolean, actorId: ExploreActorId) => void;
+  setExploreVehicle?: (vehicle: ExploreVehicleId) => void;
+  setExploreProp?: (prop: ExplorePropId) => void;
+  setExploreMoveInput?: (
+    x: number,
+    z: number,
+    vertical?: number,
+    sprint?: boolean,
+    backpedal?: boolean,
+  ) => void;
+  setExploreStance?: (stance: ExploreStance) => void;
+  triggerExploreJump?: () => void;
+  setExploreToolPressed?: (pressed: boolean) => void;
+  setExploreMachineWorking?: (working: boolean) => void;
+  dismountExploreVehicle?: () => void;
+  mountNearestExploreVehicle?: () => void;
+  toggleNearestDoor?: () => void;
+  onExploreDoorPrompt?: (cb: (prompt: ExploreDoorPrompt | null) => void) => void;
+  onExploreVehiclePrompt?: (cb: (prompt: ExploreVehiclePrompt | null) => void) => void;
+  onExploreVehicleChange?: (cb: (vehicle: ExploreVehicleId) => void) => void;
   resetCamera: () => void;
   dispose: () => void;
 }
@@ -112,6 +213,31 @@ export const SENJATA_IDS: SenjataId[] = [
   'plasma',
 ];
 
+export const TANI_IDS: TaniId[] = [
+  'cangkul',
+  'sabit',
+  'semprot',
+  'thresher',
+  'caping',
+  'traktor',
+  'transplanter',
+  'drone',
+  'controller',
+  'harvester',
+  'iot',
+  'tablet',
+  'saung',
+  'kopi',
+  'sawah_lumpur',
+  'sawah_hijau',
+  'sawah_kuning',
+  'karung',
+  'meja_makan',
+  'nasi_panas',
+  'sambal',
+  'ikan_telur',
+];
+
 export function isHorrorCharacterId(id: CharacterId): id is HorrorCharacterId {
   return (HORROR_IDS as string[]).includes(id);
 }
@@ -136,6 +262,33 @@ export function isSenjataView(id: CharacterId): boolean {
   return id === 'senjata' || isSenjataId(id);
 }
 
+export function isTaniId(id: CharacterId): id is TaniId {
+  return (TANI_IDS as string[]).includes(id);
+}
+
+export function isTaniView(id: CharacterId): boolean {
+  return id === 'tani' || isTaniId(id);
+}
+
+export const LOKASI_IDS: LokasiId[] = [
+  'pematang',
+  'saung_eksterior',
+  'rumah_desa',
+  'ruang_tamu',
+  'ruang_makan',
+  'kamar_tidur',
+  'toilet',
+  'sawah_sunset',
+];
+
+export function isLokasiId(id: CharacterId): id is LokasiId {
+  return (LOKASI_IDS as string[]).includes(id);
+}
+
+export function isLokasiView(id: CharacterId): boolean {
+  return id === 'lokasi' || isLokasiId(id);
+}
+
 export const CHARACTERS: CharacterMeta[] = [
   { id: 'bayu', label: 'Bayu' },
   { id: 'risma', label: 'Risma' },
@@ -149,6 +302,8 @@ export const CHARACTERS: CharacterMeta[] = [
   { id: 'seram', label: 'Seram' },
   { id: 'armada', label: 'Armada' },
   { id: 'senjata', label: 'Senjata' },
+  { id: 'tani', label: 'Pertanian' },
+  { id: 'lokasi', label: 'Lokasi' },
   { id: 'all', label: 'Semua' },
 ];
 
@@ -182,6 +337,108 @@ export const SENJATA_ITEMS: CharacterMeta[] = [
   { id: 'm14', label: 'M14' },
   { id: 'pisau', label: 'Pisau Army' },
   { id: 'tombak', label: 'Pedang Tombak' },
+  { id: 'plasma', label: 'Plasma' },
+];
+
+export type TaniCategory = 'semua' | 'tradisional' | 'modern' | 'smart' | 'lingkungan' | 'ending';
+
+export interface TaniItemMeta {
+  id: TaniId | 'tani';
+  label: string;
+  category: TaniCategory;
+}
+
+export const TANI_CATEGORIES: Array<{ id: TaniCategory; label: string }> = [
+  { id: 'semua', label: 'Semua' },
+  { id: 'tradisional', label: 'Tradisional' },
+  { id: 'modern', label: 'Modern' },
+  { id: 'smart', label: 'Smart IoT' },
+  { id: 'lingkungan', label: 'Lingkungan' },
+  { id: 'ending', label: 'Ending' },
+];
+
+export const TANI_ITEMS: TaniItemMeta[] = [
+  { id: 'tani', label: 'Semua Aset', category: 'semua' },
+  { id: 'cangkul', label: 'Cangkul', category: 'tradisional' },
+  { id: 'sabit', label: 'Sabit Padi', category: 'tradisional' },
+  { id: 'semprot', label: 'Tangki Semprot', category: 'tradisional' },
+  { id: 'thresher', label: 'Perontok Pedal', category: 'tradisional' },
+  { id: 'caping', label: 'Caping Bambu', category: 'tradisional' },
+  { id: 'traktor', label: 'Traktor Tangan', category: 'modern' },
+  { id: 'transplanter', label: 'Rice Transplanter', category: 'modern' },
+  { id: 'drone', label: 'Drone Pertanian', category: 'modern' },
+  { id: 'controller', label: 'Remote Drone', category: 'modern' },
+  { id: 'harvester', label: 'Combine Harvester', category: 'modern' },
+  { id: 'iot', label: 'Sensor IoT', category: 'smart' },
+  { id: 'tablet', label: 'Tablet Analitik', category: 'smart' },
+  { id: 'saung', label: 'Saung Sawah', category: 'lingkungan' },
+  { id: 'kopi', label: 'Kopi Panas', category: 'lingkungan' },
+  { id: 'sawah_lumpur', label: 'Sawah Lumpur', category: 'lingkungan' },
+  { id: 'sawah_hijau', label: 'Padi Hijau', category: 'lingkungan' },
+  { id: 'sawah_kuning', label: 'Padi Menguning', category: 'lingkungan' },
+  { id: 'karung', label: 'Karung Gabah', category: 'lingkungan' },
+  { id: 'meja_makan', label: 'Meja Makan Set', category: 'ending' },
+  { id: 'nasi_panas', label: 'Nasi Panas', category: 'ending' },
+  { id: 'sambal', label: 'Sambal Merah', category: 'ending' },
+  { id: 'ikan_telur', label: 'Ikan Asin & Telur', category: 'ending' },
+];
+
+export interface LokasiItemMeta {
+  id: LokasiId;
+  label: string;
+  subtitle: string;
+  defaultTime: TimeOfDay;
+}
+
+export const LOKASI_ITEMS: LokasiItemMeta[] = [
+  { id: 'pematang', label: 'Pematang Sawah', subtitle: 'Transisi / Hook', defaultTime: 'siang' },
+  { id: 'saung_eksterior', label: 'Saung Sawah', subtitle: 'Teras & Sawah', defaultTime: 'siang' },
+  { id: 'rumah_desa', label: 'Rumah Desa', subtitle: 'Rumah Besar (Eksterior)', defaultTime: 'sore' },
+  { id: 'ruang_tamu', label: 'Ruang Tamu', subtitle: 'TV, Sound, Jam & Foto Ber-3', defaultTime: 'sore' },
+  { id: 'ruang_makan', label: 'Ruang Makan', subtitle: 'Dalam Rumah · View Sawah', defaultTime: 'sore' },
+  { id: 'kamar_tidur', label: 'Kamar Tidur', subtitle: 'Kasur, Lampu & Lemari', defaultTime: 'sore' },
+  { id: 'toilet', label: 'Toilet', subtitle: 'Kloset, Wastafel & Shower', defaultTime: 'siang' },
+  { id: 'sawah_sunset', label: 'Sawah Menguning', subtitle: 'Golden Hour B-Roll', defaultTime: 'sore' },
+];
+
+export const EXPLORE_ACTORS: Array<{ id: ExploreActorId; label: string }> = [
+  { id: 'bayu', label: 'Bayu' },
+  { id: 'risma', label: 'Risma' },
+  { id: 'zezen', label: 'Zezen' },
+  { id: 'dekdun', label: 'Dek Dun' },
+  { id: 'omyek', label: 'Om Yek' },
+  { id: 'budi', label: 'Budi' },
+  { id: 'nekdin', label: 'Nek Din' },
+  { id: 'cekdan', label: 'Cek Dan' },
+  { id: 'walimah', label: 'Wa Limah' },
+];
+
+export const EXPLORE_VEHICLES: Array<{ id: ExploreVehicleId; label: string }> = [
+  { id: 'foot', label: 'Jalan Kaki' },
+  { id: 'scoopy', label: 'Scoopy' },
+  { id: 'sepeda', label: 'Sepeda' },
+  { id: 'traktor', label: 'Traktor Tangan' },
+  { id: 'transplanter', label: 'Transplanter' },
+  { id: 'harvester', label: 'Harvester' },
+  { id: 'drone', label: 'Drone Tani' },
+  { id: 'roket', label: 'Pesawat' },
+  { id: 'robot', label: 'Robot' },
+  { id: 'ufo', label: 'UFO' },
+];
+
+export const EXPLORE_PROPS: Array<{ id: ExplorePropId; label: string }> = [
+  { id: 'none', label: 'Kosong' },
+  { id: 'cangkul', label: 'Cangkul' },
+  { id: 'sabit', label: 'Sabit' },
+  { id: 'semprot', label: 'Semprot' },
+  { id: 'caping', label: 'Caping' },
+  { id: 'controller', label: 'Remote Drone' },
+  { id: 'pistol', label: 'Pistol' },
+  { id: 'ak47', label: 'AK-47' },
+  { id: 'sniper', label: 'Sniper' },
+  { id: 'm14', label: 'M14' },
+  { id: 'pisau', label: 'Pisau' },
+  { id: 'tombak', label: 'Tombak' },
   { id: 'plasma', label: 'Plasma' },
 ];
 

@@ -116,13 +116,13 @@ export function createColorGradingPipeline(
   gradingPass.renderToScreen = true;
   composer.addPass(gradingPass);
 
-  const shadowDay = new THREE.Vector3(-0.004, 0.002, 0.008);
-  const shadowSore = new THREE.Vector3(0.010, -0.003, 0.018);
-  const shadowNight = new THREE.Vector3(-0.014, 0.008, 0.026);
+  const shadowDay = new THREE.Vector3(-0.008, 0.002, 0.016);
+  const shadowSore = new THREE.Vector3(0.016, -0.010, 0.036);
+  const shadowNight = new THREE.Vector3(-0.026, -0.004, 0.048);
 
-  const hiDay = new THREE.Vector3(0.006, 0.004, -0.002);
-  const hiSore = new THREE.Vector3(0.026, 0.010, -0.008);
-  const hiNight = new THREE.Vector3(0.016, 0.008, -0.006);
+  const hiDay = new THREE.Vector3(0.012, 0.006, -0.004);
+  const hiSore = new THREE.Vector3(0.072, 0.026, -0.032);
+  const hiNight = new THREE.Vector3(-0.010, 0.008, 0.034);
 
   const _tmpShadow = new THREE.Vector3();
   const _tmpHi = new THREE.Vector3();
@@ -136,9 +136,9 @@ export function createColorGradingPipeline(
     },
     updateAtmosphere(wSiang: number, wSore: number, wMalam: number) {
       const u = gradingPass.uniforms;
-      u.uContrast.value = wSiang * 1.03 + wSore * 1.06 + wMalam * 1.08;
-      u.uSaturation.value = wSiang * 1.04 + wSore * 1.08 + wMalam * 1.02;
-      u.uVignette.value = wSiang * 0.09 + wSore * 0.15 + wMalam * 0.20;
+      u.uContrast.value = wSiang * 1.07 + wSore * 1.13 + wMalam * 1.15;
+      u.uSaturation.value = wSiang * 1.09 + wSore * 1.18 + wMalam * 0.92;
+      u.uVignette.value = wSiang * 0.11 + wSore * 0.20 + wMalam * 0.28;
 
       _tmpShadow
         .set(0, 0, 0)

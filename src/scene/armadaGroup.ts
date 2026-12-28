@@ -29,6 +29,7 @@ export interface ArmadaGroupController {
   roketParts?: {
     shipPivot: THREE.Group;
     setForceCanopyOpen: (open: boolean) => void;
+    setEngineState: (state: 'auto' | 'running' | 'off') => void;
   };
   robotParts?: {
     spineGroup: THREE.Group;
@@ -470,6 +471,7 @@ export function buildArmadaGroup(
     rig: ArmadaRig;
     shipPivot: THREE.Group;
     setForceCanopyOpen: (open: boolean) => void;
+    setEngineState: (state: 'auto' | 'running' | 'off') => void;
   } {
     const root = new THREE.Group();
     root.name = 'Armada_Pesawat_Angkasa_ERBEA';
@@ -477,6 +479,7 @@ export function buildArmadaGroup(
     scene.add(root);
     const contactShadow = makeShadow(4.2 * ROKET_SCALE, 3.6 * ROKET_SCALE);
     let forceCanopyOpen = false;
+    let engineState: 'auto' | 'running' | 'off' = 'auto';
 
     const matTitanium = trackMat(
       new THREE.MeshStandardMaterial({ color: 0xc2cad4, roughness: 0.22, metalness: 0.72 }),
@@ -1106,37 +1109,62 @@ export function buildArmadaGroup(
       targetRotY: 0,
       update(dt, elapsed, pose) {
         const flying = pose === 'walk';
+        const engineOn =
+          engineState === 'running' ? true : engineState === 'off' ? false : flying || pose === 'idle';
         const openCockpit = forceCanopyOpen || pose === 'wave';
 
-        const targetY = flying
-          ? 1.75 + Math.sin(elapsed * 2.4) * 0.16
-          : openCockpit
+        const targetY =
+          engineState === 'off'
             ? 0.02
-            : 0.03 + Math.sin(elapsed * 1.8) * 0.015;
+            : flying
+              ? engineState === 'running'
+                ? 0.28 + Math.sin(elapsed * 2.4) * 0.08
+                : 1.75 + Math.sin(elapsed * 2.4) * 0.16
+              : engineState === 'running'
+                ? 0.16 + Math.sin(elapsed * 2.2) * 0.06
+                : openCockpit
+                  ? 0.02
+                  : 0.03 + Math.sin(elapsed * 1.8) * 0.015;
         shipPivot.position.y = damp(shipPivot.position.y, targetY, 6, dt);
 
-        const targetRoll = flying ? Math.sin(elapsed * 1.4) * 0.14 : 0;
-        const targetPitch = flying ? -0.06 + Math.cos(elapsed * 1.9) * 0.04 : 0;
+        const targetRoll = flying ? Math.sin(elapsed * 1.4) * (engineState === 'running' ? 0.07 : 0.14) : 0;
+        const targetPitch = flying ? (engineState === 'running' ? -0.04 : -0.06 + Math.cos(elapsed * 1.9) * 0.04) : 0;
         shipPivot.rotation.z = damp(shipPivot.rotation.z, targetRoll, 5, dt);
         shipPivot.rotation.x = damp(shipPivot.rotation.x, targetPitch, 5, dt);
 
-        const gearScale = flying ? 0.05 : 1.0;
+        const retractGear = flying || engineState === 'running';
+        const gearScale = retractGear ? 0.05 : 1.0;
         gearGroup.scale.y = damp(gearGroup.scale.y, gearScale, 8, dt);
         gearGroup.visible = gearGroup.scale.y > 0.12;
 
-        // Open both tandem canopies (front teardrop + rear bubble dome) on 'wave'
+        // Open both tandem canopies (front teardrop + rear bubble dome) on 'wave' or forceCanopyOpen
         frontCanopyPivot.rotation.x = damp(frontCanopyPivot.rotation.x, openCockpit ? 0.84 : 0, 7, dt);
         rearDomePivot.rotation.x = damp(rearDomePivot.rotation.x, openCockpit ? -0.86 : 0, 7, dt);
 
-        const fLen = flying ? 1.2 + Math.sin(elapsed * 28) * 0.25 : 0.26 + Math.sin(elapsed * 10) * 0.05;
-        const fRad = flying ? 1.08 : 0.50;
+        const fLen = flying
+          ? 1.24 + Math.sin(elapsed * 28) * 0.25
+          : engineState === 'running'
+            ? 0.82 + Math.sin(elapsed * 24) * 0.16
+            : 0.26 + Math.sin(elapsed * 10) * 0.05;
+        const fRad = flying ? 1.08 : engineState === 'running' ? 0.86 : 0.50;
         for (const f of exhaustFlames) {
-          f.visible = flying || pose === 'idle';
+          f.visible = engineOn;
           f.scale.set(fRad, fRad, fLen);
         }
-        matIonRing.emissiveIntensity = flying ? 1.65 + Math.sin(elapsed * 18) * 0.35 : 0.72;
-        matLaserGreen.emissiveIntensity = flying ? 1.4 + Math.sin(elapsed * 14) * 0.35 : 0.72;
-        matHud.emissiveIntensity = openCockpit ? 1.2 + Math.sin(elapsed * 6) * 0.25 : 0.85;
+        matIonRing.emissiveIntensity =
+          engineState === 'off'
+            ? 0.18
+            : flying || engineState === 'running'
+              ? 1.65 + Math.sin(elapsed * 18) * 0.35
+              : 0.72;
+        matLaserGreen.emissiveIntensity =
+          engineState === 'off'
+            ? 0.22
+            : flying || engineState === 'running'
+              ? 1.4 + Math.sin(elapsed * 14) * 0.35
+              : 0.72;
+        matHud.emissiveIntensity =
+          engineState === 'off' ? 0.15 : openCockpit ? 1.2 + Math.sin(elapsed * 6) * 0.25 : 0.85;
 
         const shadowScale = Math.max(0.66, 1.0 - targetY * 0.16);
         contactShadow.scale.set(4.2 * ROKET_SCALE * shadowScale, 3.6 * ROKET_SCALE * shadowScale, 1);
@@ -1148,6 +1176,9 @@ export function buildArmadaGroup(
       shipPivot,
       setForceCanopyOpen(open: boolean) {
         forceCanopyOpen = open;
+      },
+      setEngineState(state: 'auto' | 'running' | 'off') {
+        engineState = state;
       },
     };
   }
@@ -1929,6 +1960,7 @@ export function buildArmadaGroup(
     roketParts: {
       shipPivot: roketBuilt.shipPivot,
       setForceCanopyOpen: roketBuilt.setForceCanopyOpen,
+      setEngineState: roketBuilt.setEngineState,
     },
     robotParts: {
       spineGroup: robotBuilt.spineGroup,

@@ -1,0 +1,479 @@
+import { useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowUp,
+  ArrowUpFromLine,
+  Cog,
+  Crosshair,
+  DoorClosed,
+  DoorOpen,
+  Droplets,
+  LogIn,
+  LogOut,
+  MoveDown,
+  Sprout,
+  Zap,
+} from 'lucide-react';
+import type {
+  ExploreDoorPrompt,
+  ExplorePropId,
+  ExploreStance,
+  ExploreVehicleId,
+  ExploreVehiclePrompt,
+} from '../scene/types';
+
+interface ExploreHudProps {
+  vehicle: ExploreVehicleId;
+  prop: ExplorePropId;
+  stance: ExploreStance;
+  sprint: boolean;
+  backpedal: boolean;
+  toolPressed: boolean;
+  machineWorking: boolean;
+  dockCollapsed: boolean;
+  doorPrompt: ExploreDoorPrompt | null;
+  vehiclePrompt: ExploreVehiclePrompt | null;
+  onAnalogChange: (x: number, z: number) => void;
+  onVerticalChange: (v: number) => void;
+  onJump: () => void;
+  onToggleStance: (target: Exclude<ExploreStance, 'stand'>) => void;
+  onToggleSprint: () => void;
+  onBackpedalChange: (active: boolean) => void;
+  onToolPressedChange: (pressed: boolean) => void;
+  onToggleMachineWork: () => void;
+  onDismount: () => void;
+  onMountNearest: () => void;
+  onToggleDoor: () => void;
+}
+
+const MAX_STICK_RADIUS = 44;
+const ADAPTIVE_ORIGIN_CLAMP = 22;
+const DEADZONE = 0.08;
+
+function getFootPropActionLabel(prop: ExplorePropId): string | null {
+  switch (prop) {
+    case 'cangkul':
+      return 'Cangkul';
+    case 'sabit':
+      return 'Sabit';
+    case 'semprot':
+      return 'Semprot';
+    case 'controller':
+      return 'Kontrol';
+    case 'pistol':
+    case 'ak47':
+    case 'sniper':
+    case 'm14':
+    case 'plasma':
+      return 'Tembak';
+    case 'pisau':
+      return 'Tebas';
+    case 'tombak':
+      return 'Tusuk';
+    default:
+      return null;
+  }
+}
+
+function getMachineWorkLabel(vehicle: ExploreVehicleId): string | null {
+  switch (vehicle) {
+    case 'traktor':
+      return 'Bajak';
+    case 'transplanter':
+      return 'Tanam';
+    case 'harvester':
+      return 'Panen';
+    case 'drone':
+      return 'Semprot';
+    default:
+      return null;
+  }
+}
+
+export function ExploreHud({
+  vehicle,
+  prop,
+  stance,
+  sprint,
+  backpedal,
+  toolPressed,
+  machineWorking,
+  dockCollapsed,
+  doorPrompt,
+  vehiclePrompt,
+  onAnalogChange,
+  onVerticalChange,
+  onJump,
+  onToggleStance,
+  onToggleSprint,
+  onBackpedalChange,
+  onToolPressedChange,
+  onToggleMachineWork,
+  onDismount,
+  onMountNearest,
+  onToggleDoor,
+}: ExploreHudProps) {
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const originRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  const [stickActive, setStickActive] = useState(false);
+  const [baseOffset, setBaseOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [stickSprintZone, setStickSprintZone] = useState(false);
+
+  const isFoot = vehicle === 'foot';
+  const isFlying = vehicle === 'roket' || vehicle === 'ufo' || vehicle === 'drone';
+  const footActionLabel = isFoot ? getFootPropActionLabel(prop) : null;
+  const machineWorkLabel = !isFoot ? getMachineWorkLabel(vehicle) : null;
+
+  const updateStickFromPointer = (clientX: number, clientY: number) => {
+    const dx = clientX - originRef.current.x;
+    const dy = clientY - originRef.current.y;
+    const dist = Math.hypot(dx, dy);
+    const clampedDist = Math.min(dist, MAX_STICK_RADIUS);
+    const angle = Math.atan2(dy, dx);
+    const kx = dist > 0.001 ? Math.cos(angle) * clampedDist : 0;
+    const ky = dist > 0.001 ? Math.sin(angle) * clampedDist : 0;
+    setKnobOffset({ x: kx, y: ky });
+
+    const normMag = clampedDist / MAX_STICK_RADIUS;
+    setStickSprintZone(normMag > 0.88);
+    if (normMag < DEADZONE) {
+      onAnalogChange(0, 0);
+      return;
+    }
+    const scaledMag = (normMag - DEADZONE) / (1 - DEADZONE);
+    const nx = (kx / clampedDist) * scaledMag;
+    const nz = (ky / clampedDist) * scaledMag;
+    onAnalogChange(nx, nz);
+  };
+
+  const resetStick = () => {
+    pointerIdRef.current = null;
+    setStickActive(false);
+    setBaseOffset({ x: 0, y: 0 });
+    setKnobOffset({ x: 0, y: 0 });
+    setStickSprintZone(false);
+    onAnalogChange(0, 0);
+  };
+
+  const handlePadPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = padRef.current;
+    if (!el) return;
+    el.setPointerCapture(e.pointerId);
+    pointerIdRef.current = e.pointerId;
+
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const relX = Math.max(-ADAPTIVE_ORIGIN_CLAMP, Math.min(ADAPTIVE_ORIGIN_CLAMP, e.clientX - cx));
+    const relY = Math.max(-ADAPTIVE_ORIGIN_CLAMP, Math.min(ADAPTIVE_ORIGIN_CLAMP, e.clientY - cy));
+
+    originRef.current = { x: cx + relX, y: cy + relY };
+    setBaseOffset({ x: relX, y: relY });
+    setStickActive(true);
+    updateStickFromPointer(e.clientX, e.clientY);
+  };
+
+  const handlePadPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    updateStickFromPointer(e.clientX, e.clientY);
+  };
+
+  const handlePadPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    resetStick();
+  };
+
+  const bottomClass = dockCollapsed
+    ? 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))]'
+    : 'bottom-[calc(11.75rem+env(safe-area-inset-bottom))] sm:bottom-[calc(10rem+env(safe-area-inset-bottom))]';
+
+  return (
+    <div
+      className={`pointer-events-none fixed inset-x-3 z-20 flex items-end justify-between select-none sm:inset-x-5 ${bottomClass}`}
+    >
+      {/* Left Side: Adaptive Virtual Analog Stick */}
+      <div
+        ref={padRef}
+        role="application"
+        aria-label="Analog gerak adaptif"
+        onPointerDown={handlePadPointerDown}
+        onPointerMove={handlePadPointerMove}
+        onPointerUp={handlePadPointerUp}
+        onPointerCancel={handlePadPointerUp}
+        className="pointer-events-auto relative flex h-36 w-36 touch-none items-center justify-center rounded-full sm:h-40 sm:w-40"
+      >
+        <div
+          style={{
+            transform: `translate(${baseOffset.x}px, ${baseOffset.y}px)`,
+          }}
+          className={`relative flex h-28 w-28 items-center justify-center rounded-full border transition-colors ${
+            stickActive
+              ? stickSprintZone
+                ? 'border-emerald-400 bg-slate-950/65 shadow-[0_6px_20px_rgba(16,185,129,0.28)]'
+                : 'border-white/55 bg-slate-950/65 shadow-[0_6px_20px_rgba(0,0,0,0.4)]'
+              : 'border-slate-900/20 bg-white/85 shadow-[0_6px_20px_rgba(15,23,42,0.16)] dark:border-white/25 dark:bg-[#1c222c]/90 dark:shadow-[0_6px_20px_rgba(0,0,0,0.45)]'
+          }`}
+        >
+          {/* Subtle cardinal ticks */}
+          <span className="pointer-events-none absolute top-1.5 h-1.5 w-0.5 rounded-full bg-slate-400/70 dark:bg-white/40" />
+          <span className="pointer-events-none absolute bottom-1.5 h-1.5 w-0.5 rounded-full bg-slate-400/70 dark:bg-white/40" />
+          <span className="pointer-events-none absolute left-1.5 h-0.5 w-1.5 rounded-full bg-slate-400/70 dark:bg-white/40" />
+          <span className="pointer-events-none absolute right-1.5 h-0.5 w-1.5 rounded-full bg-slate-400/70 dark:bg-white/40" />
+
+          {/* Analog Thumb Knob */}
+          <div
+            style={{
+              transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
+            }}
+            className={`pointer-events-none flex h-12 w-12 items-center justify-center rounded-full border shadow-md transition-colors ${
+              stickActive
+                ? stickSprintZone
+                  ? 'border-emerald-200 bg-emerald-600 text-white'
+                  : 'border-white/80 bg-[#2c6e7a] text-white'
+                : 'border-slate-900/15 bg-slate-800 text-white dark:border-white/30 dark:bg-slate-200 dark:text-slate-900'
+            }`}
+          >
+            <div className="h-3 w-3 rounded-full bg-current opacity-85" />
+          </div>
+        </div>
+      </div>
+
+      {/* Right Side: Contextual Action Cluster */}
+      <div className="pointer-events-auto flex flex-col items-end gap-2">
+        {/* Proximity Prompts */}
+        <div className="flex flex-col items-end gap-1.5">
+          {doorPrompt && (
+            <button
+              type="button"
+              onClick={onToggleDoor}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-950/90 px-3 text-xs font-semibold text-amber-100 shadow-md transition-transform active:scale-95"
+            >
+              {doorPrompt.open ? (
+                <DoorOpen className="h-4 w-4 shrink-0" strokeWidth={2} />
+              ) : (
+                <DoorClosed className="h-4 w-4 shrink-0" strokeWidth={2} />
+              )}
+              <span>
+                {doorPrompt.open ? 'Tutup' : 'Buka'} {doorPrompt.label}
+              </span>
+            </button>
+          )}
+          {isFoot && vehiclePrompt && (
+            <button
+              type="button"
+              onClick={onMountNearest}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-400/50 bg-[#1d4ed8] px-3 text-xs font-semibold text-white shadow-md transition-transform active:scale-95"
+            >
+              <LogIn className="h-4 w-4 shrink-0" strokeWidth={2} />
+              <span>Naik {vehiclePrompt.label}</span>
+            </button>
+          )}
+        </div>
+
+        {isFoot ? (
+          <div
+            role="group"
+            aria-label="Tombol aksi karakter"
+            className="flex flex-col items-end gap-2"
+          >
+            {/* Primary Action row: Tool Use (when holding weapon/farm tool) + Jump */}
+            <div className="flex items-center gap-1.5">
+              {footActionLabel && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    onToolPressedChange(true);
+                  }}
+                  onPointerUp={() => onToolPressedChange(false)}
+                  onPointerLeave={() => onToolPressedChange(false)}
+                  onPointerCancel={() => onToolPressedChange(false)}
+                  aria-label={footActionLabel}
+                  aria-pressed={toolPressed}
+                  className={`flex h-14 w-16 flex-col items-center justify-center gap-0.5 rounded-2xl border shadow-[0_6px_18px_rgba(15,23,42,0.18)] transition-transform active:scale-95 ${
+                    toolPressed
+                      ? 'border-amber-300 bg-[#d96b43] text-white'
+                      : 'border-amber-500/40 bg-amber-950/90 text-amber-100'
+                  }`}
+                >
+                  {prop === 'semprot' ? (
+                    <Droplets className="h-5 w-5" strokeWidth={2.2} />
+                  ) : prop === 'cangkul' || prop === 'sabit' ? (
+                    <Sprout className="h-5 w-5" strokeWidth={2.2} />
+                  ) : (
+                    <Crosshair className="h-5 w-5" strokeWidth={2.2} />
+                  )}
+                  <span className="text-[11px] font-semibold">{footActionLabel}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onJump();
+                }}
+                aria-label="Loncat"
+                className="flex h-14 w-16 flex-col items-center justify-center gap-0.5 rounded-2xl border border-slate-900/15 bg-white text-slate-900 shadow-[0_6px_18px_rgba(15,23,42,0.16)] transition-transform active:scale-95 dark:border-white/20 dark:bg-[#1c222c] dark:text-white dark:shadow-[0_6px_18px_rgba(0,0,0,0.45)]"
+              >
+                <ArrowUpFromLine className="h-5 w-5 text-[#2c6e7a] dark:text-[#4c9aa8]" strokeWidth={2.2} />
+                <span className="text-[11px] font-semibold">Loncat</span>
+              </button>
+            </div>
+
+            {/* Stances: Jongkok & Tiarap */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onToggleStance('crouch')}
+                aria-pressed={stance === 'crouch'}
+                className={`flex h-12 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                  stance === 'crouch'
+                    ? 'border-[#d96b43] bg-[#d96b43] text-white'
+                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                <ArrowDown className="h-4 w-4" strokeWidth={2.1} />
+                <span>Jongkok</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleStance('prone')}
+                aria-pressed={stance === 'prone'}
+                className={`flex h-12 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                  stance === 'prone'
+                    ? 'border-[#d96b43] bg-[#d96b43] text-white'
+                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                <ArrowDownToLine className="h-4 w-4" strokeWidth={2.1} />
+                <span>Tiarap</span>
+              </button>
+            </div>
+
+            {/* Lari & Mundur */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onToggleSprint}
+                aria-pressed={sprint}
+                className={`flex h-12 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                  sprint
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                <Zap className="h-4 w-4" strokeWidth={2.1} />
+                <span>Lari</span>
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onBackpedalChange(true);
+                }}
+                onPointerUp={() => onBackpedalChange(false)}
+                onPointerLeave={() => onBackpedalChange(false)}
+                onPointerCancel={() => onBackpedalChange(false)}
+                aria-pressed={backpedal}
+                className={`flex h-12 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                  backpedal
+                    ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white'
+                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                <MoveDown className="h-4 w-4" strokeWidth={2.1} />
+                <span>Mundur</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div
+            role="group"
+            aria-label="Tombol aksi kendaraan"
+            className="flex flex-col items-end gap-2"
+          >
+            {isFlying && (
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Terbang naik"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    onVerticalChange(1);
+                  }}
+                  onPointerUp={() => onVerticalChange(0)}
+                  onPointerLeave={() => onVerticalChange(0)}
+                  onPointerCancel={() => onVerticalChange(0)}
+                  className="flex h-11 w-16 items-center justify-center gap-1 rounded-xl border border-blue-400/35 bg-[#1d4ed8] text-xs font-semibold text-white shadow-md active:scale-95"
+                >
+                  <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
+                  <span>Naik</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Terbang turun"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    onVerticalChange(-1);
+                  }}
+                  onPointerUp={() => onVerticalChange(0)}
+                  onPointerLeave={() => onVerticalChange(0)}
+                  onPointerCancel={() => onVerticalChange(0)}
+                  className="flex h-11 w-16 items-center justify-center gap-1 rounded-xl border border-blue-300/30 bg-slate-800 text-xs font-semibold text-white shadow-md active:scale-95"
+                >
+                  <ArrowDown className="h-4 w-4" strokeWidth={2.2} />
+                  <span>Rendah</span>
+                </button>
+              </div>
+            )}
+
+            {machineWorkLabel && (
+              <button
+                type="button"
+                onClick={onToggleMachineWork}
+                aria-pressed={machineWorking}
+                aria-label={`${machineWorking ? 'Hentikan' : 'Aktifkan'} ${machineWorkLabel}`}
+                className={`flex h-13 w-20 flex-col items-center justify-center gap-0.5 rounded-2xl border shadow-md transition-transform active:scale-95 ${
+                  machineWorking
+                    ? 'border-emerald-300/70 bg-emerald-600 text-white'
+                    : 'border-slate-900/15 bg-white text-slate-900 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                {vehicle === 'drone' ? (
+                  <Droplets className="h-4 w-4" strokeWidth={2.2} />
+                ) : (
+                  <Cog className={`h-4 w-4 ${machineWorking ? 'animate-spin' : ''}`} strokeWidth={2.2} />
+                )}
+                <span className="text-[11px] font-semibold">
+                  {machineWorking ? `${machineWorkLabel} Aktif` : machineWorkLabel}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onDismount}
+              aria-label="Turun dari kendaraan"
+              className="flex h-14 w-20 flex-col items-center justify-center gap-0.5 rounded-2xl border border-red-500/40 bg-[#b91c1c] text-white shadow-[0_6px_18px_rgba(185,28,28,0.32)] transition-transform active:scale-95"
+            >
+              <LogOut className="h-5 w-5" strokeWidth={2.2} />
+              <span className="text-[11px] font-semibold">Turun</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

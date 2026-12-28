@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { ControlDock } from './components/ControlDock';
+import { ExploreHud } from './components/ExploreHud';
 import { TopNav } from './components/TopNav';
 import { createCharacterScene } from './scene/characterScene';
 import { downloadCharacterHtml } from './scene/standaloneHtml';
 import {
+  EXPLORE_ACTORS,
+  LOKASI_ITEMS,
+  isLokasiView,
+  isTaniView,
   type CharacterController,
   type CharacterId,
   type DownloadableHtmlId,
+  type ExploreActorId,
+  type ExploreDoorPrompt,
+  type ExplorePropId,
+  type ExploreStance,
+  type ExploreVehicleId,
+  type ExploreVehiclePrompt,
   type Expression,
   type Pose,
   type ShipBoardingState,
@@ -30,9 +41,66 @@ export default function App() {
   const [shipCameraMode, setShipCameraMode] = useState<ShipCameraMode>('exterior');
   const [robotCombatMode, setRobotCombatMode] = useState(false);
   const [robotShieldActive, setRobotShieldActive] = useState(false);
+  const [houseRoofOpen, setHouseRoofOpen] = useState(false);
+  const [reelsFrame, setReelsFrame] = useState(false);
+  const [exploreMode, setExploreMode] = useState(false);
+  const [exploreActor, setExploreActor] = useState<ExploreActorId>('bayu');
+  const [exploreVehicle, setExploreVehicle] = useState<ExploreVehicleId>('foot');
+  const [exploreProp, setExploreProp] = useState<ExplorePropId>('none');
+  const [exploreStance, setExploreStance] = useState<ExploreStance>('stand');
+  const [exploreSprint, setExploreSprint] = useState(false);
+  const [exploreBackpedal, setExploreBackpedal] = useState(false);
+  const [exploreToolPressed, setExploreToolPressed] = useState(false);
+  const [exploreMachineWorking, setExploreMachineWorking] = useState(false);
+  const [doorPrompt, setDoorPrompt] = useState<ExploreDoorPrompt | null>(null);
+  const [vehiclePrompt, setVehiclePrompt] = useState<ExploreVehiclePrompt | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+
+  const exploreModeRef = useRef(false);
+  const exploreVehicleRef = useRef<ExploreVehicleId>('foot');
+  const exploreSprintRef = useRef(false);
+  const exploreBackpedalRef = useRef(false);
+  const keysRef = useRef<Set<string>>(new Set());
+  const dpadRef = useRef<{ x: number; z: number; v: number }>({ x: 0, z: 0, v: 0 });
+
+  useEffect(() => {
+    exploreModeRef.current = exploreMode;
+  }, [exploreMode]);
+
+  useEffect(() => {
+    exploreVehicleRef.current = exploreVehicle;
+  }, [exploreVehicle]);
+
+  useEffect(() => {
+    exploreSprintRef.current = exploreSprint;
+  }, [exploreSprint]);
+
+  useEffect(() => {
+    exploreBackpedalRef.current = exploreBackpedal;
+  }, [exploreBackpedal]);
+
+  const flushExploreInput = () => {
+    const k = keysRef.current;
+    let x = dpadRef.current.x;
+    let z = dpadRef.current.z;
+    let v = dpadRef.current.v;
+    if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1;
+    if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
+    if (k.has('KeyW') || k.has('ArrowUp')) z -= 1;
+    if (k.has('KeyS') || k.has('ArrowDown')) z += 1;
+    if (k.has('Space')) v += 1;
+    if (k.has('KeyC')) v -= 1;
+    const sprint = exploreSprintRef.current || k.has('ShiftLeft') || k.has('ShiftRight');
+    controllerRef.current?.setExploreMoveInput?.(
+      Math.max(-1, Math.min(1, x)),
+      Math.max(-1, Math.min(1, z)),
+      Math.max(-1, Math.min(1, v)),
+      sprint,
+      exploreBackpedalRef.current,
+    );
+  };
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -52,6 +120,19 @@ export default function App() {
       onContextRestored: () => setContextLost(false),
     });
     controllerRef.current = controller;
+    controller.onExploreDoorPrompt?.((prompt) => setDoorPrompt(prompt));
+    controller.onExploreVehiclePrompt?.((prompt) => setVehiclePrompt(prompt));
+    controller.onExploreVehicleChange?.((vid) => {
+      setExploreVehicle(vid);
+      setExploreMachineWorking(false);
+      setExploreToolPressed(false);
+      controller.setExploreMachineWorking?.(false);
+      controller.setExploreToolPressed?.(false);
+      if (vid !== 'foot') {
+        setExploreStance('stand');
+        setExploreBackpedal(false);
+      }
+    });
 
     return () => {
       controller.dispose();
@@ -60,9 +141,97 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const isMoveCode = (code: string) =>
+      code === 'KeyW' ||
+      code === 'KeyA' ||
+      code === 'KeyS' ||
+      code === 'KeyD' ||
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight' ||
+      code === 'ShiftLeft' ||
+      code === 'ShiftRight';
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       const key = e.key.toLowerCase();
+      const inExplore = exploreModeRef.current;
+      const veh = exploreVehicleRef.current;
+      const isFlying = veh === 'roket' || veh === 'ufo' || veh === 'drone';
+
+      if (inExplore && (isMoveCode(e.code) || (isFlying && (e.code === 'Space' || e.code === 'KeyC')))) {
+        e.preventDefault();
+        keysRef.current.add(e.code);
+        flushExploreInput();
+        return;
+      }
+
+      if (inExplore && veh === 'foot' && e.code === 'KeyG' && !e.repeat) {
+        e.preventDefault();
+        setExploreToolPressed(true);
+        controllerRef.current?.setExploreToolPressed?.(true);
+        return;
+      }
+
+      if (
+        inExplore &&
+        (veh === 'traktor' || veh === 'transplanter' || veh === 'harvester' || veh === 'drone') &&
+        e.code === 'KeyG' &&
+        !e.repeat
+      ) {
+        e.preventDefault();
+        setExploreMachineWorking((prev) => {
+          const next = !prev;
+          controllerRef.current?.setExploreMachineWorking?.(next);
+          return next;
+        });
+        return;
+      }
+
+      if (inExplore && veh === 'foot' && e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        setExploreStance('stand');
+        controllerRef.current?.triggerExploreJump?.();
+        return;
+      }
+
+      if (inExplore && veh === 'foot' && e.code === 'KeyC' && !e.repeat) {
+        e.preventDefault();
+        setExploreStance((prev) => {
+          const next: ExploreStance = prev === 'crouch' ? 'stand' : 'crouch';
+          controllerRef.current?.setExploreStance?.(next);
+          return next;
+        });
+        return;
+      }
+
+      if (inExplore && veh === 'foot' && e.code === 'KeyZ' && !e.repeat) {
+        e.preventDefault();
+        setExploreStance((prev) => {
+          const next: ExploreStance = prev === 'prone' ? 'stand' : 'prone';
+          controllerRef.current?.setExploreStance?.(next);
+          return next;
+        });
+        return;
+      }
+
+      if (inExplore && e.code === 'KeyF' && !e.repeat) {
+        e.preventDefault();
+        if (veh !== 'foot') {
+          controllerRef.current?.dismountExploreVehicle?.();
+        } else {
+          controllerRef.current?.mountNearestExploreVehicle?.();
+        }
+        return;
+      }
+
+      if (inExplore && e.code === 'KeyE' && !e.repeat) {
+        e.preventDefault();
+        controllerRef.current?.toggleNearestDoor?.();
+        return;
+      }
+
       if (key === 'h') {
         setCollapsed((prev) => !prev);
       } else if (key === 'r') {
@@ -88,12 +257,52 @@ export default function App() {
         controllerRef.current?.setExpression('surprised');
       }
     };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'KeyG' && exploreModeRef.current && exploreVehicleRef.current === 'foot') {
+        setExploreToolPressed(false);
+        controllerRef.current?.setExploreToolPressed?.(false);
+      }
+      if (keysRef.current.delete(e.code)) {
+        flushExploreInput();
+      }
+    };
+
+    const onBlur = () => {
+      keysRef.current.clear();
+      dpadRef.current = { x: 0, z: 0, v: 0 };
+      exploreBackpedalRef.current = false;
+      setExploreBackpedal(false);
+      setExploreToolPressed(false);
+      controllerRef.current?.setExploreToolPressed?.(false);
+      flushExploreInput();
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
   }, []);
 
   const handleCharacterChange = (id: CharacterId) => {
     setActiveCharacter(id);
+    if (!isLokasiView(id) && exploreMode) {
+      setExploreMode(false);
+      setDoorPrompt(null);
+      setVehiclePrompt(null);
+      setExploreStance('stand');
+      setExploreSprint(false);
+      setExploreBackpedal(false);
+      setExploreToolPressed(false);
+      setExploreMachineWorking(false);
+      keysRef.current.clear();
+      dpadRef.current = { x: 0, z: 0, v: 0 };
+      controllerRef.current?.setExploreMoveInput?.(0, 0, 0, false, false);
+    }
     if (id !== activeCharacter) {
       setShipBoarding('hidden');
       setShipCameraMode('exterior');
@@ -103,6 +312,28 @@ export default function App() {
       }
     }
     controllerRef.current?.setActiveCharacter(id);
+    if (id === 'lokasi') {
+      setTimeOfDay('siang');
+      setAutoCycle(false);
+      controllerRef.current?.setTimeOfDay('siang');
+      setHouseRoofOpen(false);
+      controllerRef.current?.setHouseRoofOpen?.(false);
+    } else if (isTaniView(id)) {
+      setTimeOfDay('siang');
+      setAutoCycle(false);
+      controllerRef.current?.setTimeOfDay('siang');
+    } else {
+      const locMeta = LOKASI_ITEMS.find((item) => item.id === id);
+      if (locMeta) {
+        setTimeOfDay(locMeta.defaultTime);
+        setAutoCycle(false);
+        controllerRef.current?.setTimeOfDay(locMeta.defaultTime);
+        const isInteriorRoom =
+          id === 'ruang_tamu' || id === 'ruang_makan' || id === 'kamar_tidur' || id === 'toilet';
+        setHouseRoofOpen(isInteriorRoom);
+        controllerRef.current?.setHouseRoofOpen?.(isInteriorRoom);
+      }
+    }
   };
 
   const handleShipBoardingChange = (next: ShipBoardingState) => {
@@ -177,8 +408,131 @@ export default function App() {
     window.setTimeout(() => setDownloadNotice(null), 2800);
   };
 
-  const titleText =
-    activeCharacter === 'bayu'
+  const handleExploreToggle = () => {
+    setExploreMode((prev) => {
+      const next = !prev;
+      if (next && !isLokasiView(activeCharacter)) {
+        setActiveCharacter('lokasi');
+      }
+      if (!next) {
+        setDoorPrompt(null);
+        setVehiclePrompt(null);
+        setExploreStance('stand');
+        setExploreSprint(false);
+        setExploreBackpedal(false);
+        setExploreToolPressed(false);
+        setExploreMachineWorking(false);
+        keysRef.current.clear();
+        dpadRef.current = { x: 0, z: 0, v: 0 };
+        controllerRef.current?.setExploreMoveInput?.(0, 0, 0, false, false);
+      }
+      controllerRef.current?.setExploreMode?.(next, exploreActor);
+      return next;
+    });
+  };
+
+  const handleExploreActorChange = (actor: ExploreActorId) => {
+    setExploreActor(actor);
+    if (exploreMode) {
+      controllerRef.current?.setExploreMode?.(true, actor);
+    }
+  };
+
+  const handleExploreVehicleChange = (vehicle: ExploreVehicleId) => {
+    setExploreVehicle(vehicle);
+    setExploreMachineWorking(false);
+    setExploreToolPressed(false);
+    if (vehicle !== 'foot') {
+      setExploreStance('stand');
+      setExploreBackpedal(false);
+    }
+    controllerRef.current?.setExploreVehicle?.(vehicle);
+  };
+
+  const handleExplorePropChange = (prop: ExplorePropId) => {
+    setExploreProp(prop);
+    setExploreToolPressed(false);
+    controllerRef.current?.setExploreProp?.(prop);
+  };
+
+  const handleToolPressedChange = (pressed: boolean) => {
+    setExploreToolPressed(pressed);
+    controllerRef.current?.setExploreToolPressed?.(pressed);
+  };
+
+  const handleToggleMachineWork = () => {
+    setExploreMachineWorking((prev) => {
+      const next = !prev;
+      controllerRef.current?.setExploreMachineWorking?.(next);
+      return next;
+    });
+  };
+
+  const handleAnalogChange = (x: number, z: number) => {
+    dpadRef.current.x = x;
+    dpadRef.current.z = z;
+    flushExploreInput();
+  };
+
+  const handleVerticalChange = (v: number) => {
+    dpadRef.current.v = v;
+    flushExploreInput();
+  };
+
+  const handleExploreJump = () => {
+    setExploreStance('stand');
+    controllerRef.current?.triggerExploreJump?.();
+  };
+
+  const handleToggleStance = (target: Exclude<ExploreStance, 'stand'>) => {
+    setExploreStance((prev) => {
+      const next: ExploreStance = prev === target ? 'stand' : target;
+      controllerRef.current?.setExploreStance?.(next);
+      if (next !== 'stand') {
+        exploreSprintRef.current = false;
+        setExploreSprint(false);
+        if (next === 'prone') {
+          exploreBackpedalRef.current = false;
+          setExploreBackpedal(false);
+        }
+        flushExploreInput();
+      }
+      return next;
+    });
+  };
+
+  const handleToggleSprint = () => {
+    setExploreSprint((prev) => {
+      const next = !prev;
+      exploreSprintRef.current = next;
+      if (next) {
+        setExploreStance('stand');
+        controllerRef.current?.setExploreStance?.('stand');
+      }
+      flushExploreInput();
+      return next;
+    });
+  };
+
+  const handleBackpedalChange = (active: boolean) => {
+    exploreBackpedalRef.current = active;
+    setExploreBackpedal(active);
+    if (active) {
+      setExploreStance((prev) => {
+        if (prev === 'prone') {
+          controllerRef.current?.setExploreStance?.('stand');
+          return 'stand';
+        }
+        return prev;
+      });
+    }
+    flushExploreInput();
+  };
+
+  const exploreActorLabel = EXPLORE_ACTORS.find((a) => a.id === exploreActor)?.label ?? 'Bayu';
+  const titleText = exploreMode
+    ? `Jelajah Studio — ${exploreActorLabel}`
+    : activeCharacter === 'bayu'
       ? 'Bayu'
       : activeCharacter === 'risma'
         ? 'Risma'
@@ -244,11 +598,100 @@ export default function App() {
                                                           ? 'Senjata Plasma'
                                                           : activeCharacter === 'scoopy'
                                                             ? 'Motor Scoopy'
-                                                            : 'Bayu, Risma, Zezen, Dek Dun, Om Yek, Budi & Scoopy';
+                                                            : activeCharacter === 'tani'
+                                                              ? 'Upgrade Berantai Pertanian Padi'
+                                                              : activeCharacter === 'cangkul'
+                                                                ? 'Cangkul Kayu & Besi'
+                                                                : activeCharacter === 'sabit'
+                                                                  ? 'Sabit Panen Padi'
+                                                                  : activeCharacter === 'semprot'
+                                                                    ? 'Tangki Semprot Manual'
+                                                                    : activeCharacter === 'thresher'
+                                                                      ? 'Perontok Padi Pedal'
+                                                                      : activeCharacter === 'caping'
+                                                                        ? 'Caping Anyaman Bambu'
+                                                                        : activeCharacter === 'traktor'
+                                                                          ? 'Traktor Tangan Modern'
+                                                                          : activeCharacter === 'transplanter'
+                                                                            ? 'Rice Transplanter'
+                                                                            : activeCharacter === 'drone'
+                                                                              ? 'Drone Pertanian'
+                                                                              : activeCharacter === 'controller'
+                                                                                ? 'Smart Controller Drone'
+                                                                                : activeCharacter === 'harvester'
+                                                                                  ? 'Combine Harvester'
+                                                                                  : activeCharacter === 'iot'
+                                                                                    ? 'Sensor IoT Pertanian'
+                                                                                    : activeCharacter === 'tablet'
+                                                                                      ? 'Tablet Analitik Padi'
+                                                                                      : activeCharacter === 'saung'
+                                                                                        ? 'Saung Sawah'
+                                                                                        : activeCharacter === 'kopi'
+                                                                                          ? 'Kopi Hitam Panas'
+                                                                                          : activeCharacter === 'sawah_lumpur'
+                                                                                            ? 'Petak Sawah Berlumpur'
+                                                                                            : activeCharacter === 'sawah_hijau'
+                                                                                              ? 'Sawah Padi Hijau'
+                                                                                              : activeCharacter === 'sawah_kuning'
+                                                                                                ? 'Sawah Padi Menguning'
+                                                                                                : activeCharacter === 'karung'
+                                                                                                  ? 'Karung Gabah Penuh'
+                                                                                                  : activeCharacter === 'meja_makan'
+                                                                                                    ? 'Meja Makan Ending Set'
+                                                                                                    : activeCharacter === 'nasi_panas'
+                                                                                                      ? 'Dua Piring Nasi Panas'
+                                                                                                      : activeCharacter === 'sambal'
+                                                                                                        ? 'Mangkuk Sambal Merah'
+                                                                                                        : activeCharacter === 'ikan_telur'
+                                                                                                          ? 'Ikan Asin & Telur Dadar'
+                                                                                                          : activeCharacter === 'lokasi'
+                                                                                                            ? 'Studio Desa & Sawah'
+                                                                                                            : activeCharacter === 'pematang'
+                                                                                                              ? 'Pematang Sawah (Transisi / Hook)'
+                                                                                                              : activeCharacter === 'saung_eksterior'
+                                                                                                                ? 'Eksterior Saung Sawah'
+                                                                                                                : activeCharacter === 'rumah_desa'
+                                                                                                                  ? 'Rumah Desa Besar'
+                                                                                                                  : activeCharacter === 'ruang_tamu'
+                                                                                                                    ? 'Ruang Tamu (TV, Sound, Jam & Foto)'
+                                                                                                                    : activeCharacter === 'ruang_makan'
+                                                                                                                      ? 'Ruang Makan (Dalam Rumah)'
+                                                                                                                      : activeCharacter === 'kamar_tidur'
+                                                                                                                        ? 'Kamar Tidur'
+                                                                                                                        : activeCharacter === 'toilet'
+                                                                                                                          ? 'Toilet / Kamar Mandi'
+                                                                                                                          : activeCharacter === 'sawah_sunset'
+                                                                                                                            ? 'Sawah Menguning (Golden Hour)'
+                                                                                                                            : 'Bayu, Risma, Zezen, Dek Dun, Om Yek, Budi & Scoopy';
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#eaeff2] transition-colors duration-300 dark:bg-[#14181f]">
       <div ref={mountRef} className="h-full w-full" />
+
+      {reelsFrame && isLokasiView(activeCharacter) && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center"
+        >
+          <div className="h-full flex-1 bg-black/50" />
+          <div className="relative h-full aspect-[9/16] max-h-[100dvh] shrink-0 border-x border-white/60">
+            {/* Subtle rule-of-thirds guides for vertical Reels framing */}
+            <div className="absolute inset-x-0 top-1/3 border-t border-dashed border-white/25" />
+            <div className="absolute inset-x-0 top-2/3 border-t border-dashed border-white/25" />
+            <div className="absolute inset-y-0 left-1/3 border-l border-dashed border-white/25" />
+            <div className="absolute inset-y-0 left-2/3 border-l border-dashed border-white/25" />
+            {/* Corner brackets */}
+            <div className="absolute left-3 top-[calc(3.75rem+env(safe-area-inset-top))] h-5 w-5 border-l-2 border-t-2 border-amber-300/90" />
+            <div className="absolute right-3 top-[calc(3.75rem+env(safe-area-inset-top))] h-5 w-5 border-r-2 border-t-2 border-amber-300/90" />
+            <div className="absolute bottom-[calc(8.25rem+env(safe-area-inset-bottom))] left-3 h-5 w-5 border-b-2 border-l-2 border-amber-300/90" />
+            <div className="absolute bottom-[calc(8.25rem+env(safe-area-inset-bottom))] right-3 h-5 w-5 border-b-2 border-r-2 border-amber-300/90" />
+            <span className="absolute left-1/2 top-[calc(3.9rem+env(safe-area-inset-top))] -translate-x-1/2 rounded bg-black/65 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-amber-200">
+              9:16 REELS
+            </span>
+          </div>
+          <div className="h-full flex-1 bg-black/50" />
+        </div>
+      )}
 
       <TopNav
         title={titleText}
@@ -261,13 +704,51 @@ export default function App() {
       />
 
       <p className="pointer-events-none fixed left-5 top-[calc(3.5rem+0.75rem+env(safe-area-inset-top))] z-10 hidden select-none text-[11px] text-slate-600/85 dark:text-slate-400/80 md:block">
-        {activeCharacter === 'all' ||
-        activeCharacter === 'seram' ||
-        activeCharacter === 'armada' ||
-        activeCharacter === 'senjata'
-          ? 'Klik kiri putar · klik kanan geser · gulir untuk zoom · tekan H untuk kontrol'
-          : 'Geser untuk putar · gulir untuk zoom · tekan H untuk kontrol'}
+        {exploreMode
+          ? exploreVehicle === 'roket' || exploreVehicle === 'ufo' || exploreVehicle === 'drone'
+            ? 'Analog / WASD terbang · Space naik · C turun · G kerja alat · F turun kendaraan · gulir untuk zoom'
+            : exploreVehicle === 'foot'
+              ? 'Analog / WASD jalan · Space loncat · C jongkok · Z tiarap · G pakai alat · F naik · gulir zoom'
+              : exploreVehicle === 'traktor' ||
+                  exploreVehicle === 'transplanter' ||
+                  exploreVehicle === 'harvester'
+                ? 'Analog / WASD kemudi · Shift cepat · G aktifkan alat · F turun kendaraan · gulir zoom'
+                : 'Analog / WASD kemudi · Shift gas cepat · F turun kendaraan · gulir untuk zoom'
+          : activeCharacter === 'all' ||
+              activeCharacter === 'seram' ||
+              activeCharacter === 'armada' ||
+              activeCharacter === 'senjata' ||
+              activeCharacter === 'tani' ||
+              isLokasiView(activeCharacter)
+            ? 'Klik kiri putar · klik kanan geser · gulir untuk zoom · tekan H untuk kontrol'
+            : 'Geser untuk putar · gulir untuk zoom · tekan H untuk kontrol'}
       </p>
+
+      {exploreMode && (
+        <ExploreHud
+          vehicle={exploreVehicle}
+          prop={exploreProp}
+          stance={exploreStance}
+          sprint={exploreSprint}
+          backpedal={exploreBackpedal}
+          toolPressed={exploreToolPressed}
+          machineWorking={exploreMachineWorking}
+          dockCollapsed={collapsed}
+          doorPrompt={doorPrompt}
+          vehiclePrompt={vehiclePrompt}
+          onAnalogChange={handleAnalogChange}
+          onVerticalChange={handleVerticalChange}
+          onJump={handleExploreJump}
+          onToggleStance={handleToggleStance}
+          onToggleSprint={handleToggleSprint}
+          onBackpedalChange={handleBackpedalChange}
+          onToolPressedChange={handleToolPressedChange}
+          onToggleMachineWork={handleToggleMachineWork}
+          onDismount={() => controllerRef.current?.dismountExploreVehicle?.()}
+          onMountNearest={() => controllerRef.current?.mountNearestExploreVehicle?.()}
+          onToggleDoor={() => controllerRef.current?.toggleNearestDoor?.()}
+        />
+      )}
 
       {downloadNotice && (
         <div
@@ -302,6 +783,12 @@ export default function App() {
         shipCameraMode={shipCameraMode}
         robotCombatMode={robotCombatMode}
         robotShieldActive={robotShieldActive}
+        houseRoofOpen={houseRoofOpen}
+        reelsFrame={reelsFrame}
+        exploreMode={exploreMode}
+        exploreActor={exploreActor}
+        exploreVehicle={exploreVehicle}
+        exploreProp={exploreProp}
         collapsed={collapsed}
         onCharacterChange={handleCharacterChange}
         onExpressionChange={handleExpression}
@@ -313,6 +800,18 @@ export default function App() {
         onShipCameraModeChange={handleShipCameraModeChange}
         onRobotCombatToggle={handleRobotCombatToggle}
         onRobotShieldToggle={handleRobotShieldToggle}
+        onHouseRoofToggle={() => {
+          setHouseRoofOpen((prev) => {
+            const next = !prev;
+            controllerRef.current?.setHouseRoofOpen?.(next);
+            return next;
+          });
+        }}
+        onReelsFrameToggle={() => setReelsFrame((prev) => !prev)}
+        onExploreToggle={handleExploreToggle}
+        onExploreActorChange={handleExploreActorChange}
+        onExploreVehicleChange={handleExploreVehicleChange}
+        onExplorePropChange={handleExplorePropChange}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
         onDownloadCharacterHtml={handleDownloadCharacterHtml}
       />

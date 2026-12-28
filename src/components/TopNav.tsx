@@ -8,6 +8,8 @@ import {
   isArmadaView,
   isHorrorView,
   isSenjataView,
+  isTaniView,
+  isLokasiView,
   type CharacterId,
   type DownloadableHtmlId,
   type ThemeMode,
@@ -135,11 +137,17 @@ export function TopNav({
     };
   }, [menuOpen]);
 
+  const isTani = isTaniView(activeCharacter);
+  const isLokasi = isLokasiView(activeCharacter);
+  const hideDownload = isTani || isLokasi;
+
   const isGroupView =
     activeCharacter === 'all' ||
     activeCharacter === 'seram' ||
     activeCharacter === 'armada' ||
-    activeCharacter === 'senjata';
+    activeCharacter === 'senjata' ||
+    activeCharacter === 'tani' ||
+    activeCharacter === 'lokasi';
 
   const priorityKey = isHorrorView(activeCharacter)
     ? 'seram'
@@ -154,8 +162,9 @@ export function TopNav({
     ...ALL_SECTIONS.filter((s) => s.key !== priorityKey),
   ];
 
-  const downloadLabel =
-    activeCharacter === 'all'
+  const downloadLabel = hideDownload
+    ? ''
+    : activeCharacter === 'all'
       ? 'Unduh HTML'
       : activeCharacter === 'seram'
         ? 'Unduh Seram'
@@ -163,7 +172,7 @@ export function TopNav({
           ? 'Unduh Armada'
           : activeCharacter === 'senjata'
             ? 'Unduh Senjata'
-            : HTML_LABELS[activeCharacter];
+            : HTML_LABELS[activeCharacter as DownloadableHtmlId];
 
   return (
     <header className="fixed inset-x-0 top-0 z-30 border-b border-slate-900/10 bg-white pt-[env(safe-area-inset-top)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c]">
@@ -184,7 +193,9 @@ export function TopNav({
               activeCharacter === item.id ||
               (item.id === 'seram' && isHorrorView(activeCharacter)) ||
               (item.id === 'armada' && isArmadaView(activeCharacter)) ||
-              (item.id === 'senjata' && isSenjataView(activeCharacter));
+              (item.id === 'senjata' && isSenjataView(activeCharacter)) ||
+              (item.id === 'tani' && isTaniView(activeCharacter)) ||
+              (item.id === 'lokasi' && isLokasiView(activeCharacter));
             return (
               <button
                 key={item.id}
@@ -202,7 +213,11 @@ export function TopNav({
                         ? 'bg-[#1d4ed8] text-white shadow-xs'
                         : item.id === 'senjata'
                           ? 'bg-[#3f6212] text-white shadow-xs'
-                          : 'bg-[#d96b43] text-white shadow-xs'
+                          : item.id === 'tani'
+                            ? 'bg-[#15803d] text-white shadow-xs'
+                            : item.id === 'lokasi'
+                              ? 'bg-[#b45309] text-white shadow-xs'
+                              : 'bg-[#d96b43] text-white shadow-xs'
                     : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
                 }`}
               >
@@ -238,94 +253,96 @@ export function TopNav({
             <RotateCcw className="h-4 w-4" strokeWidth={1.8} />
           </button>
 
-          <div className="relative" ref={menuRef}>
-            {menuOpen && (
-              <div
-                role="menu"
-                className="absolute right-0 top-11 flex max-h-[72vh] w-60 flex-col gap-0.5 overflow-y-auto rounded-xl border border-slate-900/10 bg-white p-1.5 shadow-[0_10px_28px_rgba(15,23,42,0.14)] dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
-              >
-                {orderedSections.map((section, idx) => (
-                  <div key={section.key}>
-                    {idx > 0 && <div className="my-1 h-px bg-slate-200/80 dark:bg-white/10" />}
-                    <span
-                      className={`block px-2.5 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wider ${section.accentClass}`}
-                    >
-                      {section.heading}
-                    </span>
-                    {section.items.map((cid) => {
-                      const isCurrent = activeCharacter === cid;
-                      return (
-                        <button
-                          key={cid}
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            onDownloadCharacterHtml(cid);
-                          }}
-                          className={`flex w-full items-center justify-between gap-3 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
-                            isCurrent
-                              ? 'bg-slate-100 text-slate-950 dark:bg-[#262e3a] dark:text-white'
-                              : 'text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-[#262e3a]'
-                          }`}
-                        >
-                          <span>{HTML_LABELS[cid]}</span>
-                          <Download className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.8} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {isGroupView ? (
-              <button
-                type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                aria-label="Pilih file HTML untuk diunduh"
-                aria-expanded={menuOpen}
-                title="Unduh per properti atau per kelompok"
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white sm:px-3"
-              >
-                <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                <span className="hidden sm:inline">{downloadLabel}</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${menuOpen ? 'rotate-180' : ''}`}
-                  strokeWidth={2}
-                />
-              </button>
-            ) : (
-              <div className="inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onDownloadCharacterHtml(activeCharacter);
-                  }}
-                  aria-label={downloadLabel}
-                  title={`Unduh ${HTML_LABELS[activeCharacter]} mandiri`}
-                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-semibold transition-colors hover:bg-slate-800 dark:hover:bg-white sm:px-3"
+          {!hideDownload && (
+            <div className="relative" ref={menuRef}>
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-11 flex max-h-[72vh] w-60 flex-col gap-0.5 overflow-y-auto rounded-xl border border-slate-900/10 bg-white p-1.5 shadow-[0_10px_28px_rgba(15,23,42,0.14)] dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
                 >
-                  <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                  <span className="hidden sm:inline">{downloadLabel}</span>
-                </button>
+                  {orderedSections.map((section, idx) => (
+                    <div key={section.key}>
+                      {idx > 0 && <div className="my-1 h-px bg-slate-200/80 dark:bg-white/10" />}
+                      <span
+                        className={`block px-2.5 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wider ${section.accentClass}`}
+                      >
+                        {section.heading}
+                      </span>
+                      {section.items.map((cid) => {
+                        const isCurrent = activeCharacter === cid;
+                        return (
+                          <button
+                            key={cid}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              onDownloadCharacterHtml(cid);
+                            }}
+                            className={`flex w-full items-center justify-between gap-3 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                              isCurrent
+                                ? 'bg-slate-100 text-slate-950 dark:bg-[#262e3a] dark:text-white'
+                                : 'text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-[#262e3a]'
+                            }`}
+                          >
+                            <span>{HTML_LABELS[cid]}</span>
+                            <Download className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.8} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {isGroupView ? (
                 <button
                   type="button"
                   onClick={() => setMenuOpen((prev) => !prev)}
-                  aria-label="Pilih properti lain untuk diunduh"
+                  aria-label="Pilih file HTML untuk diunduh"
                   aria-expanded={menuOpen}
-                  title="Pilih properti lain untuk diunduh"
-                  className="inline-flex w-7 items-center justify-center border-l border-white/15 transition-colors hover:bg-slate-800 dark:border-slate-900/15 dark:hover:bg-white"
+                  title="Unduh per properti atau per kelompok"
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white sm:px-3"
                 >
+                  <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                  <span className="hidden sm:inline">{downloadLabel}</span>
                   <ChevronDown
                     className={`h-3.5 w-3.5 shrink-0 transition-transform ${menuOpen ? 'rotate-180' : ''}`}
                     strokeWidth={2}
                   />
                 </button>
-              </div>
-            )}
-          </div>
+              ) : (
+                <div className="inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onDownloadCharacterHtml(activeCharacter as DownloadableHtmlId);
+                    }}
+                    aria-label={downloadLabel}
+                    title={`Unduh ${HTML_LABELS[activeCharacter as DownloadableHtmlId]} mandiri`}
+                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-semibold transition-colors hover:bg-slate-800 dark:hover:bg-white sm:px-3"
+                  >
+                    <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                    <span className="hidden sm:inline">{downloadLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMenuOpen((prev) => !prev)}
+                    aria-label="Pilih properti lain untuk diunduh"
+                    aria-expanded={menuOpen}
+                    title="Pilih properti lain untuk diunduh"
+                    className="inline-flex w-7 items-center justify-center border-l border-white/15 transition-colors hover:bg-slate-800 dark:border-slate-900/15 dark:hover:bg-white"
+                  >
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 transition-transform ${menuOpen ? 'rotate-180' : ''}`}
+                      strokeWidth={2}
+                    />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </header>
