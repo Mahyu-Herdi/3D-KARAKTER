@@ -2688,7 +2688,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.rightEye.upperLidPivot.scale.y = Math.max(0.001, lidFinal);
     rig.leftEye.lowerLidPivot.scale.y = Math.max(0.001, lowerLidFinal);
     rig.rightEye.lowerLidPivot.scale.y = Math.max(0.001, lowerLidFinal);
-    const zezenEyeScale = rig.id === 'zezen' ? 0.74 : 1;
+    const zezenEyeScale = rig.id === 'zezen' ? 0.82 : 1;
     const zezenBrowOffset = rig.id === 'zezen' ? -0.055 : 0;
     const zezenMouthOffset = rig.id === 'zezen' ? -0.015 : 0;
     rig.leftEye.eyeGroup.scale.y = rig.rightEye.eyeGroup.scale.y = rig.faceState.eyeScaleY * zezenEyeScale;
