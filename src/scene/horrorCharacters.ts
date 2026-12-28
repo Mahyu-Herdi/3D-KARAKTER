@@ -1,5 +1,16 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import type { ProceduralSurfaceMapSet } from './proceduralMaps';
+import {
+  createConformalTorsoPanelGeometry,
+  createContouredLimbGeometry,
+  createDomeSleeveGeometry,
+  createHairCapGeometry,
+  createSculptedHairLockGeometry,
+  createSculptedHeadGeometry,
+  createTorsoLoftGeometry,
+  makeHeadEvaluator,
+  type TorsoLevel,
+} from './smoothHelpers';
 import type { Expression, HorrorCharacterId, Pose } from './types';
 
 export interface HorrorRig {
@@ -36,8 +47,8 @@ function makeRng(seed: number): () => number {
 }
 
 /**
- * Generates grimy, stained, dirty voxel textures for horror characters
- * (mud streaks, blood splatters, decay mottling, matted fur, mold).
+ * Generates smooth organic weathered textures for horror characters
+ * (mud gradients, blood splatters, decay mottling, soft fur strands, cloth weave).
  */
 function makeGrimeTexture(
   baseHex: string,
@@ -46,16 +57,14 @@ function makeGrimeTexture(
   seed: number,
   options?: {
     size?: number;
-    grid?: number;
     blotchCount?: number;
     bottomMud?: boolean;
     dripColor?: string;
     stripes?: 'fur' | 'cloth' | 'skin';
   },
 ): THREE.CanvasTexture {
-  const size = options?.size ?? 128;
-  const grid = options?.grid ?? 8;
-  const blotchCount = options?.blotchCount ?? 36;
+  const size = options?.size ?? 256;
+  const blotchCount = options?.blotchCount ?? 46;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -65,41 +74,54 @@ function makeGrimeTexture(
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, size, size);
 
-    const step = Math.max(2, Math.floor(size / grid));
-    // Subtle noisy voxel variation
-    for (let y = 0; y < size; y += step) {
-      for (let x = 0; x < size; x += step) {
-        const d = (rng() - 0.5) * 0.24;
-        ctx.fillStyle = d > 0 ? `rgba(255,248,225,${d * 0.35})` : `rgba(12,10,8,${-d * 0.55})`;
-        ctx.fillRect(x, y, step, step);
-      }
+    // Soft organic mottling
+    for (let i = 0; i < 64; i++) {
+      const mx = rng() * size;
+      const my = rng() * size;
+      const mr = size * (0.06 + rng() * 0.16);
+      const light = rng() > 0.5;
+      const g = ctx.createRadialGradient(mx, my, 0, mx, my, mr);
+      g.addColorStop(0, light ? 'rgba(255,248,225,0.06)' : 'rgba(12,10,8,0.09)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // Texture grain
+    // Fine material grain
     if (options?.stripes === 'fur') {
-      for (let i = 0; i < 95; i++) {
-        const fx = Math.floor(rng() * size);
-        const fy = Math.floor(rng() * size);
-        const fh = 8 + Math.floor(rng() * 20);
-        const fw = 2 + Math.floor(rng() * 3);
-        ctx.fillStyle =
+      for (let i = 0; i < 240; i++) {
+        const fx = rng() * size;
+        const fy = rng() * size;
+        const fh = 10 + rng() * 28;
+        ctx.strokeStyle =
           rng() > 0.45
-            ? 'rgba(0,0,0,0.28)'
-            : stainColors[Math.floor(rng() * stainColors.length)] || 'rgba(70,50,35,0.28)';
-        ctx.fillRect(fx, fy, fw, fh);
+            ? 'rgba(0,0,0,0.22)'
+            : stainColors[Math.floor(rng() * stainColors.length)] || 'rgba(70,50,35,0.22)';
+        ctx.lineWidth = 1.2 + rng() * 1.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(fx, fy);
+        ctx.quadraticCurveTo(fx + (rng() - 0.5) * 6, fy + fh * 0.5, fx + (rng() - 0.5) * 4, fy + fh);
+        ctx.stroke();
       }
     } else if (options?.stripes === 'cloth') {
-      for (let y = 0; y < size; y += 4) {
-        ctx.fillStyle = y % 8 === 0 ? 'rgba(0,0,0,0.06)' : 'rgba(255,250,235,0.03)';
-        ctx.fillRect(0, y, size, 2);
+      ctx.strokeStyle = 'rgba(0,0,0,0.04)';
+      ctx.lineWidth = 1;
+      for (let y = 0; y < size; y += 3) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(size, y);
+        ctx.stroke();
       }
     }
 
-    // Dirty blotches & rotting patches
+    // Dirty organic blotches & rotting patches
     for (let i = 0; i < blotchCount; i++) {
       const bx = rng() * size;
       const by = rng() * size;
-      const r = 4 + rng() * (size * 0.14);
+      const r = 8 + rng() * (size * 0.16);
       const col = stainColors[Math.floor(rng() * stainColors.length)];
       const grad = ctx.createRadialGradient(bx, by, 1, bx, by, r);
       grad.addColorStop(0, col);
@@ -110,25 +132,34 @@ function makeGrimeTexture(
       ctx.fill();
     }
 
-    // Mud creeping up from bottom hem
+    // Mud creeping smoothly up from bottom hem
     if (options?.bottomMud) {
-      const grad = ctx.createLinearGradient(0, size * 0.48, 0, size);
+      const grad = ctx.createLinearGradient(0, size * 0.44, 0, size);
       grad.addColorStop(0, 'rgba(42,32,22,0)');
-      grad.addColorStop(0.65, 'rgba(46,34,21,0.52)');
-      grad.addColorStop(1, 'rgba(28,20,13,0.88)');
+      grad.addColorStop(0.65, 'rgba(46,34,21,0.48)');
+      grad.addColorStop(1, 'rgba(28,20,13,0.86)');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, size * 0.48, size, size * 0.52);
+      ctx.fillRect(0, size * 0.44, size, size * 0.56);
     }
 
-    // Dried blood / slime / mud drips from top
+    // Organic curved blood/slime drips from top
     if (options?.dripColor) {
       ctx.fillStyle = options.dripColor;
-      const drips = 6 + Math.floor(rng() * 5);
+      ctx.strokeStyle = options.dripColor;
+      ctx.lineCap = 'round';
+      const drips = 8 + Math.floor(rng() * 6);
       for (let i = 0; i < drips; i++) {
         const dx = rng() * size;
-        const dw = 2 + rng() * 5;
-        const dh = 10 + rng() * (size * 0.36);
-        ctx.fillRect(dx, 0, dw, dh);
+        const dw = 2 + rng() * 4.5;
+        const dh = 14 + rng() * (size * 0.34);
+        ctx.lineWidth = dw;
+        ctx.beginPath();
+        ctx.moveTo(dx, 0);
+        ctx.quadraticCurveTo(dx + (rng() - 0.5) * 6, dh * 0.6, dx, dh);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(dx, dh, dw * 0.72, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }
@@ -145,6 +176,7 @@ export function buildHorrorGroup(
   contactTex: THREE.Texture,
   maxAniso: number,
   initialShadowOpacity: number,
+  surfaceMaps: ProceduralSurfaceMapSet,
 ): HorrorGroupController {
   const disposablesGeo: THREE.BufferGeometry[] = [];
   const disposablesMat: THREE.Material[] = [];
@@ -162,31 +194,6 @@ export function buildHorrorGroup(
   const trackTex = <T extends THREE.Texture>(t: T): T => {
     disposablesTex.push(t);
     return t;
-  };
-
-  const addBox = (
-    parent: THREE.Object3D,
-    w: number,
-    h: number,
-    d: number,
-    mat: THREE.Material,
-    x = 0,
-    y = 0,
-    z = 0,
-    radius = 0.025,
-    rx = 0,
-    ry = 0,
-    rz = 0,
-  ) => {
-    const r = Math.min(radius, w * 0.42, h * 0.42, d * 0.42);
-    const geo = trackGeo(new RoundedBoxGeometry(w, h, d, 2, r));
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, y, z);
-    mesh.rotation.set(rx, ry, rz);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-    return mesh;
   };
 
   const makeShadow = (sx: number, sz: number) => {
@@ -207,48 +214,205 @@ export function buildHorrorGroup(
     return mesh;
   };
 
+  const makeSurfaceMat = (
+    opts: {
+      map?: THREE.Texture;
+      color?: number;
+      roughness?: number;
+      style?: 'fabric' | 'skin' | 'hair' | 'rubber';
+      sheen?: number;
+      sheenColor?: number;
+      clearcoat?: number;
+    },
+  ) => {
+    const style = opts.style ?? 'fabric';
+    const entry = surfaceMaps[style];
+    const scale = style === 'hair' ? 0.05 : style === 'skin' ? 0.024 : 0.032;
+    return trackMat(
+      new THREE.MeshPhysicalMaterial({
+        map: opts.map,
+        color: opts.color ?? 0xffffff,
+        normalMap: entry.normalMap,
+        normalScale: new THREE.Vector2(scale, scale),
+        roughnessMap: entry.roughnessMap,
+        roughness: opts.roughness ?? 0.88,
+        metalness: 0.02,
+        sheen: opts.sheen ?? (style === 'rubber' ? 0 : 0.14),
+        sheenColor: new THREE.Color(opts.sheenColor ?? (opts.color ?? 0xd8d8d8)),
+        sheenRoughness: 0.84,
+        clearcoat: opts.clearcoat ?? 0,
+        clearcoatRoughness: 0.35,
+        flatShading: false,
+        envMapIntensity: 0.42,
+      }),
+    );
+  };
+
   const damp = THREE.MathUtils.damp;
 
-  // Shared creepy materials
-  const matVoidBlack = trackMat(new THREE.MeshStandardMaterial({ color: 0x0a0909, roughness: 0.96 }));
-  const matBloodDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x4f0e0e, roughness: 0.42 }));
-  const matBloodFresh = trackMat(new THREE.MeshStandardMaterial({ color: 0x7a1616, roughness: 0.28, metalness: 0.08 }));
-  const matBone = trackMat(new THREE.MeshStandardMaterial({ color: 0xd0c6a5, roughness: 0.65 }));
+  // Shared creepy smooth materials
+  const matVoidBlack = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x090808, roughness: 0.94, flatShading: false }),
+  );
+  const matBloodDark = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x4f0e0e,
+      roughness: 0.38,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.25,
+      flatShading: false,
+    }),
+  );
+  const matBloodFresh = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x7d1414,
+      roughness: 0.22,
+      metalness: 0.05,
+      clearcoat: 0.96,
+      clearcoatRoughness: 0.12,
+      flatShading: false,
+    }),
+  );
+  const matBone = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd0c6a5,
+      roughness: 0.56,
+      clearcoat: 0.18,
+      flatShading: false,
+    }),
+  );
   const matGlowRed = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xff2d24,
       emissive: 0xdd1810,
-      emissiveIntensity: 1.5,
-      roughness: 0.2,
+      emissiveIntensity: 1.55,
+      roughness: 0.18,
+      flatShading: false,
     }),
   );
   const matGlowYellow = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xe6e07a,
       emissive: 0x998c1e,
-      emissiveIntensity: 1.0,
-      roughness: 0.25,
+      emissiveIntensity: 1.05,
+      roughness: 0.22,
+      flatShading: false,
     }),
   );
   const matGlowGreen = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x75ff52,
       emissive: 0x40cc22,
-      emissiveIntensity: 1.15,
-      roughness: 0.24,
+      emissiveIntensity: 1.2,
+      roughness: 0.2,
+      flatShading: false,
     }),
   );
   const matGlowAmber = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xff6f1c,
       emissive: 0xc94206,
-      emissiveIntensity: 1.35,
-      roughness: 0.22,
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+      flatShading: false,
     }),
   );
 
+  // Helper: smooth curved bone fang / horn / claw
+  const addCurvedFang = (
+    parent: THREE.Object3D,
+    basePos: [number, number, number],
+    midOffset: [number, number, number],
+    tipOffset: [number, number, number],
+    radiusBase: number,
+    mat: THREE.Material,
+  ) => {
+    const p0 = new THREE.Vector3(...basePos);
+    const p1 = p0.clone().add(new THREE.Vector3(...midOffset));
+    const p2 = p0.clone().add(new THREE.Vector3(...tipOffset));
+    const curve = new THREE.CatmullRomCurve3([p0, p1, p2]);
+    const segs = 14;
+    const radSegs = 10;
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const frames = curve.computeFrenetFrames(segs, false);
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const p = curve.getPoint(t);
+      const r = radiusBase * Math.pow(Math.max(0.02, 1 - t), 0.78);
+      const N = frames.normals[i];
+      const B = frames.binormals[i];
+      for (let j = 0; j <= radSegs; j++) {
+        const a = (j / radSegs) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const nx = ca * N.x + sa * B.x;
+        const ny = ca * N.y + sa * B.y;
+        const nz = ca * N.z + sa * B.z;
+        positions.push(p.x + nx * r, p.y + ny * r, p.z + nz * r);
+        normals.push(nx, ny, nz);
+        uvs.push(j / radSegs, t);
+      }
+    }
+    for (let i = 0; i < segs; i++) {
+      for (let j = 0; j < radSegs; j++) {
+        const a = i * (radSegs + 1) + j;
+        const b = a + 1;
+        const c = a + radSegs + 1;
+        const d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    const geo = trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+
+  // Helper: smooth rope ring + center knot for Pocong
+  const addRopeBinding = (
+    parent: THREE.Object3D,
+    y: number,
+    rx: number,
+    rz: number,
+    knotZ: number,
+    mat: THREE.Material,
+  ) => {
+    const ringGeo = trackGeo(new THREE.TorusGeometry(rx, 0.036, 12, 32));
+    ringGeo.rotateX(Math.PI / 2);
+    ringGeo.scale(1, 1, rz / rx);
+    const ring = new THREE.Mesh(ringGeo, mat);
+    ring.position.set(0, y, 0);
+    ring.castShadow = true;
+    parent.add(ring);
+
+    const knot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.052, 14, 10)), mat);
+    knot.scale.set(1.2, 0.85, 0.9);
+    knot.position.set(0, y, knotZ);
+    parent.add(knot);
+
+    ([-1, 1] as const).forEach((s) => {
+      const c = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, y, knotZ),
+        new THREE.Vector3(s * 0.075, y - 0.04, knotZ + 0.03),
+        new THREE.Vector3(s * 0.11, y - 0.105, knotZ + 0.01),
+      ]);
+      const tail = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(c, 10, 0.016, 8, false)), mat);
+      parent.add(tail);
+    });
+  };
+
   // =========================================================================
-  // 1. POCONG (Kain kafan dekil berlumpur tanah kuburan, tali pocong, wajah pucat)
+  // 1. POCONG (Kain kafan lembut berlumpur tanah kuburan, tali pocong, kapas)
+  // Grounded flush at y = 0.000
   // =========================================================================
   function buildPocong(): HorrorRig {
     const root = new THREE.Group();
@@ -257,75 +421,152 @@ export function buildHorrorGroup(
     const contactShadow = makeShadow(0.88, 0.88);
 
     const kafanTex = trackTex(
-      makeGrimeTexture('#c8c1a7', ['rgba(78,63,43,0.48)', 'rgba(54,48,36,0.42)', 'rgba(92,82,58,0.4)'], maxAniso, 9101, {
-        blotchCount: 44,
-        bottomMud: true,
-        stripes: 'cloth',
-      }),
+      makeGrimeTexture(
+        '#c8c1a7',
+        ['rgba(78,63,43,0.48)', 'rgba(54,48,36,0.42)', 'rgba(92,82,58,0.4)'],
+        maxAniso,
+        9101,
+        { blotchCount: 48, bottomMud: true, stripes: 'cloth' },
+      ),
     );
     const kafanFaceTex = trackTex(
       makeGrimeTexture('#8b9082', ['rgba(48,44,36,0.52)', 'rgba(66,42,32,0.42)'], maxAniso, 9109, {
-        blotchCount: 28,
+        blotchCount: 32,
         stripes: 'skin',
       }),
     );
-    const matKafan = trackMat(new THREE.MeshStandardMaterial({ map: kafanTex, roughness: 0.94 }));
-    const matKafanDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x7f755d, roughness: 0.96 }));
-    const matRope = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c4f3b, roughness: 0.98 }));
-    const matFace = trackMat(new THREE.MeshStandardMaterial({ map: kafanFaceTex, roughness: 0.82 }));
-    const matCotton = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9d3c3, roughness: 0.96 }));
+    const matKafan = makeSurfaceMat({ map: kafanTex, roughness: 0.92, style: 'fabric', sheen: 0.18 });
+    const matKafanDark = makeSurfaceMat({ color: 0x7f755d, roughness: 0.95, style: 'fabric' });
+    const matRope = makeSurfaceMat({ color: 0x5c4f3b, roughness: 0.96, style: 'fabric' });
+    const matFace = makeSurfaceMat({ map: kafanFaceTex, roughness: 0.78, style: 'skin' });
+    const matCotton = makeSurfaceMat({ color: 0xded9ca, roughness: 0.95, style: 'fabric' });
 
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
-    // Lower bound legs block (grounded at y = 0)
-    addBox(bodyPivot, 0.72, 0.88, 0.48, matKafan, 0, 0.44, 0, 0.08);
-    // Mud-caked ankle band & tight rope tie
-    addBox(bodyPivot, 0.74, 0.14, 0.50, matKafanDark, 0, 0.12, 0, 0.04);
-    addBox(bodyPivot, 0.66, 0.08, 0.44, matRope, 0, 0.23, 0, 0.025);
-    addBox(bodyPivot, 0.22, 0.09, 0.08, matRope, 0, 0.23, 0.24, 0.02);
-    // Knee rope tie + slight pinched silhouette
-    addBox(bodyPivot, 0.68, 0.08, 0.46, matRope, 0, 0.72, 0, 0.025);
-    addBox(bodyPivot, 0.20, 0.08, 0.08, matRope, 0, 0.72, 0.25, 0.02);
+    // Lower bound legs wrapped tightly in pinched kafan silhouette (grounded flush at y = 0)
+    const lowerShroudGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: 0.0, rx: 0.31, rz: 0.23 },
+          { y: 0.11, rx: 0.35, rz: 0.25 },
+          { y: 0.22, rx: 0.27, rz: 0.2 }, // ankle tie pinch
+          { y: 0.46, rx: 0.38, rz: 0.26 },
+          { y: 0.72, rx: 0.3, rz: 0.21 }, // knee tie pinch
+          { y: 0.88, rx: 0.41, rz: 0.27 },
+        ],
+        36,
+      ),
+    );
+    const lowerShroud = new THREE.Mesh(lowerShroudGeo, matKafan);
+    lowerShroud.castShadow = true;
+    lowerShroud.receiveShadow = true;
+    bodyPivot.add(lowerShroud);
 
-    // Upper wrapped torso (arms tightly bound inside shroud)
+    // Mud-caked ankle & knee rope bindings
+    addRopeBinding(bodyPivot, 0.22, 0.275, 0.205, 0.21, matRope);
+    addRopeBinding(bodyPivot, 0.72, 0.305, 0.215, 0.22, matRope);
+
+    // Upper wrapped torso (arms bound tightly inside cocoon)
     const torsoGroup = new THREE.Group();
     torsoGroup.position.set(0, 0.88, 0);
     bodyPivot.add(torsoGroup);
-    addBox(torsoGroup, 0.96, 0.96, 0.56, matKafan, 0, 0.48, 0, 0.1);
-    // Mud stains across chest & front creases
-    addBox(torsoGroup, 0.46, 0.26, 0.04, matKafanDark, -0.16, 0.34, 0.275, 0.02);
-    addBox(torsoGroup, 0.36, 0.20, 0.04, matKafanDark, 0.22, 0.68, 0.27, 0.02);
-    // Waist rope tie
-    addBox(torsoGroup, 0.86, 0.09, 0.50, matRope, 0, 0.10, 0, 0.025);
-    addBox(torsoGroup, 0.24, 0.09, 0.09, matRope, 0, 0.10, 0.27, 0.02);
-    // Neck tie rope
-    addBox(torsoGroup, 0.64, 0.10, 0.52, matRope, 0, 0.98, 0, 0.03);
-    addBox(torsoGroup, 0.18, 0.10, 0.09, matRope, 0, 0.98, 0.28, 0.02);
 
-    // Head tightly cocooned inside dirty kafan
+    const upperShroudGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: 0.0, rx: 0.41, rz: 0.27 },
+          { y: 0.1, rx: 0.36, rz: 0.24 }, // waist rope pinch
+          { y: 0.42, rx: 0.51, rz: 0.3 }, // bound elbows bulging slightly
+          { y: 0.76, rx: 0.48, rz: 0.28 },
+          { y: 0.96, rx: 0.27, rz: 0.21 }, // neck pinch
+          { y: 1.04, rx: 0.28, rz: 0.22 },
+        ],
+        36,
+      ),
+    );
+    const upperShroud = new THREE.Mesh(upperShroudGeo, matKafan);
+    upperShroud.castShadow = true;
+    upperShroud.receiveShadow = true;
+    torsoGroup.add(upperShroud);
+
+    addRopeBinding(torsoGroup, 0.1, 0.365, 0.245, 0.25, matRope);
+    addRopeBinding(torsoGroup, 0.97, 0.275, 0.215, 0.22, matRope);
+
+    // Head cocooned tightly inside dirty kafan
     const headGroup = new THREE.Group();
-    headGroup.position.set(0, 1.04, 0);
+    headGroup.position.set(0, 1.02, 0);
     torsoGroup.add(headGroup);
-    addBox(headGroup, 0.92, 0.92, 0.88, matKafan, 0, 0.46, 0, 0.12);
-    // Exposed rotting pale sunken face opening
-    addBox(headGroup, 0.66, 0.64, 0.12, matFace, 0, 0.42, 0.40, 0.04);
-    // Deep hollow black eye sockets + tiny eerie glowing pinprick pupils
-    addBox(headGroup, 0.19, 0.20, 0.06, matVoidBlack, -0.15, 0.49, 0.445, 0.02);
-    addBox(headGroup, 0.19, 0.20, 0.06, matVoidBlack, 0.15, 0.49, 0.445, 0.02);
-    addBox(headGroup, 0.052, 0.052, 0.04, matGlowYellow, -0.15, 0.48, 0.47, 0.01);
-    addBox(headGroup, 0.052, 0.052, 0.04, matGlowYellow, 0.15, 0.48, 0.47, 0.01);
-    // Hollow nose + dirty cotton nostril plugs (kapas pocong!)
-    addBox(headGroup, 0.11, 0.11, 0.06, matVoidBlack, 0, 0.36, 0.45, 0.015);
-    addBox(headGroup, 0.055, 0.055, 0.06, matCotton, -0.05, 0.32, 0.465, 0.015);
-    addBox(headGroup, 0.055, 0.055, 0.06, matCotton, 0.05, 0.32, 0.465, 0.015);
+
+    const hoodGeo = trackGeo(new THREE.SphereGeometry(0.47, 36, 28));
+    hoodGeo.scale(0.96, 1.05, 0.94);
+    const hood = new THREE.Mesh(hoodGeo, matKafan);
+    hood.position.set(0, 0.46, -0.02);
+    hood.castShadow = true;
+    hood.receiveShadow = true;
+    headGroup.add(hood);
+
+    // Sculpted sunken face exposed through kafan opening
+    const evalPocongFace = makeHeadEvaluator({ scaleX: 0.84, scaleY: 1.02, scaleZ: 0.92, chinTaper: 0.32 });
+    const faceGeo = trackGeo(createSculptedHeadGeometry(evalPocongFace, 0.39, 32, 24));
+    const faceMesh = new THREE.Mesh(faceGeo, matFace);
+    faceMesh.position.set(0, 0.44, 0.1);
+    faceMesh.castShadow = true;
+    headGroup.add(faceMesh);
+
+    // Deep hollow black eye sockets + tiny eerie glowing pinpricks
+    ([-1, 1] as const).forEach((s) => {
+      const socket = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.1, 18, 14)), matVoidBlack);
+      socket.scale.set(1.0, 1.06, 0.48);
+      socket.position.set(s * 0.14, 0.49, 0.415);
+      headGroup.add(socket);
+
+      const glow = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.028, 12, 10)), matGlowYellow);
+      glow.position.set(s * 0.14, 0.485, 0.455);
+      headGroup.add(glow);
+    });
+
+    // Hollow nasal cavity + cotton nostril plugs (kapas pocong)
+    const noseHollow = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 14, 10)), matVoidBlack);
+    noseHollow.scale.set(0.95, 1.15, 0.5);
+    noseHollow.position.set(0, 0.36, 0.44);
+    headGroup.add(noseHollow);
+
+    ([-1, 1] as const).forEach((s) => {
+      const cotton = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.024, 0.032, 6, 10)), matCotton);
+      cotton.position.set(s * 0.044, 0.325, 0.458);
+      cotton.rotation.set(0.35, 0, s * -0.25);
+      headGroup.add(cotton);
+    });
+
     // Grim rotting open mouth
-    const mouth = addBox(headGroup, 0.26, 0.09, 0.06, matVoidBlack, 0, 0.20, 0.45, 0.015);
-    // Top tied kafan knot (classic pocong tuft / bunched cloth ears!)
-    addBox(headGroup, 0.46, 0.11, 0.44, matRope, 0, 0.94, 0, 0.03);
-    addBox(headGroup, 0.26, 0.34, 0.26, matKafan, -0.12, 1.12, 0, 0.06, 0, 0, 0.18);
-    addBox(headGroup, 0.26, 0.36, 0.26, matKafan, 0.12, 1.13, 0, 0.06, 0, 0, -0.16);
-    addBox(headGroup, 0.22, 0.24, 0.22, matKafanDark, 0, 1.09, -0.08, 0.05);
+    const mouth = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.045, 0.16, 8, 12)), matVoidBlack);
+    mouth.rotation.z = Math.PI / 2;
+    mouth.scale.set(1, 1, 0.55);
+    mouth.position.set(0, 0.21, 0.425);
+    headGroup.add(mouth);
+
+    // Top tied kafan knot + bunched cloth tuft
+    addRopeBinding(headGroup, 0.92, 0.21, 0.2, 0.2, matRope);
+
+    const tuftL = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.16, 0.38, 18)), matKafan);
+    tuftL.scale.set(0.85, 1, 0.72);
+    tuftL.position.set(-0.08, 1.11, -0.01);
+    tuftL.rotation.z = 0.22;
+    tuftL.castShadow = true;
+    headGroup.add(tuftL);
+
+    const tuftR = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.15, 0.42, 18)), matKafan);
+    tuftR.scale.set(0.85, 1, 0.72);
+    tuftR.position.set(0.08, 1.13, 0.01);
+    tuftR.rotation.z = -0.2;
+    tuftR.castShadow = true;
+    headGroup.add(tuftR);
+
+    const tuftBack = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.13, 0.3, 16)), matKafanDark);
+    tuftBack.position.set(0, 1.08, -0.07);
+    tuftBack.rotation.x = -0.28;
+    headGroup.add(tuftBack);
 
     return {
       id: 'pocong',
@@ -355,7 +596,6 @@ export function buildHorrorGroup(
         bodyPivot.rotation.x = damp(bodyPivot.rotation.x, tiltX, 9, dt);
         bodyPivot.rotation.z = damp(bodyPivot.rotation.z, tiltZ, 8, dt);
 
-        // Creepy subtle head twitch
         const twitch = Math.sin(elapsed * 13.0) > 0.92 ? 0.16 : 0;
         headGroup.rotation.z = damp(
           headGroup.rotation.z,
@@ -364,8 +604,14 @@ export function buildHorrorGroup(
           dt,
         );
         headGroup.rotation.y = damp(headGroup.rotation.y, Math.sin(elapsed * 1.1) * 0.16, 6, dt);
-        const talkH = talking ? 0.9 + Math.abs(Math.sin(elapsed * 14)) * 1.4 : expr === 'surprised' ? 1.8 : expr === 'angry' ? 1.35 : 1.0;
-        mouth.scale.y = damp(mouth.scale.y, talkH, 16, dt);
+        const talkH = talking
+          ? 0.9 + Math.abs(Math.sin(elapsed * 14)) * 1.4
+          : expr === 'surprised'
+            ? 1.8
+            : expr === 'angry'
+              ? 1.35
+              : 1.0;
+        mouth.scale.x = damp(mouth.scale.x, talkH, 16, dt); // mouth rotated Z = PI/2 so local X = world Y
 
         const sScale = Math.max(0.58, 0.88 - hopY * 0.42);
         contactShadow.scale.set(sScale, sScale, 1);
@@ -374,7 +620,7 @@ export function buildHorrorGroup(
   }
 
   // =========================================================================
-  // 2. KUNTILANAK (Gaun putih dekil robek berdarah, rambut panjang kusut, melayang)
+  // 2. KUNTILANAK (Gaun putih dekil melayang, rambut panjang kusut, cakar)
   // =========================================================================
   function buildKuntilanak(): HorrorRig {
     const root = new THREE.Group();
@@ -383,91 +629,257 @@ export function buildHorrorGroup(
     const contactShadow = makeShadow(0.95, 0.95);
 
     const dressTex = trackTex(
-      makeGrimeTexture('#cbc9c0', ['rgba(58,48,38,0.5)', 'rgba(84,18,18,0.42)', 'rgba(42,38,32,0.45)'], maxAniso, 9203, {
-        blotchCount: 48,
-        bottomMud: true,
-        dripColor: 'rgba(80,14,14,0.38)',
-        stripes: 'cloth',
-      }),
+      makeGrimeTexture(
+        '#cbc9c0',
+        ['rgba(58,48,38,0.5)', 'rgba(84,18,18,0.42)', 'rgba(42,38,32,0.45)'],
+        maxAniso,
+        9203,
+        { blotchCount: 50, bottomMud: true, dripColor: 'rgba(80,14,14,0.38)', stripes: 'cloth' },
+      ),
     );
     const hairTex = trackTex(
       makeGrimeTexture('#111011', ['rgba(30,26,24,0.6)', 'rgba(8,7,8,0.75)'], maxAniso, 9221, {
-        blotchCount: 22,
+        blotchCount: 24,
         stripes: 'fur',
       }),
     );
     const skinTex = trackTex(
       makeGrimeTexture('#b4bcc0', ['rgba(56,60,64,0.42)', 'rgba(86,28,28,0.28)'], maxAniso, 9239, {
-        blotchCount: 24,
+        blotchCount: 26,
         stripes: 'skin',
       }),
     );
-    const matDress = trackMat(new THREE.MeshStandardMaterial({ map: dressTex, roughness: 0.92 }));
-    const matDressMud = trackMat(new THREE.MeshStandardMaterial({ color: 0x4b4238, roughness: 0.96 }));
-    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: hairTex, roughness: 0.78 }));
-    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: skinTex, roughness: 0.65 }));
+    const matDress = makeSurfaceMat({ map: dressTex, roughness: 0.9, style: 'fabric', sheen: 0.16 });
+    const matDressMud = makeSurfaceMat({ color: 0x4b4238, roughness: 0.95, style: 'fabric' });
+    const matHair = makeSurfaceMat({ map: hairTex, roughness: 0.68, style: 'hair', sheen: 0.08 });
+    const matSkin = makeSurfaceMat({ map: skinTex, roughness: 0.68, style: 'skin', sheen: 0.18 });
 
     const floatPivot = new THREE.Group();
     root.add(floatPivot);
 
-    // Long tattered gown skirt hovering just above ground
-    addBox(floatPivot, 0.96, 1.05, 0.56, matDress, 0, 0.78, 0, 0.06);
-    // Jagged filthy dangling hem strips around bottom
-    for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2;
-      const hx = Math.cos(ang) * 0.36;
-      const hz = Math.sin(ang) * 0.22;
-      addBox(floatPivot, 0.26, 0.32 + (i % 2) * 0.14, 0.12, i % 2 === 0 ? matDressMud : matDress, hx, 0.24, hz, 0.02);
+    // Long flowing tattered gown hovering above ground
+    const skirtGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: 0.24, rx: 0.56, rz: 0.38 },
+          { y: 0.52, rx: 0.5, rz: 0.34 },
+          { y: 0.9, rx: 0.43, rz: 0.28 },
+          { y: 1.32, rx: 0.34, rz: 0.22 },
+        ],
+        36,
+      ),
+    );
+    const skirt = new THREE.Mesh(skirtGeo, matDress);
+    skirt.castShadow = true;
+    skirt.receiveShadow = true;
+    floatPivot.add(skirt);
+
+    // Flowing jagged tattered strips around bottom hem
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const hx = Math.cos(ang) * 0.46;
+      const hz = Math.sin(ang) * 0.31;
+      const stripGeo = trackGeo(new THREE.ConeGeometry(0.14, 0.42 + (i % 3) * 0.11, 12));
+      stripGeo.rotateX(Math.PI);
+      stripGeo.scale(1, 1, 0.32);
+      const strip = new THREE.Mesh(stripGeo, i % 2 === 0 ? matDressMud : matDress);
+      strip.position.set(hx, 0.24, hz);
+      strip.rotation.y = -ang + Math.PI / 2;
+      strip.rotation.x = 0.08;
+      floatPivot.add(strip);
     }
 
-    // Upper torso with bloody stains
+    // Slender haunted torso
+    const KUNTI_TORSO: readonly TorsoLevel[] = [
+      [0.0, 0.34, 0.21, 2.2, 0],
+      [0.24, 0.31, 0.19, 2.15, 0.01],
+      [0.52, 0.38, 0.22, 2.1, 0.005],
+      [0.74, 0.39, 0.21, 2.05, -0.005],
+      [0.84, 0.24, 0.15, 2.0, -0.008],
+      [0.88, 0.14, 0.12, 1.98, -0.005],
+    ];
     const torsoGroup = new THREE.Group();
-    torsoGroup.position.set(0, 1.30, 0);
+    torsoGroup.position.set(0, 1.3, 0);
     floatPivot.add(torsoGroup);
-    addBox(torsoGroup, 0.84, 0.86, 0.46, matDress, 0, 0.43, 0, 0.06);
-    addBox(torsoGroup, 0.34, 0.38, 0.03, matBloodDark, -0.10, 0.44, 0.228, 0.01);
-    addBox(torsoGroup, 0.16, 0.22, 0.03, matBloodFresh, 0.12, 0.26, 0.228, 0.01);
-    // Neck
-    addBox(torsoGroup, 0.24, 0.22, 0.24, matSkin, 0, 0.92, 0, 0.03);
 
-    // Head with eerie face & massive tangled black hair
+    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(KUNTI_TORSO, 36)), matDress);
+    torsoMesh.castShadow = true;
+    torsoMesh.receiveShadow = true;
+    torsoGroup.add(torsoMesh);
+
+    // Conformal chest blood stains
+    const stain1 = new THREE.Mesh(
+      trackGeo(createConformalTorsoPanelGeometry(KUNTI_TORSO, 0.14, 0.18, 0.46, true, 0.004, 12, 12)),
+      matBloodDark,
+    );
+    stain1.position.set(-0.08, 0.46, 0);
+    torsoGroup.add(stain1);
+
+    const stain2 = new THREE.Mesh(
+      trackGeo(createConformalTorsoPanelGeometry(KUNTI_TORSO, 0.08, 0.11, 0.28, true, 0.005, 8, 8)),
+      matBloodFresh,
+    );
+    stain2.position.set(0.11, 0.28, 0);
+    torsoGroup.add(stain2);
+
+    // Slender neck
+    const neckMesh = new THREE.Mesh(
+      trackGeo(
+        createContouredLimbGeometry(
+          [
+            { y: 0.84, rx: 0.125, rz: 0.11 },
+            { y: 0.96, rx: 0.105, rz: 0.1 },
+            { y: 1.06, rx: 0.105, rz: 0.1 },
+          ],
+          20,
+        ),
+      ),
+      matSkin,
+    );
+    neckMesh.castShadow = true;
+    torsoGroup.add(neckMesh);
+
+    // Head with eerie sculpted face & cascading tangled black hair
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 1.02, 0);
     torsoGroup.add(headGroup);
-    addBox(headGroup, 0.84, 0.86, 0.78, matSkin, 0, 0.43, 0, 0.09);
-    // Hollow dark circles & glowing crimson eyes
-    addBox(headGroup, 0.24, 0.22, 0.05, matVoidBlack, -0.18, 0.46, 0.38, 0.02);
-    addBox(headGroup, 0.24, 0.22, 0.05, matVoidBlack, 0.18, 0.46, 0.38, 0.02);
-    addBox(headGroup, 0.085, 0.065, 0.04, matGlowRed, -0.18, 0.46, 0.405, 0.01);
-    addBox(headGroup, 0.085, 0.065, 0.04, matGlowRed, 0.18, 0.46, 0.405, 0.01);
-    // Creepy bloody wide smile / maw
-    const mouth = addBox(headGroup, 0.32, 0.11, 0.05, matVoidBlack, 0, 0.20, 0.38, 0.015);
-    addBox(headGroup, 0.06, 0.14, 0.04, matBloodDark, -0.14, 0.14, 0.39, 0.01);
-    addBox(headGroup, 0.05, 0.10, 0.04, matBloodFresh, 0.13, 0.16, 0.39, 0.01);
 
-    // Massive tangled black hair curtain: crown + hanging front bangs + waist-length back sheet
-    addBox(headGroup, 0.94, 0.22, 0.86, matHair, 0, 0.80, -0.02, 0.05);
-    // Back curtain cascading far down her back!
-    addBox(headGroup, 0.98, 2.08, 0.22, matHair, 0, -0.22, -0.40, 0.05);
-    addBox(headGroup, 0.26, 1.55, 0.34, matHair, -0.44, 0.02, -0.16, 0.04);
-    addBox(headGroup, 0.26, 1.48, 0.34, matHair, 0.44, 0.06, -0.16, 0.04);
-    // Messy black hair strands draping over sides of her face
-    addBox(headGroup, 0.15, 0.78, 0.16, matHair, -0.34, 0.34, 0.34, 0.02, 0, 0, 0.08);
-    addBox(headGroup, 0.14, 0.70, 0.16, matHair, 0.35, 0.38, 0.34, 0.02, 0, 0, -0.06);
-    addBox(headGroup, 0.10, 0.44, 0.10, matHair, -0.05, 0.56, 0.405, 0.015, 0, 0, 0.14);
+    const evalKuntiHead = makeHeadEvaluator({ scaleX: 0.8, scaleY: 1.05, scaleZ: 0.92, chinTaper: 0.34 });
+    const headMesh = new THREE.Mesh(trackGeo(createSculptedHeadGeometry(evalKuntiHead, 0.39, 36, 28)), matSkin);
+    headMesh.position.set(0, 0.43, 0);
+    headMesh.castShadow = true;
+    headMesh.receiveShadow = true;
+    headGroup.add(headMesh);
+
+    // Hollow dark circles & glowing crimson eyes
+    ([-1, 1] as const).forEach((s) => {
+      const socket = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.105, 18, 14)), matVoidBlack);
+      socket.scale.set(1.06, 0.95, 0.45);
+      socket.position.set(s * 0.145, 0.46, 0.325);
+      headGroup.add(socket);
+
+      const iris = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.044, 14, 10)), matGlowRed);
+      iris.scale.set(1.1, 0.85, 0.7);
+      iris.position.set(s * 0.145, 0.46, 0.358);
+      headGroup.add(iris);
+    });
+
+    // Creepy bloody wide smile
+    const mouth = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.042, 0.22, 8, 14)), matVoidBlack);
+    mouth.rotation.z = Math.PI / 2;
+    mouth.scale.set(1, 1, 0.55);
+    mouth.position.set(0, 0.22, 0.325);
+    headGroup.add(mouth);
+
+    addCurvedFang(headGroup, [-0.12, 0.19, 0.335], [-0.01, -0.07, 0.01], [-0.02, -0.14, 0], 0.022, matBloodDark);
+    addCurvedFang(headGroup, [0.11, 0.2, 0.335], [0.01, -0.06, 0.01], [0.01, -0.11, 0], 0.018, matBloodFresh);
+
+    // Tangled black hair cap + flowing waist-length back sheet + stray locks
+    const hairGroup = new THREE.Group();
+    hairGroup.position.set(0, 0.43, 0);
+    headGroup.add(hairGroup);
+
+    const hairCap = new THREE.Mesh(
+      trackGeo(
+        createHairCapGeometry(evalKuntiHead, 0.39, {
+          frontLineNy: 0.48,
+          backLineNy: -0.45,
+          thickness: 0.022,
+          overEarLift: 0.08,
+          crownVertexShade: false,
+        }),
+      ),
+      matHair,
+    );
+    hairCap.castShadow = true;
+    hairGroup.add(hairCap);
+
+    // Cascading long hair curtain behind her back
+    const backCurtainGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -1.65, rx: 0.48, rz: 0.09, zOff: -0.34 },
+          { y: -1.05, rx: 0.5, rz: 0.11, zOff: -0.36 },
+          { y: -0.45, rx: 0.47, rz: 0.12, zOff: -0.35 },
+          { y: 0.15, rx: 0.42, rz: 0.14, zOff: -0.3 },
+        ],
+        28,
+      ),
+    );
+    const backCurtain = new THREE.Mesh(backCurtainGeo, matHair);
+    backCurtain.castShadow = true;
+    hairGroup.add(backCurtain);
+
+    // Messy stray locks framing & crossing her face
+    const faceLocks = [
+      [
+        new THREE.Vector3(-0.3, 0.24, 0.16),
+        new THREE.Vector3(-0.33, 0.02, 0.28),
+        new THREE.Vector3(-0.31, -0.34, 0.27),
+        new THREE.Vector3(-0.26, -0.64, 0.22),
+      ],
+      [
+        new THREE.Vector3(0.3, 0.26, 0.16),
+        new THREE.Vector3(0.34, 0.04, 0.27),
+        new THREE.Vector3(0.31, -0.28, 0.26),
+        new THREE.Vector3(0.28, -0.58, 0.21),
+      ],
+      [
+        new THREE.Vector3(-0.08, 0.34, 0.24),
+        new THREE.Vector3(-0.05, 0.18, 0.36),
+        new THREE.Vector3(-0.02, -0.02, 0.365),
+      ],
+    ];
+    for (const pts of faceLocks) {
+      const lockMesh = new THREE.Mesh(
+        trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, 0.036, 8, false)),
+        matHair,
+      );
+      lockMesh.castShadow = true;
+      hairGroup.add(lockMesh);
+    }
 
     // Thin bony outstretched pale arms with dark claws
+    const sleeveGeo = trackGeo(createDomeSleeveGeometry(0.46, 0.105, 0.11, 0.125, 0.13, 0.1, 24));
+    const forearmGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.38, rx: 0.068, rz: 0.065 },
+          { y: -0.18, rx: 0.082, rz: 0.08 },
+          { y: 0.02, rx: 0.095, rz: 0.095 },
+        ],
+        20,
+      ),
+    );
     const buildArm = (side: 1 | -1) => {
       const sg = new THREE.Group();
-      sg.position.set(side * 0.55, 0.74, 0);
+      sg.position.set(side * 0.42, 0.72, 0);
       torsoGroup.add(sg);
-      addBox(sg, 0.22, 0.74, 0.24, matDress, 0, -0.32, 0, 0.04);
-      // Tattered sleeve tip
-      addBox(sg, 0.26, 0.20, 0.28, matDressMud, 0, -0.62, 0, 0.02);
-      // Bony hand + dark claws
-      addBox(sg, 0.17, 0.22, 0.17, matSkin, 0, -0.78, 0, 0.03);
+
+      const sleeve = new THREE.Mesh(sleeveGeo, matDress);
+      sleeve.rotation.z = side * 0.1;
+      sleeve.castShadow = true;
+      sg.add(sleeve);
+
+      const forearm = new THREE.Mesh(forearmGeo, matDressMud);
+      forearm.position.set(side * 0.04, -0.42, 0);
+      forearm.castShadow = true;
+      sg.add(forearm);
+
+      const hand = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.085, 16, 12)), matSkin);
+      hand.scale.set(0.85, 1.35, 0.65);
+      hand.position.set(side * 0.04, -0.84, 0.01);
+      sg.add(hand);
+
       for (let f = -1; f <= 1; f++) {
-        addBox(sg, 0.035, 0.14, 0.04, matVoidBlack, f * 0.055, -0.92, 0.03, 0.008);
+        addCurvedFang(
+          sg,
+          [side * 0.04 + f * 0.038, -0.92, 0.02],
+          [f * 0.01, -0.08, 0.04],
+          [f * 0.015, -0.16, 0.07],
+          0.015,
+          matVoidBlack,
+        );
       }
       return sg;
     };
@@ -489,7 +901,8 @@ export function buildHorrorGroup(
         floatPivot.rotation.x = damp(floatPivot.rotation.x, pose === 'walk' ? 0.22 : 0.06, 6, dt);
         floatPivot.rotation.z = damp(floatPivot.rotation.z, Math.sin(elapsed * 1.1) * 0.05, 6, dt);
 
-        const targetArmX = pose === 'walk' ? -1.25 : pose === 'wave' ? -1.55 : -0.82 + Math.sin(elapsed * 1.7) * 0.1;
+        const targetArmX =
+          pose === 'walk' ? -1.25 : pose === 'wave' ? -1.55 : -0.82 + Math.sin(elapsed * 1.7) * 0.1;
         armL.rotation.x = damp(armL.rotation.x, targetArmX + (pose === 'wave' ? Math.sin(elapsed * 6) * 0.2 : 0), 7, dt);
         armR.rotation.x = damp(armR.rotation.x, pose === 'wave' ? -0.45 : targetArmX, 7, dt);
         armL.rotation.z = damp(armL.rotation.z, pose === 'wave' ? 0.35 + Math.sin(elapsed * 7) * 0.25 : 0.08, 7, dt);
@@ -497,7 +910,12 @@ export function buildHorrorGroup(
         const jerk = Math.sin(elapsed * 11.3) > 0.93 ? -0.34 : 0.24;
         headGroup.rotation.z = damp(headGroup.rotation.z, jerk + Math.sin(elapsed * 1.4) * 0.08, 12, dt);
         headGroup.rotation.y = damp(headGroup.rotation.y, Math.sin(elapsed * 0.9) * 0.14, 6, dt);
-        mouth.scale.y = damp(mouth.scale.y, talking ? 1.0 + Math.abs(Math.sin(elapsed * 12)) * 1.6 : expr === 'angry' ? 1.6 : 1.0, 14, dt);
+        mouth.scale.x = damp(
+          mouth.scale.x,
+          talking ? 1.0 + Math.abs(Math.sin(elapsed * 12)) * 1.6 : expr === 'angry' ? 1.6 : 1.0,
+          14,
+          dt,
+        );
 
         const sc = Math.max(0.6, 0.95 - hover * 0.45);
         contactShadow.scale.set(sc, sc, 1);
@@ -506,7 +924,8 @@ export function buildHorrorGroup(
   }
 
   // =========================================================================
-  // 3. ZOMBIE (Busuk hijau kotor, baju robek berdarah, mata melotot, tangan menjulur)
+  // 3. ZOMBIE (Busuk hijau kotor, tulang rusuk terbuka, mata melotot, rahang lepas)
+  // Grounded flush at y = 0.000
   // =========================================================================
   function buildZombie(): HorrorRig {
     const root = new THREE.Group();
@@ -515,95 +934,304 @@ export function buildHorrorGroup(
     const contactShadow = makeShadow(1.0, 1.0);
 
     const skinTex = trackTex(
-      makeGrimeTexture('#5f784c', ['rgba(40,48,30,0.58)', 'rgba(88,20,20,0.36)', 'rgba(30,24,18,0.5)'], maxAniso, 9301, {
-        blotchCount: 44,
-        stripes: 'skin',
-      }),
+      makeGrimeTexture(
+        '#5f784c',
+        ['rgba(40,48,30,0.58)', 'rgba(88,20,20,0.36)', 'rgba(30,24,18,0.5)'],
+        maxAniso,
+        9301,
+        { blotchCount: 48, stripes: 'skin' },
+      ),
     );
     const shirtTex = trackTex(
       makeGrimeTexture('#6a6c60', ['rgba(42,36,28,0.55)', 'rgba(92,16,16,0.52)'], maxAniso, 9311, {
-        blotchCount: 40,
+        blotchCount: 44,
         dripColor: 'rgba(82,12,12,0.48)',
         stripes: 'cloth',
       }),
     );
     const pantsTex = trackTex(
       makeGrimeTexture('#323638', ['rgba(52,38,24,0.55)', 'rgba(72,14,14,0.32)'], maxAniso, 9323, {
-        blotchCount: 36,
+        blotchCount: 40,
         bottomMud: true,
         stripes: 'cloth',
       }),
     );
-    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: skinTex, roughness: 0.78 }));
-    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x3f5233, roughness: 0.86 }));
-    const matShirt = trackMat(new THREE.MeshStandardMaterial({ map: shirtTex, roughness: 0.92 }));
-    const matPants = trackMat(new THREE.MeshStandardMaterial({ map: pantsTex, roughness: 0.92 }));
-    const matHair = trackMat(new THREE.MeshStandardMaterial({ color: 0x26211c, roughness: 0.9 }));
-    const matMilky = trackMat(new THREE.MeshStandardMaterial({ color: 0xdadccb, roughness: 0.25 }));
+    const matSkin = makeSurfaceMat({ map: skinTex, roughness: 0.76, style: 'skin', sheen: 0.14 });
+    const matSkinDark = makeSurfaceMat({ color: 0x3f5233, roughness: 0.84, style: 'skin' });
+    const matShirt = makeSurfaceMat({ map: shirtTex, roughness: 0.9, style: 'fabric' });
+    const matPants = makeSurfaceMat({ map: pantsTex, roughness: 0.9, style: 'fabric' });
+    const matHair = makeSurfaceMat({ color: 0x26211c, roughness: 0.82, style: 'hair' });
+    const matMilky = trackMat(
+      new THREE.MeshPhysicalMaterial({ color: 0xdadccb, roughness: 0.18, clearcoat: 0.8, flatShading: false }),
+    );
 
     const hipsGroup = new THREE.Group();
     hipsGroup.position.set(0, 1.06, 0);
     root.add(hipsGroup);
-    addBox(hipsGroup, 0.88, 0.28, 0.50, matPants, 0, 0.02, 0, 0.04);
+
+    const pelvisMesh = new THREE.Mesh(
+      trackGeo(
+        createContouredLimbGeometry(
+          [
+            { y: -0.12, rx: 0.24, rz: 0.18 },
+            { y: 0.02, rx: 0.42, rz: 0.24 },
+            { y: 0.14, rx: 0.41, rz: 0.23 },
+          ],
+          30,
+        ),
+      ),
+      matPants,
+    );
+    pelvisMesh.castShadow = true;
+    hipsGroup.add(pelvisMesh);
 
     const spineGroup = new THREE.Group();
     spineGroup.position.set(0, 0.14, 0);
     hipsGroup.add(spineGroup);
-    addBox(spineGroup, 0.98, 0.90, 0.56, matShirt, 0, 0.45, 0, 0.06);
-    // Exposed bloody chest wound + bone ribs peeking through torn shirt!
-    addBox(spineGroup, 0.36, 0.28, 0.04, matBloodDark, 0.08, 0.50, 0.275, 0.015);
-    addBox(spineGroup, 0.24, 0.05, 0.045, matBone, 0.08, 0.55, 0.285, 0.01);
-    addBox(spineGroup, 0.24, 0.05, 0.045, matBone, 0.08, 0.45, 0.285, 0.01);
-    // Jagged torn shirt hem strips
-    addBox(spineGroup, 0.26, 0.14, 0.06, matShirt, -0.30, -0.02, 0.26, 0.015);
-    addBox(spineGroup, 0.22, 0.16, 0.06, matShirt, 0.24, -0.03, 0.26, 0.015);
+
+    const ZOMBIE_TORSO: readonly TorsoLevel[] = [
+      [0.0, 0.41, 0.23, 2.2, 0.0],
+      [0.24, 0.39, 0.22, 2.15, 0.01],
+      [0.52, 0.46, 0.25, 2.1, 0.01],
+      [0.76, 0.47, 0.24, 2.05, -0.005],
+      [0.88, 0.28, 0.17, 2.0, -0.01],
+      [0.92, 0.15, 0.13, 1.98, -0.008],
+    ];
+    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(ZOMBIE_TORSO, 36)), matShirt);
+    torsoMesh.castShadow = true;
+    torsoMesh.receiveShadow = true;
+    spineGroup.add(torsoMesh);
+
+    // Exposed bloody chest wound + curved ivory ribs peeking through torn shirt!
+    const wound = new THREE.Mesh(
+      trackGeo(createConformalTorsoPanelGeometry(ZOMBIE_TORSO, 0.14, 0.14, 0.5, true, 0.006, 12, 12)),
+      matBloodDark,
+    );
+    wound.position.set(0.08, 0.5, 0);
+    spineGroup.add(wound);
+
+    [0.56, 0.46].forEach((ry) => {
+      const ribCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.04, ry, 0.255),
+        new THREE.Vector3(0.08, ry + 0.015, 0.275),
+        new THREE.Vector3(0.2, ry - 0.01, 0.245),
+      ]);
+      const rib = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(ribCurve, 12, 0.024, 8, false)), matBone);
+      rib.castShadow = true;
+      spineGroup.add(rib);
+    });
+
+    // Jagged torn shirt hem flaps
+    [-0.28, 0.22].forEach((tx, idx) => {
+      const flap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.11, 0.22, 10)), matShirt);
+      flap.rotation.x = Math.PI;
+      flap.scale.set(1.1, 1, 0.35);
+      flap.position.set(tx, -0.04 - idx * 0.02, 0.23);
+      spineGroup.add(flap);
+    });
+
+    // Neck
+    const neckMesh = new THREE.Mesh(
+      trackGeo(
+        createContouredLimbGeometry(
+          [
+            { y: 0.88, rx: 0.14, rz: 0.125 },
+            { y: 1.0, rx: 0.125, rz: 0.118, zOff: 0.02 },
+          ],
+          18,
+        ),
+      ),
+      matSkinDark,
+    );
+    spineGroup.add(neckMesh);
 
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.96, 0.06);
     spineGroup.add(headGroup);
-    addBox(headGroup, 0.92, 0.90, 0.88, matSkin, 0, 0.45, 0, 0.07);
-    // Patchy messy hair tufts
-    addBox(headGroup, 0.86, 0.16, 0.78, matHair, -0.04, 0.88, -0.06, 0.03);
-    addBox(headGroup, 0.34, 0.22, 0.24, matHair, 0.28, 0.72, -0.34, 0.02);
-    // Uneven bulging creepy eyes: one milky blind eye, one glowing yellow!
-    addBox(headGroup, 0.22, 0.18, 0.05, matVoidBlack, -0.19, 0.50, 0.43, 0.02);
-    addBox(headGroup, 0.14, 0.12, 0.05, matMilky, -0.19, 0.50, 0.45, 0.02);
-    addBox(headGroup, 0.20, 0.16, 0.05, matVoidBlack, 0.20, 0.47, 0.43, 0.02);
-    addBox(headGroup, 0.09, 0.09, 0.05, matGlowYellow, 0.20, 0.47, 0.455, 0.01);
-    // Gaping crooked jaw with jagged teeth + blood smear
-    const jaw = new THREE.Group();
-    jaw.position.set(0, 0.22, 0.38);
-    headGroup.add(jaw);
-    addBox(jaw, 0.42, 0.18, 0.12, matVoidBlack, 0, -0.02, 0.04, 0.02);
-    addBox(jaw, 0.06, 0.06, 0.04, matBone, -0.12, 0.04, 0.10, 0.01);
-    addBox(jaw, 0.06, 0.06, 0.04, matBone, 0.02, 0.04, 0.10, 0.01);
-    addBox(jaw, 0.06, 0.06, 0.04, matBone, 0.14, -0.06, 0.10, 0.01);
-    addBox(jaw, 0.14, 0.14, 0.04, matBloodFresh, -0.15, -0.10, 0.10, 0.01);
 
+    const evalZombieHead = makeHeadEvaluator({ scaleX: 0.86, scaleY: 1.02, scaleZ: 0.96, jawCorner: 0.03, chinTaper: 0.25 });
+    const headMesh = new THREE.Mesh(trackGeo(createSculptedHeadGeometry(evalZombieHead, 0.43, 36, 28)), matSkin);
+    headMesh.position.set(0, 0.45, 0);
+    headMesh.castShadow = true;
+    headGroup.add(headMesh);
+
+    // Patchy messy hair cap + stray locks
+    const hairGroup = new THREE.Group();
+    hairGroup.position.set(0, 0.45, 0);
+    headGroup.add(hairGroup);
+    const zHairCap = new THREE.Mesh(
+      trackGeo(
+        createHairCapGeometry(evalZombieHead, 0.43, {
+          frontLineNy: 0.56,
+          backLineNy: -0.25,
+          thickness: 0.014,
+          overEarLift: 0.45,
+          crownVertexShade: false,
+        }),
+      ),
+      matHair,
+    );
+    hairGroup.add(zHairCap);
+    const lock = new THREE.Mesh(
+      trackGeo(
+        createSculptedHairLockGeometry(evalZombieHead, [
+          { theta: 0.3, v: 0.72, lift: 0.03, w: 0.055, h: 0.03 },
+          { theta: 0.15, v: 0.42, lift: 0.04, fwd: 0.03, w: 0.045, h: 0.025 },
+          { theta: 0.06, v: 0.22, lift: 0.018, fwd: 0.035, down: 0.04, w: 0.024, h: 0.016 },
+        ]),
+      ),
+      matHair,
+    );
+    hairGroup.add(lock);
+
+    // Uneven bulging creepy eyes: left milky blind eye, right glowing yellow!
+    const sockL = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.115, 16, 12)), matVoidBlack);
+    sockL.scale.set(1.0, 0.9, 0.45);
+    sockL.position.set(-0.16, 0.5, 0.36);
+    headGroup.add(sockL);
+    const eyeL = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.078, 16, 12)), matMilky);
+    eyeL.position.set(-0.16, 0.5, 0.385);
+    headGroup.add(eyeL);
+
+    const sockR = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.105, 16, 12)), matVoidBlack);
+    sockR.scale.set(1.0, 0.85, 0.45);
+    sockR.position.set(0.16, 0.47, 0.36);
+    headGroup.add(sockR);
+    const eyeR = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 14, 10)), matGlowYellow);
+    eyeR.position.set(0.16, 0.47, 0.39);
+    headGroup.add(eyeR);
+
+    // Gaping crooked hinged jaw with jagged bone teeth & blood smear
+    const jaw = new THREE.Group();
+    jaw.position.set(0, 0.23, 0.3);
+    headGroup.add(jaw);
+
+    const jawBody = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.22, 20, 14)), matSkinDark);
+    jawBody.scale.set(1.08, 0.58, 0.72);
+    jawBody.position.set(0, -0.05, 0.03);
+    jaw.add(jawBody);
+
+    const maw = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.16, 18, 12)), matVoidBlack);
+    maw.scale.set(1.18, 0.65, 0.55);
+    maw.position.set(0, 0.0, 0.08);
+    jaw.add(maw);
+
+    [
+      [-0.1, 0.04],
+      [0.02, 0.04],
+      [0.12, -0.05],
+    ].forEach(([tx, ty]) => {
+      const tooth = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.026, 0.068, 10)), matBone);
+      tooth.position.set(tx, ty, 0.145);
+      tooth.rotation.x = ty > 0 ? Math.PI : 0;
+      jaw.add(tooth);
+    });
+    const smear = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.065, 12, 10)), matBloodFresh);
+    smear.scale.set(1.0, 1.35, 0.35);
+    smear.position.set(-0.13, -0.09, 0.145);
+    jaw.add(smear);
+
+    // Arms with torn sleeves & bloody grabbing hands
+    const sleeveGeo = trackGeo(createDomeSleeveGeometry(0.32, 0.13, 0.14, 0.16, 0.16, 0.12, 22));
+    const forearmGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.36, rx: 0.095, rz: 0.095 },
+          { y: -0.18, rx: 0.115, rz: 0.118 },
+          { y: 0.04, rx: 0.125, rz: 0.128 },
+        ],
+        20,
+      ),
+    );
     const buildArm = (side: 1 | -1) => {
       const sg = new THREE.Group();
-      sg.position.set(side * 0.64, 0.78, 0.02);
+      sg.position.set(side * 0.5, 0.76, 0.02);
       spineGroup.add(sg);
-      addBox(sg, 0.32, 0.36, 0.34, matShirt, 0, -0.14, 0, 0.04);
-      addBox(sg, 0.27, 0.42, 0.28, matSkin, 0, -0.46, 0, 0.035);
-      // Bloody grabbing hand
-      addBox(sg, 0.25, 0.22, 0.24, side === 1 ? matBloodDark : matSkinDark, 0, -0.74, 0, 0.03);
+      const sleeve = new THREE.Mesh(sleeveGeo, matShirt);
+      sleeve.rotation.z = side * 0.12;
+      sleeve.castShadow = true;
+      sg.add(sleeve);
+
+      const forearm = new THREE.Mesh(forearmGeo, matSkin);
+      forearm.position.set(side * 0.04, -0.36, 0);
+      forearm.castShadow = true;
+      sg.add(forearm);
+
+      const hand = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.115, 16, 12)),
+        side === 1 ? matBloodDark : matSkinDark,
+      );
+      hand.scale.set(0.95, 1.28, 0.72);
+      hand.position.set(side * 0.04, -0.78, 0.02);
+      hand.castShadow = true;
+      sg.add(hand);
       return sg;
     };
     const armL = buildArm(1);
     const armR = buildArm(-1);
 
+    // Legs: left trouser full, right trouser torn revealing rotting green shin, bare bruised feet at y = 0
+    const fullLegGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.82, rx: 0.145, rz: 0.15 },
+          { y: -0.45, rx: 0.17, rz: 0.178 },
+          { y: -0.05, rx: 0.185, rz: 0.195 },
+        ],
+        24,
+      ),
+    );
+    const tornThighGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.48, rx: 0.165, rz: 0.172 },
+          { y: -0.25, rx: 0.18, rz: 0.188 },
+          { y: -0.05, rx: 0.185, rz: 0.195 },
+        ],
+        24,
+      ),
+    );
+    const bareShinGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.82, rx: 0.115, rz: 0.12 },
+          { y: -0.58, rx: 0.142, rz: 0.148 },
+          { y: -0.4, rx: 0.132, rz: 0.138 },
+        ],
+        20,
+      ),
+    );
     const buildLeg = (side: 1 | -1) => {
       const hj = new THREE.Group();
-      hj.position.set(side * 0.23, -0.02, 0);
+      hj.position.set(side * 0.22, -0.02, 0);
       hipsGroup.add(hj);
-      // Torn pant leg on right side exposing rotting green shin!
-      addBox(hj, 0.38, side === -1 ? 0.48 : 0.78, 0.40, matPants, 0, side === -1 ? -0.24 : -0.39, 0, 0.035);
+
       if (side === -1) {
-        addBox(hj, 0.30, 0.34, 0.32, matSkin, 0, -0.62, 0, 0.03);
+        const thigh = new THREE.Mesh(tornThighGeo, matPants);
+        thigh.castShadow = true;
+        hj.add(thigh);
+        const shin = new THREE.Mesh(bareShinGeo, matSkin);
+        shin.castShadow = true;
+        hj.add(shin);
+      } else {
+        const leg = new THREE.Mesh(fullLegGeo, matPants);
+        leg.castShadow = true;
+        hj.add(leg);
       }
-      // Bare dirty bruised zombie foot resting flush at y = 0 (1.06 - 0.02 - 1.04 = 0)
-      addBox(hj, 0.34, 0.18, 0.48, matSkinDark, 0, -0.95, 0.05, 0.025);
+
+      // Bare bruised foot resting flush at world y = 0 (1.06 - 0.02 - 1.04 = 0)
+      const footGeo = trackGeo(new THREE.SphereGeometry(0.145, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56));
+      footGeo.scale(1.05, 0.72, 1.85);
+      const foot = new THREE.Mesh(footGeo, matSkinDark);
+      foot.position.set(0, -0.96, 0.06);
+      foot.castShadow = true;
+      hj.add(foot);
+
+      const sole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.145, 0.08, 18)), matSkinDark);
+      sole.scale.set(1.05, 1, 1.75);
+      sole.position.set(0, -1.0, 0.06);
+      hj.add(sole);
+
       return hj;
     };
     const legL = buildLeg(1);
@@ -668,7 +1296,7 @@ export function buildHorrorGroup(
 
     const scrubTex = trackTex(
       makeGrimeTexture('#c5c3b6', ['rgba(58,48,36,0.52)', 'rgba(104,16,16,0.55)'], maxAniso, 9403, {
-        blotchCount: 46,
+        blotchCount: 48,
         bottomMud: true,
         dripColor: 'rgba(92,14,14,0.45)',
         stripes: 'cloth',
@@ -676,71 +1304,225 @@ export function buildHorrorGroup(
     );
     const skinTex = trackTex(
       makeGrimeTexture('#afb5b2', ['rgba(58,52,54,0.48)', 'rgba(98,20,20,0.34)'], maxAniso, 9419, {
-        blotchCount: 28,
+        blotchCount: 30,
         stripes: 'skin',
       }),
     );
     const hairTex = trackTex(makeGrimeTexture('#161313', ['rgba(32,26,24,0.6)'], maxAniso, 9431, { stripes: 'fur' }));
-    const matScrub = trackMat(new THREE.MeshStandardMaterial({ map: scrubTex, roughness: 0.92 }));
-    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: skinTex, roughness: 0.72 }));
-    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: hairTex, roughness: 0.8 }));
+    const matScrub = makeSurfaceMat({ map: scrubTex, roughness: 0.9, style: 'fabric', sheen: 0.14 });
+    const matSkin = makeSurfaceMat({ map: skinTex, roughness: 0.7, style: 'skin', sheen: 0.16 });
+    const matHair = makeSurfaceMat({ map: hairTex, roughness: 0.74, style: 'hair' });
 
     const crawlPivot = new THREE.Group();
-    crawlPivot.position.set(0, 0, 0);
     root.add(crawlPivot);
 
-    // Dragging legs sprawled awkwardly flat behind her on the ground (ngesot!)
-    const skirtRear = addBox(crawlPivot, 0.92, 0.42, 0.96, matScrub, 0, 0.21, -0.58, 0.08, 0.08, 0, 0);
-    addBox(skirtRear, 0.28, 0.22, 0.62, matSkin, -0.26, -0.06, -0.56, 0.04, 0, 0.14, 0);
-    addBox(skirtRear, 0.28, 0.22, 0.56, matSkin, 0.24, -0.06, -0.50, 0.04, 0, -0.18, 0);
-    // Muddy barefoot heels
-    addBox(skirtRear, 0.24, 0.20, 0.28, matBloodDark, -0.32, -0.05, -0.88, 0.03);
-    addBox(skirtRear, 0.24, 0.20, 0.26, matBloodDark, 0.30, -0.05, -0.78, 0.03);
+    // Dragging skirt & sprawled rear legs flat on the ground
+    const rearSkirtGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.45, rx: 0.48, rz: 0.22 },
+          { y: 0.0, rx: 0.44, rz: 0.2 },
+          { y: 0.45, rx: 0.36, rz: 0.18 },
+        ],
+        28,
+      ),
+    );
+    rearSkirtGeo.rotateX(Math.PI / 2);
+    const skirtRear = new THREE.Mesh(rearSkirtGeo, matScrub);
+    skirtRear.position.set(0, 0.2, -0.58);
+    skirtRear.rotation.x = 0.08;
+    skirtRear.castShadow = true;
+    skirtRear.receiveShadow = true;
+    crawlPivot.add(skirtRear);
 
-    // Upper torso hunched low right above the ground
+    // Dragging bare legs & muddy bloodied heels
+    const dragLegGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.32, rx: 0.11, rz: 0.1 },
+          { y: 0.0, rx: 0.135, rz: 0.12 },
+          { y: 0.32, rx: 0.145, rz: 0.13 },
+        ],
+        20,
+      ),
+    );
+    dragLegGeo.rotateX(Math.PI / 2);
+    (
+      [
+        { x: -0.24, ry: 0.14, z: -1.12 },
+        { x: 0.22, ry: -0.18, z: -1.06 },
+      ] as const
+    ).forEach((dl) => {
+      const leg = new THREE.Mesh(dragLegGeo, matSkin);
+      leg.position.set(dl.x, 0.14, dl.z);
+      leg.rotation.y = dl.ry;
+      leg.castShadow = true;
+      crawlPivot.add(leg);
+
+      const heel = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.125, 14, 10)), matBloodDark);
+      heel.scale.set(0.9, 0.85, 1.35);
+      heel.position.set(dl.x * 1.25, 0.13, dl.z - 0.32);
+      crawlPivot.add(heel);
+    });
+
+    // Hunched scrub torso
+    const SUSTER_TORSO: readonly TorsoLevel[] = [
+      [0.0, 0.38, 0.21, 2.2, 0],
+      [0.24, 0.36, 0.2, 2.15, 0.01],
+      [0.52, 0.42, 0.22, 2.1, 0.005],
+      [0.7, 0.36, 0.19, 2.04, -0.008],
+      [0.78, 0.15, 0.13, 2.0, -0.005],
+    ];
     const torsoGroup = new THREE.Group();
     torsoGroup.position.set(0, 0.42, -0.04);
     crawlPivot.add(torsoGroup);
-    addBox(torsoGroup, 0.86, 0.76, 0.48, matScrub, 0, 0.38, 0.08, 0.06, 0.24, 0, 0);
-    // Bloody nurse cross emblem on chest
-    addBox(torsoGroup, 0.08, 0.24, 0.04, matBloodFresh, 0.04, 0.46, 0.33, 0.01, 0.24, 0, 0);
-    addBox(torsoGroup, 0.24, 0.08, 0.04, matBloodFresh, 0.04, 0.46, 0.33, 0.01, 0.24, 0, 0);
 
-    // Pale bruised haunting head + crooked bloodstained nurse cap
+    const torsoTilt = new THREE.Group();
+    torsoTilt.rotation.x = 0.24;
+    torsoGroup.add(torsoTilt);
+
+    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(SUSTER_TORSO, 32)), matScrub);
+    torsoMesh.castShadow = true;
+    torsoMesh.receiveShadow = true;
+    torsoTilt.add(torsoMesh);
+
+    // Bloody nurse cross emblem on chest
+    const crossV = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.036, 0.18, 6, 10)), matBloodFresh);
+    crossV.position.set(0.04, 0.46, 0.235);
+    torsoTilt.add(crossV);
+    const crossH = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.036, 0.18, 6, 10)), matBloodFresh);
+    crossH.rotation.z = Math.PI / 2;
+    crossH.position.set(0.04, 0.46, 0.235);
+    torsoTilt.add(crossH);
+
+    // Haunting head + tilted nurse cap + messy dark hair
     const headGroup = new THREE.Group();
-    headGroup.position.set(0, 0.78, 0.20);
+    headGroup.position.set(0, 0.78, 0.2);
     torsoGroup.add(headGroup);
-    addBox(headGroup, 0.82, 0.80, 0.76, matSkin, 0, 0.40, 0, 0.08);
-    // Messy dark hair falling around face
-    addBox(headGroup, 0.90, 0.20, 0.84, matHair, 0, 0.74, -0.04, 0.04);
-    addBox(headGroup, 0.88, 0.95, 0.22, matHair, 0, 0.22, -0.34, 0.04);
-    addBox(headGroup, 0.14, 0.66, 0.16, matHair, -0.36, 0.30, 0.30, 0.02, 0, 0, 0.12);
-    addBox(headGroup, 0.14, 0.62, 0.16, matHair, 0.36, 0.32, 0.30, 0.02, 0, 0, -0.10);
-    // Tilted dirty nurse cap with dark red cross
+
+    const evalSusterHead = makeHeadEvaluator({ scaleX: 0.82, scaleY: 1.0, scaleZ: 0.94, chinTaper: 0.3 });
+    const headMesh = new THREE.Mesh(trackGeo(createSculptedHeadGeometry(evalSusterHead, 0.38, 34, 26)), matSkin);
+    headMesh.position.set(0, 0.4, 0);
+    headMesh.castShadow = true;
+    headGroup.add(headMesh);
+
+    const hairGroup = new THREE.Group();
+    hairGroup.position.set(0, 0.4, 0);
+    headGroup.add(hairGroup);
+    hairGroup.add(
+      new THREE.Mesh(
+        trackGeo(
+          createHairCapGeometry(evalSusterHead, 0.38, {
+            frontLineNy: 0.46,
+            backLineNy: -0.42,
+            thickness: 0.02,
+            overEarLift: 0.1,
+            crownVertexShade: false,
+          }),
+        ),
+        matHair,
+      ),
+    );
+    const backHair = new THREE.Mesh(
+      trackGeo(
+        createContouredLimbGeometry(
+          [
+            { y: -0.65, rx: 0.42, rz: 0.1, zOff: -0.3 },
+            { y: 0.12, rx: 0.38, rz: 0.12, zOff: -0.28 },
+          ],
+          24,
+        ),
+      ),
+      matHair,
+    );
+    hairGroup.add(backHair);
+
+    ([-1, 1] as const).forEach((s) => {
+      const c = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.28, 0.22, 0.15),
+        new THREE.Vector3(s * 0.33, -0.02, 0.25),
+        new THREE.Vector3(s * 0.28, -0.36, 0.22),
+      ]);
+      hairGroup.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(c, 14, 0.038, 8, false)), matHair));
+    });
+
+    // Tilted nurse cap
     const cap = new THREE.Group();
-    cap.position.set(0.08, 0.86, -0.04);
+    cap.position.set(0.08, 0.82, -0.04);
     cap.rotation.z = -0.16;
     headGroup.add(cap);
-    addBox(cap, 0.62, 0.24, 0.26, matScrub, 0, 0.08, 0, 0.03);
-    addBox(cap, 0.06, 0.14, 0.04, matBloodFresh, 0, 0.09, 0.14, 0.006);
-    addBox(cap, 0.14, 0.06, 0.04, matBloodFresh, 0, 0.09, 0.14, 0.006);
-    // Hollow dark circles + creepy glowing pale-red eyes
-    addBox(headGroup, 0.22, 0.20, 0.05, matVoidBlack, -0.17, 0.42, 0.37, 0.02);
-    addBox(headGroup, 0.22, 0.20, 0.05, matVoidBlack, 0.17, 0.42, 0.37, 0.02);
-    addBox(headGroup, 0.07, 0.06, 0.04, matGlowRed, -0.17, 0.42, 0.395, 0.01);
-    addBox(headGroup, 0.07, 0.06, 0.04, matGlowRed, 0.17, 0.42, 0.395, 0.01);
-    // Bloody mouth corner
-    const mouth = addBox(headGroup, 0.26, 0.09, 0.05, matVoidBlack, 0, 0.19, 0.37, 0.015);
-    addBox(headGroup, 0.06, 0.18, 0.04, matBloodFresh, 0.12, 0.10, 0.38, 0.01);
+    const capShape = new THREE.Shape();
+    capShape.moveTo(-0.28, 0);
+    capShape.quadraticCurveTo(-0.26, 0.22, 0, 0.24);
+    capShape.quadraticCurveTo(0.26, 0.22, 0.28, 0);
+    capShape.closePath();
+    const capGeo = trackGeo(
+      new THREE.ExtrudeGeometry(capShape, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 }),
+    );
+    capGeo.translate(0, 0, -0.09);
+    const capMesh = new THREE.Mesh(capGeo, matScrub);
+    capMesh.castShadow = true;
+    cap.add(capMesh);
 
-    // Reaching arms planted down low dragging herself along the floor
+    const capCV = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.022, 0.09, 6, 8)), matBloodFresh);
+    capCV.position.set(0, 0.12, 0.115);
+    cap.add(capCV);
+    const capCH = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.022, 0.09, 6, 8)), matBloodFresh);
+    capCH.rotation.z = Math.PI / 2;
+    capCH.position.set(0, 0.12, 0.115);
+    cap.add(capCH);
+
+    // Dark eye sockets + glowing pale-red eyes
+    ([-1, 1] as const).forEach((s) => {
+      const socket = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.1, 16, 12)), matVoidBlack);
+      socket.scale.set(1.05, 0.95, 0.45);
+      socket.position.set(s * 0.15, 0.42, 0.32);
+      headGroup.add(socket);
+
+      const eye = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.036, 12, 10)), matGlowRed);
+      eye.position.set(s * 0.15, 0.42, 0.352);
+      headGroup.add(eye);
+    });
+
+    const mouth = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.038, 0.18, 8, 12)), matVoidBlack);
+    mouth.rotation.z = Math.PI / 2;
+    mouth.scale.set(1, 1, 0.55);
+    mouth.position.set(0, 0.2, 0.315);
+    headGroup.add(mouth);
+    addCurvedFang(headGroup, [0.11, 0.18, 0.32], [0.01, -0.07, 0.01], [0.02, -0.15, 0], 0.018, matBloodFresh);
+
+    // Reaching arms dragging along floor
+    const susterSleeveGeo = trackGeo(createDomeSleeveGeometry(0.46, 0.1, 0.105, 0.12, 0.125, 0.095, 22));
+    const susterForearmGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.44, rx: 0.072, rz: 0.072 },
+          { y: -0.22, rx: 0.088, rz: 0.09 },
+          { y: 0.02, rx: 0.098, rz: 0.1 },
+        ],
+        18,
+      ),
+    );
     const buildArm = (side: 1 | -1) => {
       const sg = new THREE.Group();
-      sg.position.set(side * 0.54, 0.64, 0.18);
+      sg.position.set(side * 0.42, 0.64, 0.18);
       torsoGroup.add(sg);
-      addBox(sg, 0.24, 0.56, 0.24, matScrub, 0, -0.26, 0, 0.035);
-      addBox(sg, 0.20, 0.46, 0.20, matSkin, 0, -0.68, 0, 0.03);
-      addBox(sg, 0.22, 0.12, 0.28, matBloodDark, 0, -0.92, 0.06, 0.025);
+
+      const sleeve = new THREE.Mesh(susterSleeveGeo, matScrub);
+      sleeve.rotation.z = side * 0.12;
+      sleeve.castShadow = true;
+      sg.add(sleeve);
+
+      const forearm = new THREE.Mesh(susterForearmGeo, matSkin);
+      forearm.position.set(side * 0.05, -0.44, 0);
+      forearm.castShadow = true;
+      sg.add(forearm);
+
+      const hand = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.105, 16, 12)), matBloodDark);
+      hand.scale.set(0.95, 0.62, 1.35);
+      hand.position.set(side * 0.05, -0.92, 0.05);
+      hand.castShadow = true;
+      sg.add(hand);
       return sg;
     };
     const armL = buildArm(1);
@@ -777,14 +1559,25 @@ export function buildHorrorGroup(
         }
         torsoGroup.rotation.x = damp(torsoGroup.rotation.x, 0.16 + Math.sin(elapsed * 2.2) * 0.03, 6, dt);
         headGroup.rotation.x = damp(headGroup.rotation.x, -0.26, 6, dt);
-        headGroup.rotation.z = damp(headGroup.rotation.z, -0.22 + (Math.sin(elapsed * 9.5) > 0.9 ? 0.34 : 0), 12, dt);
-        mouth.scale.y = damp(mouth.scale.y, talking ? 1.0 + Math.abs(Math.sin(elapsed * 12)) * 1.5 : expr === 'angry' ? 1.5 : 1.0, 14, dt);
+        headGroup.rotation.z = damp(
+          headGroup.rotation.z,
+          -0.22 + (Math.sin(elapsed * 9.5) > 0.9 ? 0.34 : 0),
+          12,
+          dt,
+        );
+        mouth.scale.x = damp(
+          mouth.scale.x,
+          talking ? 1.0 + Math.abs(Math.sin(elapsed * 12)) * 1.5 : expr === 'angry' ? 1.5 : 1.0,
+          14,
+          dt,
+        );
       },
     };
   }
 
   // =========================================================================
-  // 5. ALIEN (Kepala lonjong besar, mata hitam raksasa berkilau hijau, kurus menyeramkan)
+  // 5. ALIEN (Kepala lonjong besar organik, mata almond hitam berkilau hijau)
+  // Grounded flush at y = 0.000
   // =========================================================================
   function buildAlien(): HorrorRig {
     const root = new THREE.Group();
@@ -793,79 +1586,206 @@ export function buildHorrorGroup(
     const contactShadow = makeShadow(0.92, 0.92);
 
     const skinTex = trackTex(
-      makeGrimeTexture('#5d6e58', ['rgba(36,44,32,0.52)', 'rgba(84,104,70,0.42)', 'rgba(28,32,26,0.48)'], maxAniso, 9511, {
-        blotchCount: 44,
-        stripes: 'skin',
-      }),
+      makeGrimeTexture(
+        '#5d6e58',
+        ['rgba(36,44,32,0.52)', 'rgba(84,104,70,0.42)', 'rgba(28,32,26,0.48)'],
+        maxAniso,
+        9511,
+        { blotchCount: 44, stripes: 'skin' },
+      ),
     );
-    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: skinTex, roughness: 0.42, metalness: 0.14 }));
-    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b4837, roughness: 0.56 }));
+    const matSkin = makeSurfaceMat({ map: skinTex, roughness: 0.36, style: 'skin', clearcoat: 0.35, sheen: 0.08 });
+    const matSkinDark = makeSurfaceMat({ color: 0x3b4837, roughness: 0.48, style: 'skin', clearcoat: 0.25 });
     const matAlienEye = trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x050906,
         emissive: 0x0e2a0a,
         emissiveIntensity: 0.55,
-        roughness: 0.08,
-        metalness: 0.35,
+        roughness: 0.04,
+        metalness: 0.2,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.02,
+        flatShading: false,
       }),
     );
 
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
-    // Tall spindly legs grounded at y = 0
+    // Tall spindly legs grounded flush at y = 0
+    const alienLegGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -1.12, rx: 0.072, rz: 0.076 },
+          { y: -0.82, rx: 0.092, rz: 0.1 },
+          { y: -0.58, rx: 0.086, rz: 0.09 },
+          { y: -0.25, rx: 0.112, rz: 0.12 },
+          { y: 0.0, rx: 0.118, rz: 0.125 },
+        ],
+        24,
+      ),
+    );
     const buildLeg = (side: 1 | -1) => {
       const hj = new THREE.Group();
-      hj.position.set(side * 0.21, 1.18, 0);
+      hj.position.set(side * 0.2, 1.18, 0);
       bodyPivot.add(hj);
-      addBox(hj, 0.24, 0.62, 0.26, matSkin, 0, -0.31, 0, 0.05);
-      addBox(hj, 0.19, 0.52, 0.21, matSkinDark, 0, -0.84, 0, 0.04);
-      // Wide splayed 3-toed alien foot
-      addBox(hj, 0.28, 0.10, 0.46, matSkinDark, 0, -1.13, 0.08, 0.03);
+
+      const leg = new THREE.Mesh(alienLegGeo, matSkin);
+      leg.castShadow = true;
+      hj.add(leg);
+
+      // Splayed 3-toed webbed alien foot resting at y = -1.18 -> world y = 0.000
+      const footBase = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 16, 12)), matSkinDark);
+      footBase.scale.set(1.15, 0.45, 1.55);
+      footBase.position.set(0, -1.13, 0.02);
+      hj.add(footBase);
+
+      [-0.08, 0, 0.08].forEach((tx, idx) => {
+        const toe = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.03, 0.2, 6, 10)), matSkinDark);
+        toe.rotation.x = Math.PI / 2;
+        toe.rotation.z = -tx * 2.2;
+        toe.position.set(tx * 1.15, -1.15, 0.18 + (idx === 1 ? 0.04 : 0));
+        toe.castShadow = true;
+        hj.add(toe);
+      });
       return hj;
     };
     const legL = buildLeg(1);
     const legR = buildLeg(-1);
 
-    // Narrow gaunt torso with visible eerie ribs & bio-glow nodes
+    // Gaunt contoured torso + glowing green bio-nodes + slender neck
+    const ALIEN_TORSO: readonly TorsoLevel[] = [
+      [0.0, 0.28, 0.16, 2.2, 0],
+      [0.24, 0.22, 0.14, 2.15, 0.01],
+      [0.54, 0.31, 0.18, 2.1, 0.008],
+      [0.78, 0.33, 0.18, 2.05, -0.005],
+      [0.88, 0.19, 0.14, 2.0, -0.008],
+      [0.92, 0.11, 0.1, 1.98, -0.005],
+    ];
     const spineGroup = new THREE.Group();
     spineGroup.position.set(0, 1.16, 0);
     bodyPivot.add(spineGroup);
-    addBox(spineGroup, 0.62, 0.88, 0.38, matSkin, 0, 0.44, 0, 0.09);
-    // Faint glowing green alien chest markings
-    addBox(spineGroup, 0.07, 0.14, 0.03, matGlowGreen, -0.14, 0.62, 0.19, 0.01);
-    addBox(spineGroup, 0.07, 0.14, 0.03, matGlowGreen, 0.14, 0.62, 0.19, 0.01);
-    addBox(spineGroup, 0.10, 0.08, 0.03, matGlowGreen, 0, 0.44, 0.19, 0.01);
-    // Bony neck
-    addBox(spineGroup, 0.22, 0.28, 0.22, matSkinDark, 0, 0.96, 0.02, 0.04);
 
-    // Huge elongated creepy alien cranium!
+    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(ALIEN_TORSO, 32)), matSkin);
+    torsoMesh.castShadow = true;
+    spineGroup.add(torsoMesh);
+
+    [-0.12, 0.12].forEach((nx) => {
+      const node = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.042, 12, 10)), matGlowGreen);
+      node.scale.set(0.8, 1.35, 0.55);
+      node.position.set(nx, 0.62, 0.175);
+      spineGroup.add(node);
+    });
+    const centerNode = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.046, 12, 10)), matGlowGreen);
+    centerNode.scale.set(1.1, 0.9, 0.55);
+    centerNode.position.set(0, 0.44, 0.165);
+    spineGroup.add(centerNode);
+
+    const neckMesh = new THREE.Mesh(
+      trackGeo(
+        createContouredLimbGeometry(
+          [
+            { y: 0.88, rx: 0.105, rz: 0.1 },
+            { y: 1.12, rx: 0.09, rz: 0.092, zOff: 0.03 },
+          ],
+          20,
+        ),
+      ),
+      matSkinDark,
+    );
+    neckMesh.castShadow = true;
+    spineGroup.add(neckMesh);
+
+    // Classic bulbous elongated alien cranium!
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 1.06, 0.04);
     spineGroup.add(headGroup);
-    addBox(headGroup, 0.84, 0.82, 0.86, matSkin, 0, 0.44, 0.02, 0.18);
-    // Giant bulbous rear skull elongation
-    addBox(headGroup, 1.06, 0.68, 1.06, matSkin, 0, 0.68, -0.18, 0.24, -0.22, 0, 0);
-    // Massive tilted pitch-black almond eyes + tiny toxic green inner reflection!
-    addBox(headGroup, 0.34, 0.42, 0.12, matAlienEye, -0.25, 0.44, 0.43, 0.06, 0, -0.18, -0.22);
-    addBox(headGroup, 0.34, 0.42, 0.12, matAlienEye, 0.25, 0.44, 0.43, 0.06, 0, 0.18, 0.22);
-    addBox(headGroup, 0.075, 0.075, 0.04, matGlowGreen, -0.22, 0.48, 0.495, 0.02);
-    addBox(headGroup, 0.075, 0.075, 0.04, matGlowGreen, 0.22, 0.48, 0.495, 0.02);
+
+    const alienSkullGeo = trackGeo(new THREE.SphereGeometry(0.46, 40, 32));
+    const sp = alienSkullGeo.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      let x = sp.getX(i);
+      let y = sp.getY(i);
+      let z = sp.getZ(i);
+      const ny = y / 0.46;
+      const nz = z / 0.46;
+      // Narrow sharp alien chin, sweeping bulbous upper/rear cranium!
+      if (ny < 0.1) {
+        const taper = THREE.MathUtils.clamp((0.1 - ny) / 1.1, 0, 1);
+        x *= 0.88 - taper * 0.46;
+        z *= 0.95 - taper * 0.34;
+        y *= 0.96;
+      } else {
+        const dome = THREE.MathUtils.smoothstep(ny, 0.1, 0.9);
+        x *= 0.92 + dome * 0.24;
+        z *= 1.02 + dome * 0.36;
+        y *= 1.16;
+        if (nz < 0) z -= dome * 0.16;
+      }
+      sp.setXYZ(i, x, y, z);
+    }
+    alienSkullGeo.computeVertexNormals();
+    const skullMesh = new THREE.Mesh(alienSkullGeo, matSkin);
+    skullMesh.position.set(0, 0.48, -0.02);
+    skullMesh.castShadow = true;
+    headGroup.add(skullMesh);
+
+    // Giant tilted glossy black almond eyes + toxic green reflection
+    ([-1, 1] as const).forEach((s) => {
+      const eye = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.2, 24, 18)), matAlienEye);
+      eye.scale.set(0.76, 1.14, 0.44);
+      eye.position.set(s * 0.22, 0.46, 0.335);
+      eye.rotation.set(-0.08, s * 0.32, s * 0.28);
+      headGroup.add(eye);
+
+      const glint = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.036, 12, 10)), matGlowGreen);
+      glint.position.set(s * 0.2, 0.51, 0.415);
+      headGroup.add(glint);
+    });
+
     // Nostril slits & thin eerie slit mouth
-    addBox(headGroup, 0.035, 0.06, 0.04, matVoidBlack, -0.05, 0.25, 0.45, 0.01);
-    addBox(headGroup, 0.035, 0.06, 0.04, matVoidBlack, 0.05, 0.25, 0.45, 0.01);
-    const mouth = addBox(headGroup, 0.26, 0.045, 0.05, matVoidBlack, 0, 0.12, 0.44, 0.01);
+    ([-1, 1] as const).forEach((s) => {
+      const nos = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.012, 0.036, 4, 8)), matVoidBlack);
+      nos.position.set(s * 0.045, 0.24, 0.375);
+      nos.rotation.z = s * 0.25;
+      headGroup.add(nos);
+    });
+    const mouth = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.016, 0.19, 6, 12)), matVoidBlack);
+    mouth.rotation.z = Math.PI / 2;
+    mouth.position.set(0, 0.12, 0.345);
+    headGroup.add(mouth);
 
     // Extremely long spindly 3-fingered arms
+    const alienArmGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -1.12, rx: 0.052, rz: 0.054 },
+          { y: -0.64, rx: 0.07, rz: 0.074 },
+          { y: -0.32, rx: 0.078, rz: 0.082 },
+          { y: 0.0, rx: 0.085, rz: 0.09 },
+        ],
+        20,
+      ),
+    );
     const buildArm = (side: 1 | -1) => {
       const sg = new THREE.Group();
-      sg.position.set(side * 0.44, 0.80, 0);
+      sg.position.set(side * 0.35, 0.76, 0);
       spineGroup.add(sg);
-      addBox(sg, 0.18, 0.62, 0.20, matSkin, 0, -0.30, 0, 0.04);
-      addBox(sg, 0.15, 0.62, 0.17, matSkinDark, 0, -0.88, 0, 0.035);
-      // 3 long creepy alien fingers
+
+      const armMesh = new THREE.Mesh(alienArmGeo, matSkin);
+      armMesh.castShadow = true;
+      sg.add(armMesh);
+
+      const palm = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.068, 14, 10)), matSkinDark);
+      palm.scale.set(0.95, 1.25, 0.7);
+      palm.position.set(0, -1.14, 0.01);
+      sg.add(palm);
+
       for (let f = -1; f <= 1; f++) {
-        addBox(sg, 0.045, 0.22, 0.05, matSkin, f * 0.055, -1.25, 0.02, 0.012);
+        const finger = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.018, 0.19, 6, 10)), matSkin);
+        finger.position.set(f * 0.044, -1.27, 0.02);
+        finger.rotation.z = -f * 0.16;
+        sg.add(finger);
       }
       return sg;
     };
@@ -907,13 +1827,19 @@ export function buildHorrorGroup(
         }
         headGroup.rotation.z = damp(headGroup.rotation.z, Math.sin(elapsed * 1.0) * 0.16, 6, dt);
         headGroup.rotation.y = damp(headGroup.rotation.y, Math.sin(elapsed * 1.7) * 0.22, 6, dt);
-        mouth.scale.y = damp(mouth.scale.y, talking ? 1.0 + Math.abs(Math.sin(elapsed * 15)) * 2.2 : expr === 'surprised' ? 2.4 : 1.0, 14, dt);
+        mouth.scale.x = damp(
+          mouth.scale.x,
+          talking ? 1.0 + Math.abs(Math.sin(elapsed * 15)) * 2.2 : expr === 'surprised' ? 2.4 : 1.0,
+          14,
+          dt,
+        );
       },
     };
   }
 
   // =========================================================================
-  // 6. ANJING GILA (4 kaki, bulu kotor korengan, tulang rusuk kelihatan, mulut berbusa!)
+  // 6. ANJING GILA (4 kaki, tulang rusuk kelihatan, koreng, mulut berbusa!)
+  // Grounded flush at y = 0.000
   // =========================================================================
   function buildAnjing(): HorrorRig {
     const root = new THREE.Group();
@@ -922,71 +1848,187 @@ export function buildHorrorGroup(
     const contactShadow = makeShadow(1.18, 1.45);
 
     const furTex = trackTex(
-      makeGrimeTexture('#322923', ['rgba(78,42,36,0.48)', 'rgba(18,16,14,0.65)', 'rgba(96,22,22,0.34)'], maxAniso, 9601, {
-        blotchCount: 44,
-        stripes: 'fur',
-      }),
+      makeGrimeTexture(
+        '#322923',
+        ['rgba(78,42,36,0.48)', 'rgba(18,16,14,0.65)', 'rgba(96,22,22,0.34)'],
+        maxAniso,
+        9601,
+        { blotchCount: 46, stripes: 'fur' },
+      ),
     );
-    const matFur = trackMat(new THREE.MeshStandardMaterial({ map: furTex, roughness: 0.94 }));
-    const matFurDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x1d1714, roughness: 0.96 }));
-    const matSore = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b2824, roughness: 0.72 }));
-    const matFoam = trackMat(new THREE.MeshStandardMaterial({ color: 0xe9eae2, roughness: 0.45 }));
+    const matFur = makeSurfaceMat({ map: furTex, roughness: 0.9, style: 'hair', sheen: 0.16 });
+    const matFurDark = makeSurfaceMat({ color: 0x1d1714, roughness: 0.94, style: 'hair' });
+    const matSore = makeSurfaceMat({ color: 0x6b2824, roughness: 0.65, style: 'skin', clearcoat: 0.45 });
+    const matFoam = trackMat(
+      new THREE.MeshPhysicalMaterial({ color: 0xe9eae2, roughness: 0.35, clearcoat: 0.6, flatShading: false }),
+    );
 
     const bodyPivot = new THREE.Group();
     bodyPivot.position.set(0, 0.78, 0);
     root.add(bodyPivot);
 
-    // Starving hunched torso (ribcage + narrow belly + spiky spine tufts)
-    addBox(bodyPivot, 0.62, 0.56, 0.78, matFur, 0, 0.08, 0.24, 0.08);
-    addBox(bodyPivot, 0.48, 0.42, 0.64, matFurDark, 0, 0.02, -0.34, 0.07);
+    // Sculpted starving canine torso along Z (deep ribcage narrowing into gaunt waist)
+    const canineBodyGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.66, rx: 0.21, rz: 0.19, zOff: -0.02 }, // rump
+          { y: -0.34, rx: 0.21, rz: 0.18, zOff: -0.04 }, // narrow tucked waist
+          { y: 0.08, rx: 0.28, rz: 0.26, zOff: 0.02 }, // ribcage
+          { y: 0.48, rx: 0.32, rz: 0.29, zOff: 0.05 }, // chest
+          { y: 0.66, rx: 0.22, rz: 0.22, zOff: 0.12 }, // neck base
+        ],
+        32,
+      ),
+    );
+    canineBodyGeo.rotateX(Math.PI / 2);
+    const canineBody = new THREE.Mesh(canineBodyGeo, matFur);
+    canineBody.castShadow = true;
+    canineBody.receiveShadow = true;
+    bodyPivot.add(canineBody);
+
     // Protruding starving rib ridges & raw sore patch
     for (let r = 0; r < 3; r++) {
-      addBox(bodyPivot, 0.67, 0.055, 0.07, matFurDark, 0, 0.12 - r * 0.02, 0.04 + r * 0.16, 0.015);
+      const rib = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.285, 0.022, 8, 24)), matFurDark);
+      rib.scale.set(1.06, 0.94, 1);
+      rib.position.set(0, 0.04 - r * 0.015, 0.02 + r * 0.14);
+      bodyPivot.add(rib);
     }
-    addBox(bodyPivot, 0.08, 0.16, 0.22, matSore, 0.30, 0.14, -0.18, 0.02);
-    // Spiky jagged spine fur ridge
+    const sorePatch = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 14, 10)), matSore);
+    sorePatch.scale.set(0.35, 0.72, 1.1);
+    sorePatch.position.set(0.21, 0.06, -0.2);
+    bodyPivot.add(sorePatch);
+
+    // Jagged dorsal fur tufts along spine
     for (let s = 0; s < 5; s++) {
-      addBox(bodyPivot, 0.12, 0.18, 0.14, matFurDark, 0, 0.40 - s * 0.02, 0.42 - s * 0.22, 0.02);
+      const tuft = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.068, 0.22, 10)), matFurDark);
+      tuft.position.set(0, 0.36 - s * 0.02, 0.42 - s * 0.22);
+      tuft.rotation.x = -0.32;
+      bodyPivot.add(tuft);
     }
 
-    // Crooked mangy tail
-    const tail = addBox(bodyPivot, 0.11, 0.11, 0.56, matFurDark, 0, 0.16, -0.82, 0.03, 0.36, 0, 0);
+    // Crooked mangy curved tail
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.06, -0.64),
+      new THREE.Vector3(0.02, 0.14, -0.88),
+      new THREE.Vector3(-0.02, 0.28, -1.06),
+    ]);
+    const tail = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(tailCurve, 14, 0.046, 10, false)), matFurDark);
+    tail.castShadow = true;
+    bodyPivot.add(tail);
 
-    // Fierce snarling head + bloody jaws dripping foamy white rabid saliva!
+    // Fierce snarling head + tapered snout + crooked ears + foamy lower jaw
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.22, 0.72);
     bodyPivot.add(headGroup);
-    addBox(headGroup, 0.56, 0.50, 0.52, matFur, 0, 0.12, 0.12, 0.07);
-    // Long upper snout
-    addBox(headGroup, 0.36, 0.22, 0.46, matFurDark, 0, 0.08, 0.52, 0.04);
-    addBox(headGroup, 0.14, 0.10, 0.08, matVoidBlack, 0, 0.14, 0.75, 0.02);
-    // Upper sharp yellowed fangs
-    addBox(headGroup, 0.05, 0.11, 0.05, matBone, -0.11, -0.05, 0.68, 0.01);
-    addBox(headGroup, 0.05, 0.11, 0.05, matBone, 0.11, -0.05, 0.68, 0.01);
+
+    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.28, 28, 22)), matFur);
+    skull.scale.set(1.04, 0.92, 1.05);
+    skull.position.set(0, 0.12, 0.12);
+    skull.castShadow = true;
+    headGroup.add(skull);
+
+    // Tapered upper snout
+    const snoutGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: 0.0, rx: 0.18, rz: 0.12 },
+          { y: 0.26, rx: 0.14, rz: 0.095 },
+          { y: 0.44, rx: 0.1, rz: 0.07 },
+        ],
+        22,
+      ),
+    );
+    snoutGeo.rotateX(Math.PI / 2);
+    const snout = new THREE.Mesh(snoutGeo, matFurDark);
+    snout.position.set(0, 0.08, 0.3);
+    snout.castShadow = true;
+    headGroup.add(snout);
+
+    const noseTip = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.062, 14, 10)), matVoidBlack);
+    noseTip.scale.set(1.15, 0.85, 0.9);
+    noseTip.position.set(0, 0.12, 0.74);
+    headGroup.add(noseTip);
+
+    // Sharp upper fangs
+    addCurvedFang(headGroup, [-0.1, 0.02, 0.66], [0, -0.06, 0.01], [0, -0.12, 0], 0.026, matBone);
+    addCurvedFang(headGroup, [0.1, 0.02, 0.66], [0, -0.06, 0.01], [0, -0.12, 0], 0.026, matBone);
+
     // Glowing crazed amber-red eyes
-    addBox(headGroup, 0.12, 0.09, 0.05, matGlowAmber, -0.16, 0.24, 0.38, 0.015);
-    addBox(headGroup, 0.12, 0.09, 0.05, matGlowAmber, 0.16, 0.24, 0.38, 0.015);
-    // Torn ragged pointed ears (left ear torn crooked!)
-    addBox(headGroup, 0.14, 0.28, 0.12, matFurDark, -0.22, 0.44, 0.08, 0.02, 0.12, 0, 0.26);
-    addBox(headGroup, 0.14, 0.22, 0.12, matSore, 0.23, 0.40, 0.08, 0.02, 0.22, 0, -0.45);
+    ([-1, 1] as const).forEach((s) => {
+      const eye = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.056, 14, 10)), matGlowAmber);
+      eye.scale.set(1.15, 0.82, 0.7);
+      eye.position.set(s * 0.155, 0.22, 0.34);
+      headGroup.add(eye);
+    });
+
+    // Torn ragged pointed ears
+    const earL = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.085, 0.28, 12)), matFurDark);
+    earL.scale.set(1, 1, 0.52);
+    earL.position.set(-0.2, 0.42, 0.08);
+    earL.rotation.set(0.14, 0, 0.26);
+    headGroup.add(earL);
+
+    const earR = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.08, 0.22, 12)), matSore);
+    earR.scale.set(1, 1, 0.52);
+    earR.position.set(0.22, 0.38, 0.08);
+    earR.rotation.set(0.22, 0, -0.45);
+    headGroup.add(earR);
+
     // Hinged lower jaw dripping thick white rabies foam!
     const jaw = new THREE.Group();
-    jaw.position.set(0, -0.04, 0.30);
+    jaw.position.set(0, -0.03, 0.3);
     headGroup.add(jaw);
-    addBox(jaw, 0.32, 0.11, 0.42, matBloodDark, 0, -0.04, 0.20, 0.025);
-    addBox(jaw, 0.12, 0.08, 0.22, matBloodFresh, 0, 0.02, 0.28, 0.02);
-    // Rabid white foam blobs around mouth!
-    addBox(jaw, 0.11, 0.08, 0.10, matFoam, -0.15, 0.0, 0.36, 0.03);
-    addBox(jaw, 0.10, 0.13, 0.09, matFoam, 0.14, -0.05, 0.34, 0.03);
-    addBox(jaw, 0.08, 0.16, 0.08, matFoam, -0.06, -0.10, 0.38, 0.025);
 
-    // 4 gnarled muddy legs grounded flush at y = 0 (0.78 - 0.10 - 0.68 = 0)
+    const lowerJawMesh = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.085, 0.28, 8, 14)), matBloodDark);
+    lowerJawMesh.rotation.x = Math.PI / 2;
+    lowerJawMesh.scale.set(1.35, 1, 0.65);
+    lowerJawMesh.position.set(0, -0.03, 0.22);
+    jaw.add(lowerJawMesh);
+
+    const tongue = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.045, 0.16, 6, 10)), matBloodFresh);
+    tongue.rotation.x = Math.PI / 2;
+    tongue.scale.set(1.2, 1, 0.5);
+    tongue.position.set(0, 0.02, 0.28);
+    jaw.add(tongue);
+
+    // Bubbly rabid white foam cluster around muzzle
+    [
+      [-0.13, 0.0, 0.35, 0.055],
+      [0.12, -0.04, 0.33, 0.052],
+      [-0.06, -0.09, 0.37, 0.046],
+      [0.05, -0.02, 0.39, 0.038],
+      [-0.1, -0.05, 0.3, 0.038],
+    ].forEach(([fx, fy, fz, fr]) => {
+      const blob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(fr, 12, 10)), matFoam);
+      blob.position.set(fx, fy, fz);
+      jaw.add(blob);
+    });
+
+    // 4 contoured gnarled muddy legs grounded flush at y = 0 (0.78 - 0.10 - 0.68 = 0)
+    const dogLegGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.62, rx: 0.068, rz: 0.072 },
+          { y: -0.32, rx: 0.084, rz: 0.092 },
+          { y: 0.0, rx: 0.1, rz: 0.108 },
+        ],
+        18,
+      ),
+    );
     const buildLeg = (sx: 1 | -1, sz: number) => {
       const lj = new THREE.Group();
-      lj.position.set(sx * 0.26, -0.10, sz);
+      lj.position.set(sx * 0.23, -0.1, sz);
       bodyPivot.add(lj);
-      addBox(lj, 0.18, 0.58, 0.20, matFur, 0, -0.29, 0, 0.035);
-      addBox(lj, 0.22, 0.12, 0.28, matFurDark, 0, -0.62, 0.04, 0.03);
+
+      const legMesh = new THREE.Mesh(dogLegGeo, matFur);
+      legMesh.castShadow = true;
+      lj.add(legMesh);
+
+      const paw = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.098, 14, 10)), matFurDark);
+      paw.scale.set(1.05, 0.6, 1.45);
+      paw.position.set(0, -0.62, 0.04);
+      paw.castShadow = true;
+      lj.add(paw);
       return lj;
     };
     const fl = buildLeg(1, 0.46);
@@ -1038,7 +2080,8 @@ export function buildHorrorGroup(
   }
 
   // =========================================================================
-  // 7. MONSTER MONYET KINGKONG GILA (Raksasa berotot, bulu hitam kotor, taring besar!)
+  // 7. MONSTER MONYET KINGKONG GILA (Raksasa berotot organik, taring besar!)
+  // Grounded flush at y = 0.000
   // =========================================================================
   function buildKingKong(): HorrorRig {
     const root = new THREE.Group();
@@ -1047,90 +2090,198 @@ export function buildHorrorGroup(
     const contactShadow = makeShadow(2.0, 1.75);
 
     const furTex = trackTex(
-      makeGrimeTexture('#26201c', ['rgba(12,10,8,0.68)', 'rgba(66,46,32,0.48)', 'rgba(84,18,18,0.22)'], maxAniso, 9703, {
-        blotchCount: 52,
-        bottomMud: true,
-        stripes: 'fur',
-      }),
+      makeGrimeTexture(
+        '#26201c',
+        ['rgba(12,10,8,0.68)', 'rgba(66,46,32,0.48)', 'rgba(84,18,18,0.22)'],
+        maxAniso,
+        9703,
+        { blotchCount: 54, bottomMud: true, stripes: 'fur' },
+      ),
     );
     const chestTex = trackTex(
       makeGrimeTexture('#3e3530', ['rgba(20,16,14,0.52)', 'rgba(98,20,20,0.34)'], maxAniso, 9719, {
-        blotchCount: 30,
+        blotchCount: 32,
         stripes: 'skin',
       }),
     );
-    const matFur = trackMat(new THREE.MeshStandardMaterial({ map: furTex, roughness: 0.94 }));
-    const matFurDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x151210, roughness: 0.96 }));
-    const matChest = trackMat(new THREE.MeshStandardMaterial({ map: chestTex, roughness: 0.84 }));
-    const matScar = trackMat(new THREE.MeshStandardMaterial({ color: 0x802320, roughness: 0.65 }));
+    const matFur = makeSurfaceMat({ map: furTex, roughness: 0.9, style: 'hair', sheen: 0.14 });
+    const matFurDark = makeSurfaceMat({ color: 0x151210, roughness: 0.94, style: 'hair' });
+    const matChest = makeSurfaceMat({ map: chestTex, roughness: 0.78, style: 'skin', sheen: 0.18 });
+    const matScar = makeSurfaceMat({ color: 0x802320, roughness: 0.56, style: 'skin', clearcoat: 0.4 });
 
     const hipsGroup = new THREE.Group();
     hipsGroup.position.set(0, 1.02, 0);
     root.add(hipsGroup);
 
-    // Massive stout legs planted wide flush at y = 0 (1.02 - 0.10 - 0.92 = 0)
+    const pelvis = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.76, 28, 20)), matFur);
+    pelvis.scale.set(1.18, 0.56, 0.78);
+    pelvis.position.set(0, 0.04, -0.02);
+    hipsGroup.add(pelvis);
+
+    // Massive stout ape legs planted wide flush at y = 0 (1.02 - 0.10 - 0.92 = 0)
+    const kongLegGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.78, rx: 0.25, rz: 0.26 },
+          { y: -0.45, rx: 0.31, rz: 0.32 },
+          { y: -0.1, rx: 0.35, rz: 0.36 },
+        ],
+        26,
+      ),
+    );
     const buildLeg = (side: 1 | -1) => {
       const lj = new THREE.Group();
-      lj.position.set(side * 0.56, -0.10, -0.04);
+      lj.position.set(side * 0.56, -0.1, -0.04);
       hipsGroup.add(lj);
-      addBox(lj, 0.64, 0.72, 0.66, matFur, 0, -0.36, 0, 0.11);
-      addBox(lj, 0.70, 0.24, 0.86, matFurDark, 0, -0.80, 0.12, 0.06);
+
+      const leg = new THREE.Mesh(kongLegGeo, matFur);
+      leg.castShadow = true;
+      lj.add(leg);
+
+      const foot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.36, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.56)), matFurDark);
+      foot.scale.set(0.95, 0.65, 1.32);
+      foot.position.set(0, -0.92, 0.14);
+      foot.castShadow = true;
+      lj.add(foot);
       return lj;
     };
     const legL = buildLeg(1);
     const legR = buildLeg(-1);
 
-    // Colossal broad barrel torso hunched menacingly forward!
+    // Colossal broad barrel torso hunched forward
+    const KONG_TORSO: readonly TorsoLevel[] = [
+      [0.0, 0.76, 0.5, 2.2, -0.04],
+      [0.42, 0.88, 0.56, 2.15, 0.04],
+      [0.88, 1.02, 0.64, 2.1, 0.08],
+      [1.36, 1.12, 0.62, 2.04, 0.06],
+      [1.64, 0.78, 0.52, 2.0, -0.02],
+      [1.72, 0.42, 0.36, 1.98, 0.02],
+    ];
     const spineGroup = new THREE.Group();
     spineGroup.position.set(0, 0.08, -0.06);
     hipsGroup.add(spineGroup);
-    addBox(spineGroup, 1.98, 1.62, 1.18, matFur, 0, 0.84, 0.08, 0.22);
-    // Shaggy bulging gorilla shoulders / hump
-    addBox(spineGroup, 2.26, 0.72, 1.16, matFurDark, 0, 1.48, 0.02, 0.22);
-    // Bare scarred leathery dark chest plate + huge diagonal battle scar!
-    addBox(spineGroup, 1.24, 0.98, 0.16, matChest, 0, 0.86, 0.62, 0.09);
-    addBox(spineGroup, 0.10, 0.88, 0.05, matScar, 0.12, 0.86, 0.71, 0.02, 0, 0, -0.52);
-    addBox(spineGroup, 0.08, 0.44, 0.05, matScar, -0.22, 0.96, 0.71, 0.02, 0, 0, 0.42);
 
-    // Terrifying snarling ape head + heavy brow ridge + fiery eyes + huge tusks!
+    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(KONG_TORSO, 36)), matFur);
+    torsoMesh.castShadow = true;
+    torsoMesh.receiveShadow = true;
+    spineGroup.add(torsoMesh);
+
+    // Shaggy bulging gorilla trap hump
+    const hump = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.74, 26, 18)), matFurDark);
+    hump.scale.set(1.42, 0.68, 0.92);
+    hump.position.set(0, 1.54, -0.04);
+    hump.castShadow = true;
+    spineGroup.add(hump);
+
+    // Bare scarred leathery dark chest plate + curved battle scars
+    const chestPlate = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.62, 24, 18)), matChest);
+    chestPlate.scale.set(1.08, 0.92, 0.34);
+    chestPlate.position.set(0, 0.98, 0.54);
+    spineGroup.add(chestPlate);
+
+    addCurvedFang(spineGroup, [-0.14, 0.6, 0.74], [0.06, 0.32, 0.04], [0.34, 0.68, -0.06], 0.045, matScar);
+    addCurvedFang(spineGroup, [-0.32, 0.84, 0.72], [0.06, 0.16, 0.02], [0.16, 0.32, -0.04], 0.036, matScar);
+
+    // Terrifying snarling ape head + heavy brow ridge + fiery eyes + huge tusks
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 1.68, 0.34);
     spineGroup.add(headGroup);
-    addBox(headGroup, 1.18, 1.06, 1.06, matFur, 0, 0.46, 0, 0.16);
-    // Heavy angry sloping gorilla crest & thick brow ridge
-    addBox(headGroup, 0.94, 0.34, 0.86, matFurDark, 0, 0.98, -0.08, 0.14);
-    addBox(headGroup, 1.06, 0.24, 0.30, matFurDark, 0, 0.68, 0.48, 0.05);
-    // Scar across left eye
-    addBox(headGroup, 0.07, 0.48, 0.05, matScar, 0.26, 0.56, 0.54, 0.01, 0, 0, -0.22);
-    // Fiery crazed orange-red eyes
-    addBox(headGroup, 0.18, 0.13, 0.06, matGlowAmber, -0.26, 0.54, 0.53, 0.02);
-    addBox(headGroup, 0.18, 0.13, 0.06, matGlowAmber, 0.26, 0.54, 0.53, 0.02);
-    // Wide flared ape snout & roaring maw with massive ivory tusks!
-    addBox(headGroup, 0.76, 0.30, 0.34, matChest, 0, 0.30, 0.48, 0.07);
-    addBox(headGroup, 0.14, 0.09, 0.06, matVoidBlack, -0.14, 0.35, 0.64, 0.02);
-    addBox(headGroup, 0.14, 0.09, 0.06, matVoidBlack, 0.14, 0.35, 0.64, 0.02);
-    const jaw = new THREE.Group();
-    jaw.position.set(0, 0.14, 0.40);
-    headGroup.add(jaw);
-    addBox(jaw, 0.74, 0.34, 0.34, matBloodDark, 0, -0.08, 0.14, 0.05);
-    // Huge sharp tusks/fangs!
-    addBox(jaw, 0.10, 0.24, 0.10, matBone, -0.24, 0.06, 0.28, 0.02);
-    addBox(jaw, 0.10, 0.24, 0.10, matBone, 0.24, 0.06, 0.28, 0.02);
-    addBox(jaw, 0.08, 0.16, 0.08, matBone, -0.22, -0.14, 0.28, 0.02);
-    addBox(jaw, 0.08, 0.16, 0.08, matBone, 0.22, -0.14, 0.28, 0.02);
 
-    // Colossal knuckle-dragging giant arms!
+    const evalKongHead = makeHeadEvaluator({ scaleX: 1.0, scaleY: 0.96, scaleZ: 0.96, jawCorner: 0.06, chinTaper: 0.16 });
+    const headMesh = new THREE.Mesh(trackGeo(createSculptedHeadGeometry(evalKongHead, 0.58, 36, 28)), matFur);
+    headMesh.position.set(0, 0.46, 0);
+    headMesh.castShadow = true;
+    headGroup.add(headMesh);
+
+    const crest = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.46, 20, 16)), matFurDark);
+    crest.scale.set(0.95, 0.65, 1.05);
+    crest.position.set(0, 0.92, -0.08);
+    headGroup.add(crest);
+
+    const brow = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.11, 0.76, 8, 16)), matFurDark);
+    brow.rotation.z = Math.PI / 2;
+    brow.position.set(0, 0.68, 0.46);
+    headGroup.add(brow);
+
+    addCurvedFang(headGroup, [0.22, 0.34, 0.54], [0.04, 0.22, 0.02], [0.1, 0.44, -0.04], 0.032, matScar);
+
+    ([-1, 1] as const).forEach((s) => {
+      const eye = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.085, 14, 10)), matGlowAmber);
+      eye.scale.set(1.15, 0.85, 0.6);
+      eye.position.set(s * 0.24, 0.54, 0.5);
+      headGroup.add(eye);
+    });
+
+    // Flared ape snout & roaring maw
+    const snout = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.36, 22, 16)), matChest);
+    snout.scale.set(1.12, 0.62, 0.76);
+    snout.position.set(0, 0.3, 0.46);
+    headGroup.add(snout);
+
+    ([-1, 1] as const).forEach((s) => {
+      const nos = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.06, 12, 10)), matVoidBlack);
+      nos.scale.set(1.1, 0.78, 0.6);
+      nos.position.set(s * 0.12, 0.35, 0.7);
+      headGroup.add(nos);
+    });
+
+    const jaw = new THREE.Group();
+    jaw.position.set(0, 0.14, 0.4);
+    headGroup.add(jaw);
+
+    const jawMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.34, 22, 16)), matBloodDark);
+    jawMesh.scale.set(1.1, 0.62, 0.8);
+    jawMesh.position.set(0, -0.08, 0.16);
+    jaw.add(jawMesh);
+
+    ([-1, 1] as const).forEach((s) => {
+      addCurvedFang(jaw, [s * 0.22, 0.04, 0.28], [s * 0.02, 0.12, 0.04], [s * 0.03, 0.24, 0.02], 0.052, matBone);
+      addCurvedFang(jaw, [s * 0.2, -0.08, 0.28], [0, -0.08, 0.02], [0, -0.16, 0], 0.042, matBone);
+    });
+
+    // Colossal knuckle-dragging giant arms
+    const kongUpperArmGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.94, rx: 0.29, rz: 0.3 },
+          { y: -0.45, rx: 0.36, rz: 0.38 },
+          { y: 0.08, rx: 0.38, rz: 0.4 },
+        ],
+        24,
+      ),
+    );
+    const kongForearmGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.98, rx: 0.32, rz: 0.34 },
+          { y: -0.48, rx: 0.4, rz: 0.42 },
+          { y: 0.04, rx: 0.34, rz: 0.36 },
+        ],
+        24,
+      ),
+    );
     const buildArm = (side: 1 | -1) => {
       const sg = new THREE.Group();
-      sg.position.set(side * 1.24, 1.38, 0.06);
+      sg.position.set(side * 1.15, 1.38, 0.06);
       spineGroup.add(sg);
-      addBox(sg, 0.68, 1.05, 0.70, matFur, 0, -0.44, 0, 0.12);
+
+      const upper = new THREE.Mesh(kongUpperArmGeo, matFur);
+      upper.castShadow = true;
+      sg.add(upper);
+
       const eg = new THREE.Group();
       eg.position.set(0, -0.92, 0.04);
       sg.add(eg);
-      addBox(eg, 0.76, 1.02, 0.78, matFurDark, 0, -0.44, 0, 0.12);
-      // Giant bloody muddy smashing fists
-      addBox(eg, 0.80, 0.56, 0.78, matChest, 0, -1.06, 0.04, 0.11);
+
+      const forearm = new THREE.Mesh(kongForearmGeo, matFurDark);
+      forearm.castShadow = true;
+      eg.add(forearm);
+
+      const fist = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.4, 22, 16)), matChest);
+      fist.scale.set(1.02, 0.88, 1.05);
+      fist.position.set(0, -1.1, 0.06);
+      fist.castShadow = true;
+      eg.add(fist);
       return { sg, eg };
     };
     const armL = buildArm(1);
@@ -1148,7 +2299,6 @@ export function buildHorrorGroup(
       update(dt, elapsed, pose, expr, talking) {
         const t = elapsed;
         if (pose === 'wave') {
-          // Classic ferocious chest-pounding rage!
           const beat = t * 9.5;
           spineGroup.rotation.x = damp(spineGroup.rotation.x, -0.12, 8, dt);
           armL.sg.rotation.x = damp(armL.sg.rotation.x, -1.15, 10, dt);
@@ -1160,7 +2310,7 @@ export function buildHorrorGroup(
           jaw.rotation.x = damp(jaw.rotation.x, 0.45 + Math.abs(Math.sin(t * 7)) * 0.16, 12, dt);
         } else if (pose === 'walk') {
           const w = t * 3.4;
-          hipsGroup.position.y = damp(hipsGroup.position.y, 1.02 + Math.abs(Math.sin(w)) * 0.10, 10, dt);
+          hipsGroup.position.y = damp(hipsGroup.position.y, 1.02 + Math.abs(Math.sin(w)) * 0.1, 10, dt);
           legL.rotation.x = damp(legL.rotation.x, Math.sin(w) * 0.44, 10, dt);
           legR.rotation.x = damp(legR.rotation.x, -Math.sin(w) * 0.44, 10, dt);
           spineGroup.rotation.x = damp(spineGroup.rotation.x, 0.24, 8, dt);
@@ -1198,7 +2348,8 @@ export function buildHorrorGroup(
   }
 
   // =========================================================================
-  // 8. TUYUL (Anak bayi hantu kecil, lebih mungil dari Zezen)
+  // 8. TUYUL (Anak bayi hantu kecil halus, lebih mungil dari Zezen)
+  // Grounded flush at y = 0.000
   // =========================================================================
   function buildTuyul(): HorrorRig {
     const root = new THREE.Group();
@@ -1206,101 +2357,234 @@ export function buildHorrorGroup(
     scene.add(root);
     const contactShadow = makeShadow(0.68, 0.68);
 
-    const matSkin = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: trackTex(
-          makeGrimeTexture('#b8c3b1', ['rgba(94,104,88,0.34)', 'rgba(66,76,62,0.28)'], maxAniso, 9801, {
-            blotchCount: 28,
-            stripes: 'skin',
-          }),
-        ),
-        roughness: 0.72,
-      }),
+    const matSkin = makeSurfaceMat({
+      map: trackTex(
+        makeGrimeTexture('#b8c3b1', ['rgba(94,104,88,0.34)', 'rgba(66,76,62,0.28)'], maxAniso, 9801, {
+          blotchCount: 30,
+          stripes: 'skin',
+        }),
+      ),
+      roughness: 0.68,
+      style: 'skin',
+      sheen: 0.2,
+    });
+    const matSkinDark = makeSurfaceMat({ color: 0x8e9987, roughness: 0.74, style: 'skin' });
+    const matDiaper = makeSurfaceMat({
+      map: trackTex(
+        makeGrimeTexture('#dad3c2', ['rgba(108,96,76,0.32)', 'rgba(78,70,56,0.24)'], maxAniso, 9811, {
+          blotchCount: 28,
+          stripes: 'cloth',
+        }),
+      ),
+      roughness: 0.88,
+      style: 'fabric',
+    });
+    const matDiaperBand = makeSurfaceMat({ color: 0x8a8373, roughness: 0.9, style: 'fabric' });
+    const matEyeWhite = trackMat(
+      new THREE.MeshPhysicalMaterial({ color: 0xd9e0d5, roughness: 0.22, clearcoat: 0.7, flatShading: false }),
     );
-    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x8e9987, roughness: 0.78 }));
-    const matDiaper = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: trackTex(
-          makeGrimeTexture('#dad3c2', ['rgba(108,96,76,0.32)', 'rgba(78,70,56,0.24)'], maxAniso, 9811, {
-            blotchCount: 26,
-            stripes: 'cloth',
-          }),
-        ),
-        roughness: 0.9,
-      }),
-    );
-    const matDiaperBand = trackMat(new THREE.MeshStandardMaterial({ color: 0x8a8373, roughness: 0.92 }));
-    const matEyeWhite = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9e0d5, roughness: 0.35 }));
-    const matHair = trackMat(new THREE.MeshStandardMaterial({ color: 0x202220, roughness: 0.95 }));
+    const matHair = makeSurfaceMat({ color: 0x202220, roughness: 0.86, style: 'hair' });
 
     const hipsGroup = new THREE.Group();
     hipsGroup.position.set(0, 0.46, 0);
     root.add(hipsGroup);
 
     // Chubby short baby legs resting flush at y = 0 (0.46 - 0.46 = 0)
+    const tuyulLegGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.38, rx: 0.085, rz: 0.088 },
+          { y: -0.2, rx: 0.105, rz: 0.11 },
+          { y: 0.0, rx: 0.118, rz: 0.122 },
+        ],
+        20,
+      ),
+    );
     const buildLeg = (side: 1 | -1) => {
       const lj = new THREE.Group();
-      lj.position.set(side * 0.16, 0.0, 0);
+      lj.position.set(side * 0.155, 0.0, 0);
       hipsGroup.add(lj);
-      addBox(lj, 0.22, 0.22, 0.22, matSkin, 0, -0.11, 0, 0.06);
-      addBox(lj, 0.19, 0.18, 0.19, matSkinDark, 0, -0.29, 0.01, 0.05);
-      addBox(lj, 0.21, 0.10, 0.30, matSkin, 0, -0.41, 0.06, 0.04);
+
+      const leg = new THREE.Mesh(tuyulLegGeo, matSkin);
+      leg.castShadow = true;
+      lj.add(leg);
+
+      const foot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56)), matSkin);
+      foot.scale.set(0.95, 0.72, 1.45);
+      foot.position.set(0, -0.46, 0.055);
+      foot.castShadow = true;
+      lj.add(foot);
       return lj;
     };
     const legL = buildLeg(1);
     const legR = buildLeg(-1);
 
-    // Diaper / worn white baby shorts
-    addBox(hipsGroup, 0.56, 0.24, 0.44, matDiaper, 0, 0.06, 0, 0.07);
-    addBox(hipsGroup, 0.58, 0.06, 0.46, matDiaperBand, 0, 0.16, 0, 0.02);
+    // Contoured sagging diaper
+    const diaperMesh = new THREE.Mesh(
+      trackGeo(
+        createContouredLimbGeometry(
+          [
+            { y: -0.06, rx: 0.2, rz: 0.16 },
+            { y: 0.06, rx: 0.29, rz: 0.22 },
+            { y: 0.17, rx: 0.27, rz: 0.21 },
+          ],
+          28,
+        ),
+      ),
+      matDiaper,
+    );
+    diaperMesh.castShadow = true;
+    hipsGroup.add(diaperMesh);
+
+    const bandGeo = trackGeo(new THREE.TorusGeometry(0.27, 0.024, 10, 28));
+    bandGeo.rotateX(Math.PI / 2);
+    bandGeo.scale(1, 1, 0.78);
+    const band = new THREE.Mesh(bandGeo, matDiaperBand);
+    band.position.y = 0.155;
+    hipsGroup.add(band);
 
     // Plump little baby torso
+    const TUYUL_TORSO: readonly TorsoLevel[] = [
+      [0.0, 0.26, 0.2, 2.15, 0.01],
+      [0.14, 0.27, 0.22, 2.1, 0.03], // round baby belly
+      [0.32, 0.24, 0.18, 2.05, 0.005],
+      [0.42, 0.14, 0.12, 2.0, 0],
+    ];
     const spineGroup = new THREE.Group();
     spineGroup.position.set(0, 0.16, 0);
     hipsGroup.add(spineGroup);
-    addBox(spineGroup, 0.52, 0.46, 0.38, matSkin, 0, 0.21, 0.02, 0.09);
-    addBox(spineGroup, 0.42, 0.24, 0.16, matSkin, 0, 0.14, 0.18, 0.06); // baby belly
-    addBox(spineGroup, 0.07, 0.06, 0.04, matSkinDark, 0, 0.12, 0.26, 0.015); // belly button
 
-    // Stubby little baby arms
+    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(TUYUL_TORSO, 30)), matSkin);
+    torsoMesh.castShadow = true;
+    spineGroup.add(torsoMesh);
+
+    const navel = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.026, 10, 8)), matSkinDark);
+    navel.scale.set(1, 0.85, 0.5);
+    navel.position.set(0, 0.13, 0.245);
+    spineGroup.add(navel);
+
+    // Stubby baby arms
+    const tuyulUpperGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.22, rx: 0.068, rz: 0.068 },
+          { y: 0.0, rx: 0.082, rz: 0.082 },
+        ],
+        16,
+      ),
+    );
+    const tuyulForeGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.18, rx: 0.058, rz: 0.058 },
+          { y: 0.0, rx: 0.068, rz: 0.068 },
+        ],
+        16,
+      ),
+    );
     const buildArm = (side: 1 | -1) => {
       const sg = new THREE.Group();
-      sg.position.set(side * 0.33, 0.34, 0.02);
+      sg.position.set(side * 0.28, 0.34, 0.02);
       spineGroup.add(sg);
-      addBox(sg, 0.16, 0.24, 0.16, matSkin, 0, -0.10, 0, 0.05);
+
+      const upper = new THREE.Mesh(tuyulUpperGeo, matSkin);
+      upper.castShadow = true;
+      sg.add(upper);
+
       const eg = new THREE.Group();
       eg.position.set(0, -0.22, 0);
       sg.add(eg);
-      addBox(eg, 0.14, 0.20, 0.14, matSkinDark, 0, -0.09, 0.01, 0.045);
-      addBox(eg, 0.15, 0.12, 0.15, matSkin, 0, -0.21, 0.02, 0.04);
+
+      const fore = new THREE.Mesh(tuyulForeGeo, matSkinDark);
+      fore.castShadow = true;
+      eg.add(fore);
+
+      const hand = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.072, 14, 10)), matSkin);
+      hand.position.set(0, -0.21, 0.015);
+      eg.add(hand);
       return { sg, eg };
     };
     const armL = buildArm(1);
     const armR = buildArm(-1);
 
-    // Oversized bald baby head (height total: 0.46 + 0.16 + 0.42 + 0.76 = 1.80, smaller than Zezen ~2.5)
+    // Oversized bald baby head (total height ~1.80)
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.42, 0.02);
     spineGroup.add(headGroup);
-    addBox(headGroup, 0.80, 0.76, 0.76, matSkin, 0, 0.38, 0, 0.16);
-    // Pointy little ears
-    addBox(headGroup, 0.10, 0.20, 0.14, matSkinDark, -0.43, 0.34, 0, 0.03, 0, 0, 0.28);
-    addBox(headGroup, 0.10, 0.20, 0.14, matSkinDark, 0.43, 0.34, 0, 0.03, 0, 0, -0.28);
-    // Few wispy stray baby hairs
-    addBox(headGroup, 0.06, 0.14, 0.06, matHair, -0.05, 0.79, 0.04, 0.02, 0, 0, 0.22);
-    addBox(headGroup, 0.05, 0.11, 0.05, matHair, 0.06, 0.78, -0.02, 0.02, 0, 0, -0.28);
-    // Huge eerie eyes + tiny glowing yellow pinpoint pupils
-    [-0.19, 0.19].forEach((ex) => {
-      addBox(headGroup, 0.25, 0.24, 0.06, matVoidBlack, ex, 0.39, 0.36, 0.03);
-      addBox(headGroup, 0.19, 0.19, 0.05, matEyeWhite, ex, 0.39, 0.38, 0.025);
-      addBox(headGroup, 0.13, 0.13, 0.05, matVoidBlack, ex, 0.38, 0.395, 0.02);
-      addBox(headGroup, 0.05, 0.05, 0.04, matGlowYellow, ex, 0.39, 0.415, 0.01);
+
+    const evalTuyulHead = makeHeadEvaluator({ scaleX: 0.94, scaleY: 0.98, scaleZ: 0.96, chinTaper: 0.24, softKid: true });
+    const headMesh = new THREE.Mesh(trackGeo(createSculptedHeadGeometry(evalTuyulHead, 0.41, 36, 28)), matSkin);
+    headMesh.position.set(0, 0.38, 0);
+    headMesh.castShadow = true;
+    headGroup.add(headMesh);
+
+    // Pointy little elfin ears
+    ([-1, 1] as const).forEach((s) => {
+      const ear = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.072, 0.2, 12)), matSkinDark);
+      ear.scale.set(0.6, 1, 0.95);
+      ear.position.set(s * 0.41, 0.36, 0);
+      ear.rotation.z = s * -1.15;
+      headGroup.add(ear);
     });
-    // Tiny nose & mischievous fanged grin
-    addBox(headGroup, 0.09, 0.06, 0.05, matSkinDark, 0, 0.27, 0.38, 0.02);
-    const mouth = addBox(headGroup, 0.34, 0.11, 0.06, matVoidBlack, 0, 0.16, 0.36, 0.02);
-    addBox(headGroup, 0.055, 0.075, 0.04, matBone, -0.10, 0.18, 0.39, 0.01);
-    addBox(headGroup, 0.055, 0.075, 0.04, matBone, 0.10, 0.18, 0.39, 0.01);
+
+    // Wispy stray baby hairs on crown
+    [
+      [
+        new THREE.Vector3(-0.04, 0.76, 0.03),
+        new THREE.Vector3(-0.07, 0.85, 0.05),
+        new THREE.Vector3(-0.11, 0.88, 0.06),
+      ],
+      [
+        new THREE.Vector3(0.05, 0.75, -0.02),
+        new THREE.Vector3(0.08, 0.83, -0.01),
+        new THREE.Vector3(0.12, 0.84, 0.01),
+      ],
+    ].forEach((pts) => {
+      headGroup.add(
+        new THREE.Mesh(trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.014, 6, false)), matHair),
+      );
+    });
+
+    // Huge eerie eyes + tiny glowing yellow pinpoint pupils
+    [-0.165, 0.165].forEach((ex) => {
+      const socket = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 18, 14)), matVoidBlack);
+      socket.scale.set(1.04, 1.0, 0.5);
+      socket.position.set(ex, 0.39, 0.335);
+      headGroup.add(socket);
+
+      const sclera = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.088, 16, 12)), matEyeWhite);
+      sclera.scale.set(1.0, 1.0, 0.55);
+      sclera.position.set(ex, 0.39, 0.355);
+      headGroup.add(sclera);
+
+      const iris = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.056, 14, 10)), matVoidBlack);
+      iris.scale.set(1.0, 1.0, 0.6);
+      iris.position.set(ex, 0.385, 0.375);
+      headGroup.add(iris);
+
+      const pinpoint = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.022, 10, 8)), matGlowYellow);
+      pinpoint.position.set(ex, 0.39, 0.395);
+      headGroup.add(pinpoint);
+    });
+
+    // Tiny button nose & mischievous fanged grin
+    const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.045, 12, 10)), matSkinDark);
+    nose.scale.set(1.15, 0.72, 0.9);
+    nose.position.set(0, 0.27, 0.375);
+    headGroup.add(nose);
+
+    const mouth = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.045, 0.22, 8, 12)), matVoidBlack);
+    mouth.rotation.z = Math.PI / 2;
+    mouth.scale.set(1, 1, 0.55);
+    mouth.position.set(0, 0.17, 0.34);
+    headGroup.add(mouth);
+
+    [-0.09, 0.09].forEach((fx) => {
+      const fang = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.024, 0.068, 10)), matBone);
+      fang.rotation.x = Math.PI;
+      fang.position.set(fx, 0.18, 0.375);
+      headGroup.add(fang);
+    });
 
     return {
       id: 'tuyul',
@@ -1353,9 +2637,9 @@ export function buildHorrorGroup(
           armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.58, 8, dt);
         }
         headGroup.rotation.y = damp(headGroup.rotation.y, Math.sin(t * 1.65) * 0.34, 8, dt);
-        headGroup.rotation.z = damp(headGroup.rotation.z, Math.sin(t * 2.1) * 0.10, 8, dt);
-        mouth.scale.y = damp(
-          mouth.scale.y,
+        headGroup.rotation.z = damp(headGroup.rotation.z, Math.sin(t * 2.1) * 0.1, 8, dt);
+        mouth.scale.x = damp(
+          mouth.scale.x,
           talking ? 1.2 + Math.abs(Math.sin(t * 15)) * 1.1 : expr === 'surprised' ? 1.9 : expr === 'angry' ? 1.4 : 1.0,
           14,
           dt,
@@ -1365,7 +2649,8 @@ export function buildHorrorGroup(
   }
 
   // =========================================================================
-  // 9. MAOP (Makhluk besar seram, bahu lebar, mata gede menyala, bertaring)
+  // 9. MAOP (Makhluk raksasa seram halus, bahu lebar, mata gede menyala, bertaring)
+  // Grounded flush at y = 0.000
   // =========================================================================
   function buildMaop(): HorrorRig {
     const root = new THREE.Group();
@@ -1373,29 +2658,30 @@ export function buildHorrorGroup(
     scene.add(root);
     const contactShadow = makeShadow(2.45, 2.05);
 
-    const matHide = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: trackTex(
-          makeGrimeTexture(
-            '#2d242a',
-            ['rgba(14,10,12,0.68)', 'rgba(72,40,46,0.42)', 'rgba(84,18,18,0.22)'],
-            maxAniso,
-            9901,
-            { blotchCount: 52, bottomMud: true, stripes: 'fur' },
-          ),
+    const matHide = makeSurfaceMat({
+      map: trackTex(
+        makeGrimeTexture(
+          '#2d242a',
+          ['rgba(14,10,12,0.68)', 'rgba(72,40,46,0.42)', 'rgba(84,18,18,0.22)'],
+          maxAniso,
+          9901,
+          { blotchCount: 56, bottomMud: true, stripes: 'fur' },
         ),
-        roughness: 0.9,
-      }),
-    );
-    const matHideDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x191318, roughness: 0.95 }));
-    const matChest = trackMat(new THREE.MeshStandardMaterial({ color: 0x4b353c, roughness: 0.84 }));
-    const matLoin = trackMat(new THREE.MeshStandardMaterial({ color: 0x221b18, roughness: 0.96 }));
+      ),
+      roughness: 0.86,
+      style: 'hair',
+      sheen: 0.14,
+    });
+    const matHideDark = makeSurfaceMat({ color: 0x191318, roughness: 0.92, style: 'hair' });
+    const matChest = makeSurfaceMat({ color: 0x4b353c, roughness: 0.8, style: 'skin' });
+    const matLoin = makeSurfaceMat({ color: 0x221b18, roughness: 0.94, style: 'fabric' });
     const matEyeBig = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xff4224,
         emissive: 0xd91f0b,
         emissiveIntensity: 2.15,
-        roughness: 0.12,
+        roughness: 0.1,
+        flatShading: false,
       }),
     );
     const matEyeCore = trackMat(
@@ -1403,120 +2689,262 @@ export function buildHorrorGroup(
         color: 0xfff07a,
         emissive: 0xffbe1f,
         emissiveIntensity: 2.4,
-        roughness: 0.1,
+        roughness: 0.08,
+        flatShading: false,
       }),
     );
-    const matMaw = trackMat(new THREE.MeshStandardMaterial({ color: 0x0d0608, roughness: 0.95 }));
+    const matMaw = trackMat(new THREE.MeshStandardMaterial({ color: 0x0d0608, roughness: 0.94, flatShading: false }));
 
     const hipsGroup = new THREE.Group();
     hipsGroup.position.set(0, 1.48, 0);
     root.add(hipsGroup);
 
-    // Massive monstrous legs grounded flush at y = 0 (1.48 - 1.48 = 0)
+    // Massive contoured clawed legs grounded flush at y = 0 (1.48 - 1.48 = 0)
+    const maopLegGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -1.24, rx: 0.3, rz: 0.32 },
+          { y: -0.92, rx: 0.37, rz: 0.38 },
+          { y: -0.64, rx: 0.32, rz: 0.34 },
+          { y: -0.28, rx: 0.38, rz: 0.4 },
+          { y: 0.0, rx: 0.38, rz: 0.4 },
+        ],
+        28,
+      ),
+    );
     const buildLeg = (side: 1 | -1) => {
       const lj = new THREE.Group();
       lj.position.set(side * 0.72, -0.06, 0);
       hipsGroup.add(lj);
-      addBox(lj, 0.70, 0.84, 0.74, matHide, 0, -0.34, 0, 0.11);
-      addBox(lj, 0.42, 0.24, 0.22, matHideDark, 0, -0.68, 0.34, 0.05);
-      addBox(lj, 0.74, 0.68, 0.76, matHideDark, 0, -0.94, 0.02, 0.10);
-      // Giant clawed feet resting flush at y = 0 (-0.06 - 1.42 = -1.48)
-      addBox(lj, 0.84, 0.30, 1.12, matHide, 0, -1.27, 0.20, 0.07);
-      [-0.24, 0, 0.24].forEach((cx) => {
-        addBox(lj, 0.12, 0.14, 0.26, matBone, cx, -1.33, 0.82, 0.02, 0.24, 0, 0);
+
+      const leg = new THREE.Mesh(maopLegGeo, matHide);
+      leg.castShadow = true;
+      lj.add(leg);
+
+      const kneePad = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.22, 16, 12)), matHideDark);
+      kneePad.scale.set(1.0, 0.85, 0.72);
+      kneePad.position.set(0, -0.64, 0.3);
+      lj.add(kneePad);
+
+      const foot = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.46, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.56)),
+        matHideDark,
+      );
+      foot.scale.set(0.92, 0.64, 1.32);
+      foot.position.set(0, -1.42, 0.18);
+      foot.castShadow = true;
+      lj.add(foot);
+
+      [-0.22, 0, 0.22].forEach((cx) => {
+        addCurvedFang(lj, [cx, -1.33, 0.68], [0, -0.02, 0.14], [0, -0.06, 0.28], 0.06, matBone);
       });
       return lj;
     };
     const legL = buildLeg(1);
     const legR = buildLeg(-1);
 
-    // Tattered dark loincloth
-    addBox(hipsGroup, 1.98, 0.56, 1.18, matHideDark, 0, 0.04, 0, 0.1);
-    addBox(hipsGroup, 1.38, 0.62, 0.24, matLoin, 0, -0.18, 0.58, 0.04);
-    addBox(hipsGroup, 1.28, 0.54, 0.22, matLoin, 0, -0.16, -0.58, 0.04);
+    // Tattered contoured dark loincloth
+    const loinWrap = new THREE.Mesh(
+      trackGeo(
+        createContouredLimbGeometry(
+          [
+            { y: -0.22, rx: 0.96, rz: 0.56 },
+            { y: 0.14, rx: 0.98, rz: 0.58 },
+          ],
+          32,
+        ),
+      ),
+      matHideDark,
+    );
+    hipsGroup.add(loinWrap);
 
-    // Towering hulking hunched torso
+    const loinFlapF = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.56, 0.62, 16)), matLoin);
+    loinFlapF.rotation.x = Math.PI;
+    loinFlapF.scale.set(1.15, 1, 0.22);
+    loinFlapF.position.set(0, -0.2, 0.56);
+    hipsGroup.add(loinFlapF);
+
+    const loinFlapB = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.54, 0.58, 16)), matLoin);
+    loinFlapB.rotation.x = Math.PI;
+    loinFlapB.scale.set(1.15, 1, 0.22);
+    loinFlapB.position.set(0, -0.18, -0.56);
+    hipsGroup.add(loinFlapB);
+
+    // Towering hunched torso with dorsal bone spikes
+    const MAOP_TORSO: readonly TorsoLevel[] = [
+      [0.0, 0.94, 0.58, 2.2, -0.04],
+      [0.48, 1.06, 0.66, 2.15, 0.03],
+      [1.04, 1.24, 0.74, 2.1, 0.06],
+      [1.56, 1.32, 0.72, 2.04, 0.04],
+      [1.86, 0.92, 0.6, 2.0, -0.04],
+      [1.96, 0.48, 0.42, 1.98, 0.02],
+    ];
     const spineGroup = new THREE.Group();
     spineGroup.position.set(0, 0.12, -0.06);
     hipsGroup.add(spineGroup);
-    addBox(spineGroup, 2.46, 1.88, 1.42, matHide, 0, 0.98, 0, 0.2);
-    addBox(spineGroup, 1.84, 1.12, 0.38, matChest, 0, 1.16, 0.62, 0.12);
-    // Hump & dorsal bone spikes
-    addBox(spineGroup, 2.02, 0.82, 0.94, matHideDark, 0, 1.86, -0.34, 0.16);
+
+    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(MAOP_TORSO, 38)), matHide);
+    torsoMesh.castShadow = true;
+    torsoMesh.receiveShadow = true;
+    spineGroup.add(torsoMesh);
+
+    const chestPlate = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.84, 24, 18)), matChest);
+    chestPlate.scale.set(1.06, 0.78, 0.36);
+    chestPlate.position.set(0, 1.18, 0.56);
+    spineGroup.add(chestPlate);
+
+    const backHump = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.86, 24, 18)), matHideDark);
+    backHump.scale.set(1.18, 0.72, 0.78);
+    backHump.position.set(0, 1.78, -0.26);
+    spineGroup.add(backHump);
+
     for (let si = 0; si < 4; si++) {
-      addBox(
+      addCurvedFang(
         spineGroup,
-        0.22,
-        0.38 - si * 0.04,
-        0.26,
+        [0, 1.9 - si * 0.34, -0.68],
+        [0, 0.14, -0.22],
+        [0, 0.32 - si * 0.04, -0.42],
+        0.13 - si * 0.014,
         matBone,
-        0,
-        1.98 - si * 0.36,
-        -0.78 - (si === 0 ? 0.02 : 0),
-        0.04,
-        -0.45,
-        0,
-        0,
       );
     }
 
     // Long terrifying clawed arms
+    const maopUpperGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -1.24, rx: 0.32, rz: 0.33 },
+          { y: -0.6, rx: 0.39, rz: 0.4 },
+          { y: 0.06, rx: 0.42, rz: 0.43 },
+        ],
+        24,
+      ),
+    );
+    const maopForeGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -1.24, rx: 0.34, rz: 0.36 },
+          { y: -0.6, rx: 0.42, rz: 0.44 },
+          { y: 0.04, rx: 0.36, rz: 0.38 },
+        ],
+        24,
+      ),
+    );
     const buildArm = (side: 1 | -1) => {
       const sg = new THREE.Group();
-      sg.position.set(side * 1.56, 1.62, 0.08);
+      sg.position.set(side * 1.42, 1.58, 0.08);
       spineGroup.add(sg);
-      addBox(sg, 0.94, 0.84, 0.92, matHideDark, 0, 0.12, 0, 0.16);
-      addBox(sg, 0.22, 0.34, 0.22, matBone, side * 0.36, 0.56, 0, 0.04, 0, 0, side * -0.45);
-      addBox(sg, 0.78, 1.18, 0.78, matHide, 0, -0.68, 0, 0.12);
+
+      const deltoid = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.48, 22, 16)), matHideDark);
+      deltoid.scale.set(1.0, 0.92, 0.96);
+      deltoid.position.set(0, 0.12, 0);
+      deltoid.castShadow = true;
+      sg.add(deltoid);
+
+      addCurvedFang(sg, [side * 0.24, 0.46, 0], [side * 0.14, 0.2, 0], [side * 0.32, 0.34, -0.04], 0.11, matBone);
+
+      const upper = new THREE.Mesh(maopUpperGeo, matHide);
+      upper.castShadow = true;
+      sg.add(upper);
+
       const eg = new THREE.Group();
       eg.position.set(0, -1.26, 0);
       sg.add(eg);
-      addBox(eg, 0.86, 1.26, 0.86, matHideDark, 0, -0.58, 0.06, 0.13);
-      addBox(eg, 0.78, 0.56, 0.74, matHide, 0, -1.30, 0.10, 0.11);
+
+      const forearm = new THREE.Mesh(maopForeGeo, matHideDark);
+      forearm.castShadow = true;
+      eg.add(forearm);
+
+      const hand = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.38, 20, 14)), matHide);
+      hand.scale.set(1.0, 0.85, 1.05);
+      hand.position.set(0, -1.32, 0.08);
+      hand.castShadow = true;
+      eg.add(hand);
+
       [-0.22, 0, 0.22].forEach((cx) => {
-        addBox(eg, 0.11, 0.42, 0.14, matBone, cx, -1.66, 0.28, 0.02, 0.38, 0, 0);
+        addCurvedFang(eg, [cx, -1.46, 0.18], [0, -0.22, 0.14], [0, -0.44, 0.2], 0.055, matBone);
       });
       return { sg, eg };
     };
     const armL = buildArm(1);
     const armR = buildArm(-1);
 
-    // Huge scary head (total height ~4.95 units!) with GIANT glowing eyes & MASSIVE fangs
+    // Huge scary head (total height ~4.95 units!) with GIANT glowing eyes & MASSIVE curved fangs
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 2.02, 0.42);
     spineGroup.add(headGroup);
-    addBox(headGroup, 1.44, 1.24, 1.24, matHide, 0, 0.62, 0, 0.18);
-    // Jagged dark skull crest & side horns
-    addBox(headGroup, 1.16, 0.42, 0.94, matHideDark, 0, 1.24, -0.10, 0.12);
-    addBox(headGroup, 0.24, 0.64, 0.24, matBone, -0.68, 1.22, 0.02, 0.05, 0.12, 0, 0.48);
-    addBox(headGroup, 0.24, 0.64, 0.24, matBone, 0.68, 1.22, 0.02, 0.05, 0.12, 0, -0.48);
+
+    const evalMaopHead = makeHeadEvaluator({ scaleX: 1.02, scaleY: 0.94, scaleZ: 0.98, jawCorner: 0.07, chinTaper: 0.18 });
+    const headMesh = new THREE.Mesh(trackGeo(createSculptedHeadGeometry(evalMaopHead, 0.72, 38, 30)), matHide);
+    headMesh.position.set(0, 0.62, 0);
+    headMesh.castShadow = true;
+    headGroup.add(headMesh);
+
+    const crest = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.56, 20, 16)), matHideDark);
+    crest.scale.set(0.95, 0.6, 0.9);
+    crest.position.set(0, 1.18, -0.08);
+    headGroup.add(crest);
+
+    // Sweeping curved side horns
+    ([-1, 1] as const).forEach((s) => {
+      addCurvedFang(headGroup, [s * 0.56, 0.98, 0.02], [s * 0.28, 0.32, 0.06], [s * 0.42, 0.74, 0.12], 0.14, matBone);
+    });
+
     // Heavy angry brow ridge
-    addBox(headGroup, 1.38, 0.24, 0.34, matHideDark, 0, 0.98, 0.56, 0.06);
+    const brow = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.13, 0.98, 8, 16)), matHideDark);
+    brow.rotation.z = Math.PI / 2;
+    brow.position.set(0, 0.94, 0.58);
+    headGroup.add(brow);
 
     // GIANT glowing scary eyes
-    [-0.36, 0.36].forEach((ex) => {
-      addBox(headGroup, 0.44, 0.40, 0.12, matVoidBlack, ex, 0.72, 0.58, 0.06);
-      addBox(headGroup, 0.36, 0.32, 0.12, matEyeBig, ex, 0.72, 0.62, 0.05);
-      addBox(headGroup, 0.17, 0.17, 0.08, matEyeCore, ex, 0.72, 0.67, 0.03);
+    [-0.34, 0.34].forEach((ex) => {
+      const socket = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 20, 16)), matVoidBlack);
+      socket.scale.set(1.04, 0.96, 0.5);
+      socket.position.set(ex, 0.72, 0.56);
+      headGroup.add(socket);
+
+      const glow = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.19, 18, 14)), matEyeBig);
+      glow.scale.set(1.0, 0.92, 0.58);
+      glow.position.set(ex, 0.72, 0.61);
+      headGroup.add(glow);
+
+      const core = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.092, 14, 10)), matEyeCore);
+      core.scale.set(1, 1, 0.65);
+      core.position.set(ex, 0.72, 0.68);
+      headGroup.add(core);
     });
 
     // Upper mouth cavity & MASSIVE downward-curving upper fangs
-    addBox(headGroup, 1.04, 0.30, 0.46, matMaw, 0, 0.32, 0.50, 0.05);
-    addBox(headGroup, 0.15, 0.48, 0.15, matBone, -0.34, 0.16, 0.72, 0.03, 0.14, 0, 0.06);
-    addBox(headGroup, 0.15, 0.48, 0.15, matBone, 0.34, 0.16, 0.72, 0.03, 0.14, 0, -0.06);
-    [-0.18, 0, 0.18].forEach((tx) => {
-      addBox(headGroup, 0.10, 0.18, 0.09, matBone, tx, 0.32, 0.70, 0.02);
+    const maw = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.46, 20, 14)), matMaw);
+    maw.scale.set(1.18, 0.42, 0.55);
+    maw.position.set(0, 0.32, 0.5);
+    headGroup.add(maw);
+
+    addCurvedFang(headGroup, [-0.32, 0.34, 0.66], [-0.02, -0.22, 0.08], [-0.04, -0.44, 0.04], 0.078, matBone);
+    addCurvedFang(headGroup, [0.32, 0.34, 0.66], [0.02, -0.22, 0.08], [0.04, -0.44, 0.04], 0.078, matBone);
+    [-0.17, 0, 0.17].forEach((tx) => {
+      const tooth = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.052, 0.18, 10)), matBone);
+      tooth.rotation.x = Math.PI;
+      tooth.position.set(tx, 0.32, 0.69);
+      headGroup.add(tooth);
     });
 
-    // Articulated heavy lower jaw with MASSIVE upward tusks
+    // Articulated heavy lower jaw with MASSIVE upward curved tusks
     const jaw = new THREE.Group();
     jaw.position.set(0, 0.24, 0.38);
     headGroup.add(jaw);
-    addBox(jaw, 1.12, 0.36, 0.76, matHideDark, 0, -0.14, 0.24, 0.07);
-    addBox(jaw, 0.13, 0.38, 0.13, matBone, -0.38, 0.14, 0.54, 0.025, -0.12, 0, -0.08);
-    addBox(jaw, 0.13, 0.38, 0.13, matBone, 0.38, 0.14, 0.54, 0.025, -0.12, 0, 0.08);
-    [-0.20, 0, 0.20].forEach((tx) => {
-      addBox(jaw, 0.09, 0.15, 0.08, matBone, tx, 0.08, 0.52, 0.02);
+
+    const jawMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.48, 22, 16)), matHideDark);
+    jawMesh.scale.set(1.15, 0.46, 0.85);
+    jawMesh.position.set(0, -0.12, 0.22);
+    jaw.add(jawMesh);
+
+    addCurvedFang(jaw, [-0.36, -0.02, 0.48], [-0.02, 0.2, 0.04], [-0.06, 0.42, -0.02], 0.068, matBone);
+    addCurvedFang(jaw, [0.36, -0.02, 0.48], [0.02, 0.2, 0.04], [0.06, 0.42, -0.02], 0.068, matBone);
+    [-0.18, 0, 0.18].forEach((tx) => {
+      const tooth = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.048, 0.15, 10)), matBone);
+      tooth.position.set(tx, 0.08, 0.5);
+      jaw.add(tooth);
     });
 
     return {
@@ -1534,7 +2962,7 @@ export function buildHorrorGroup(
           hipsGroup.position.y = damp(hipsGroup.position.y, 1.44, 8, dt);
           legL.rotation.x = damp(legL.rotation.x, -0.16, 8, dt);
           legR.rotation.x = damp(legR.rotation.x, 0.16, 8, dt);
-          spineGroup.rotation.x = damp(spineGroup.rotation.x, -0.10 + Math.sin(t * 5) * 0.04, 8, dt);
+          spineGroup.rotation.x = damp(spineGroup.rotation.x, -0.1 + Math.sin(t * 5) * 0.04, 8, dt);
           spineGroup.rotation.z = damp(spineGroup.rotation.z, Math.sin(t * 6) * 0.04, 8, dt);
           armL.sg.rotation.x = damp(armL.sg.rotation.x, -2.05 + Math.sin(t * 6) * 0.14, 10, dt);
           armR.sg.rotation.x = damp(armR.sg.rotation.x, -2.05 - Math.sin(t * 6) * 0.14, 10, dt);
@@ -1567,8 +2995,8 @@ export function buildHorrorGroup(
           armR.sg.rotation.x = damp(armR.sg.rotation.x, -0.24 - Math.sin(t * 1.5) * 0.07, 6, dt);
           armL.sg.rotation.z = damp(armL.sg.rotation.z, 0.22, 6, dt);
           armR.sg.rotation.z = damp(armR.sg.rotation.z, -0.22, 6, dt);
-          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.20, 6, dt);
-          armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.20, 6, dt);
+          armL.eg.rotation.x = damp(armL.eg.rotation.x, -0.2, 6, dt);
+          armR.eg.rotation.x = damp(armR.eg.rotation.x, -0.2, 6, dt);
           jaw.rotation.x = damp(
             jaw.rotation.x,
             talking ? 0.28 + Math.abs(Math.sin(t * 10)) * 0.34 : expr === 'angry' ? 0.48 : 0.18 + Math.sin(t * 1.7) * 0.06,

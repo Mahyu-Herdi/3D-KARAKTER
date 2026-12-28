@@ -59,7 +59,7 @@ function evalChildHeadPoint(nx: number, ny: number, nz: number, radius = 0.36): 
 }
 
 function createChildHeadGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.36, 40, 32);
+  const geo = new THREE.SphereGeometry(0.36, 44, 36);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const nx = pos.getX(i) / 0.36;
@@ -624,7 +624,7 @@ function createKidNoseGeometry(): THREE.BufferGeometry {
     new THREE.Vector2(0.022, 0.045),
     new THREE.Vector2(0.008, 0.068),
   ];
-  const geo = new THREE.LatheGeometry(pts, 18);
+  const geo = new THREE.LatheGeometry(pts, 28);
   geo.scale(0.95, 0.96, 1.05);
   geo.rotateX(-0.22);
   geo.computeVertexNormals();
@@ -641,7 +641,7 @@ function createKidBrowGeometry(side: 1 | -1): THREE.BufferGeometry {
     new THREE.Vector3(side * 0.06, 0.016, -0.004),
     new THREE.Vector3(side * 0.128, -0.006, -0.02),
   ]);
-  return new THREE.TubeGeometry(curve, 14, 0.017, 8, false);
+  return new THREE.TubeGeometry(curve, 24, 0.017, 10, false);
 }
 
 /**
@@ -654,15 +654,15 @@ function createUpperLashGeometry(side: 1 | -1): THREE.BufferGeometry {
     new THREE.Vector3(side * 0.034, 0.046, 0.018),
     new THREE.Vector3(side * 0.094, 0.008, 0.008),
   ]);
-  return new THREE.TubeGeometry(curve, 16, 0.0085, 8, false);
+  return new THREE.TubeGeometry(curve, 24, 0.0085, 10, false);
 }
 
 /**
  * Tapered curved kid lip (width 1.0 to match updateRig scale.x).
  */
 function createCurvedLipGeometry(isTop: boolean): THREE.BufferGeometry {
-  const segs = 22;
-  const radialSegs = 10;
+  const segs = 32;
+  const radialSegs = 12;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -763,20 +763,21 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
       normalMap: surfaceMaps.skin.normalMap,
       normalScale: new THREE.Vector2(0.02, 0.02),
       roughnessMap: surfaceMaps.skin.roughnessMap,
-      roughness: 0.86,
+      roughness: 0.72,
       metalness: 0.0,
-      sheen: 0.08,
-      sheenColor: new THREE.Color(0xf6cfaf),
-      sheenRoughness: 0.82,
-      envMapIntensity: 0.38,
+      sheen: 0.24,
+      sheenColor: new THREE.Color(0xffd7bd),
+      sheenRoughness: 0.78,
+      flatShading: false,
+      envMapIntensity: 0.4,
     }),
   );
   const matSkinDark = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xc9936d,
-      roughness: 0.78,
+      roughness: 0.72,
       metalness: 0.0,
-      envMapIntensity: 0.32,
+      envMapIntensity: 0.34,
     }),
   );
   const matHair = trackMat(
