@@ -267,6 +267,8 @@ interface CharacterRig {
   contactShadow: THREE.Mesh;
   hipsGroup: THREE.Group;
   gamisSkirtGroup?: THREE.Group;
+  updateGamisSkirt?: (walkWeight: number, swing: number) => void;
+  updateSarung?: (walkWeight: number, swing: number) => void;
   spineGroup: THREE.Group;
   torsoGroup: THREE.Group;
   neckGroup: THREE.Group;
@@ -2787,6 +2789,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         rig.gamisSkirtGroup.position.set(0, 0.05, 0.02);
         rig.gamisSkirtGroup.scale.set(1.04, 0.68, 0.84);
       }
+      rig.updateGamisSkirt?.(0, 0);
+      rig.updateSarung?.(0, 0);
       return;
     }
 
@@ -2826,7 +2830,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.spineGroup.rotation.x = hunchSpine + rig.wWalk * 0.09 + wIdle * (breath * 0.022 - rig.surpriseImpulse * 0.12) + rig.wWave * -0.03;
     rig.spineGroup.rotation.y = rig.wWalk * (-sw * 0.18) + wIdle * (-breathSlow * 0.035) + rig.wWave * 0.1;
     rig.spineGroup.rotation.z = wIdle * (-breathSlow * 0.028) + rig.wWalk * (-cw * 0.035) + rig.wWave * -0.065;
-    rig.torsoGroup.scale.set(1 + breath * 0.01, 1 + breath * 0.016, 1 + breath * 0.024);
+    rig.torsoGroup.scale.set(1 + breath * 0.008, 1 + breath * 0.014, 1 + breath * 0.012);
 
     rig.neckGroup.rotation.y = rig.headYaw * 0.35;
     rig.headGroup.rotation.y = rig.headYaw * 0.65 + rig.wWalk * (sw * 0.05) + rig.wWave * -0.05;
@@ -2896,8 +2900,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     // Legs
     const hasGamis = Boolean(rig.gamisSkirtGroup);
-    const legSwingAmp = hasGamis ? 0.32 : 0.62;
-    const kneeLiftAmp = hasGamis ? 0.42 : 0.75;
+    const hasSarung = Boolean(rig.updateSarung);
+    const legSwingAmp = hasGamis ? 0.32 : hasSarung ? 0.2 : 0.62;
+    const kneeLiftAmp = hasGamis ? 0.42 : hasSarung ? 0.28 : 0.75;
     const lKX = rig.wWalk * Math.max(0, -cw * kneeLiftAmp + 0.12) + wIdle * 0.04;
     const rKX = rig.wWalk * Math.max(0, cw * kneeLiftAmp + 0.12) + wIdle * 0.04;
 
@@ -2928,16 +2933,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (rig.gamisSkirtGroup) {
       rig.gamisSkirtGroup.position.set(0, 0.08, 0);
       rig.gamisSkirtGroup.rotation.set(
-        rig.wWalk * (Math.abs(sw) * -0.04 + 0.02),
+        rig.wWalk * (Math.abs(sw) * -0.025 + 0.01),
         0,
-        wIdle * (breathSlow * 0.015) + rig.wWalk * (cw * 0.035),
+        wIdle * (breathSlow * 0.012) + rig.wWalk * (cw * 0.028),
       );
-      rig.gamisSkirtGroup.scale.set(
-        1 + wIdle * breath * 0.005,
-        1,
-        1 + rig.wWalk * (0.26 + Math.abs(sw) * 0.16),
-      );
+      rig.gamisSkirtGroup.scale.set(1, 1, 1);
+      rig.updateGamisSkirt?.(rig.wWalk, sw);
     }
+
+    rig.updateSarung?.(rig.wWalk, sw);
   };
 
   const applyActiveCharacter = (id: CharacterId) => {

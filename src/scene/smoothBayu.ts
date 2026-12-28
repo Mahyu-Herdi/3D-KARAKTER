@@ -98,7 +98,8 @@ function createAdultHeadGeometry(): THREE.BufferGeometry {
 const ATHLETIC_TORSO_LEVELS = [
   // [y, halfWidth, halfDepth, superPower, zSpineOffset]
   // Organic oval exponents (p ~ 1.95..2.25) eliminate boxy squircle shoulder corners!
-  [0.0, 0.345, 0.195, 2.25, 0.004], // trim hip hem
+  [-0.055, 0.296, 0.164, 2.25, 0.002], // tucked inside belt & pelvis so tilt/twist never opens a gap
+  [0.01, 0.346, 0.196, 2.25, 0.004], // trim hip hem clearing top of belt
   [0.14, 0.332, 0.188, 2.25, 0.012], // subtle lower waist taper (lumbar curve)
   [0.3, 0.352, 0.2, 2.2, 0.009], // mid abdomen
   [0.39, 0.376, 0.211, 2.18, 0.005], // smooth transition into lower chest/back
@@ -1017,8 +1018,8 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
         { y: -0.11, rx: 0.305, rz: 0.184, zOff: -0.014 },
         { y: -0.04, rx: 0.348, rz: 0.204, zOff: -0.02 }, // natural back glute curve
         { y: 0.05, rx: 0.354, rz: 0.202, zOff: -0.012 },
-        { y: 0.12, rx: 0.346, rz: 0.194, zOff: 0.002 },
-        { y: 0.18, rx: 0.336, rz: 0.188, zOff: 0.006 },
+        { y: 0.115, rx: 0.34, rz: 0.19, zOff: 0.002 },
+        { y: 0.165, rx: 0.295, rz: 0.164, zOff: 0.004 },
       ],
       28,
     ),
@@ -1028,11 +1029,11 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   pelvisMesh.receiveShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  const beltGeo = trackGeo(new THREE.TorusGeometry(0.348, 0.024, 12, 32));
+  const beltGeo = trackGeo(new THREE.TorusGeometry(0.346, 0.021, 12, 32));
   beltGeo.rotateX(Math.PI / 2);
-  beltGeo.scale(1.0, 1.08, 0.568);
+  beltGeo.scale(1.0, 1.06, 0.568);
   const beltMesh = new THREE.Mesh(beltGeo, matBeltLeather);
-  beltMesh.position.set(0, 0.105, 0.002);
+  beltMesh.position.set(0, 0.092, 0.002);
   beltMesh.castShadow = true;
   hipsGroup.add(beltMesh);
 
@@ -1053,7 +1054,7 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
     }),
   );
   const buckleMesh = new THREE.Mesh(buckleGeo, matBrass);
-  buckleMesh.position.set(0, 0.105, 0.21);
+  buckleMesh.position.set(0, 0.092, 0.208);
   buckleMesh.castShadow = true;
   hipsGroup.add(buckleMesh);
 
@@ -1073,12 +1074,12 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
 
-  // Crisp flat ribbed hem band clearing top of leather belt cleanly (zero clipping!)
-  const hemGeo = trackGeo(new THREE.TorusGeometry(0.354, 0.016, 10, 36));
+  // Crisp flat ribbed hem band clearing top of leather belt & buckle cleanly (zero clipping!)
+  const hemGeo = trackGeo(new THREE.TorusGeometry(0.352, 0.014, 10, 36));
   hemGeo.rotateX(Math.PI / 2);
-  hemGeo.scale(1.0, 1.04, 0.575);
+  hemGeo.scale(1.0, 1.0, 0.572);
   const hemMesh = new THREE.Mesh(hemGeo, matTeeDark);
-  hemMesh.position.set(0, 0.024, 0.004);
+  hemMesh.position.set(0, 0.028, 0.004);
   hemMesh.castShadow = true;
   torsoGroup.add(hemMesh);
 

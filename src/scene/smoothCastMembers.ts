@@ -301,18 +301,211 @@ function buildSmoothSneaker(opts: {
 // 4. DEK DUN (Bocah 8-10th slim, kaos hijau strip krem, celana pendek denim,
 //    rambut punk mohawk hijau, sandal jepit hijau terbalik! y = 0.000)
 // =========================================================================
+function createDekDunFadeCapGeometry(
+  evalHead: (nx: number, ny: number, nz: number, radius?: number) => [number, number, number],
+  radius = 0.36,
+): THREE.BufferGeometry {
+  const uSegs = 64;
+  const vSegs = 26;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const colSkinBlend = new THREE.Color(0x524844);
+  const colFadeLow = new THREE.Color(0x313842);
+  const colFadeMid = new THREE.Color(0x222830);
+  const colMohawkBase = new THREE.Color(0x161b21);
+  const tmp = new THREE.Color();
+
+  for (let r = 0; r <= vSegs; r++) {
+    const v = r / vSegs;
+    for (let c = 0; c <= uSegs; c++) {
+      const u = c / uSegs;
+      const theta = u * Math.PI * 2;
+      const wrapped = Math.atan2(Math.sin(theta), Math.cos(theta));
+      const a = Math.abs(wrapped);
+
+      const frontMask = 1 - THREE.MathUtils.smoothstep(a, 0.52, 1.82);
+      let nyBot = THREE.MathUtils.lerp(-0.34, 0.46, frontMask);
+      nyBot -= Math.exp(-Math.pow((a - 1.24) / 0.14, 2)) * 0.17;
+      nyBot += Math.exp(-Math.pow((a - 1.66) / 0.24, 2)) * 0.5;
+      nyBot = THREE.MathUtils.clamp(nyBot, -0.46, 0.62);
+
+      const ny = THREE.MathUtils.lerp(nyBot, 1.0, v);
+      const rHoriz = Math.sqrt(Math.max(0, 1 - ny * ny));
+      const nx = Math.sin(theta) * rHoriz;
+      const nz = Math.cos(theta) * rHoriz;
+      const [bx, by, bz] = evalHead(nx, ny, nz, radius);
+
+      // Sleek skin-fade sides/nape rising into a subtle cushioned central mohawk track
+      const mohawkTrack = Math.exp(-Math.pow(nx / 0.24, 2)) * THREE.MathUtils.smoothstep(v, 0.15, 0.55);
+      const rootBlend = THREE.MathUtils.smoothstep(v, 0.0, 0.14);
+      const sideThick = THREE.MathUtils.lerp(0.004, 0.011, THREE.MathUtils.smoothstep(v, 0.05, 0.6));
+      const thick = THREE.MathUtils.lerp(-0.0025, sideThick + mohawkTrack * 0.014, rootBlend);
+      const len = Math.hypot(bx, by, bz) || 1;
+      positions.push(bx + (bx / len) * thick, by + (by / len) * thick, bz + (bz / len) * thick);
+      uvs.push(u * 2, v);
+
+      const fadeT = THREE.MathUtils.smoothstep(v, 0.0, 0.22);
+      const upperT = THREE.MathUtils.smoothstep(v, 0.2, 0.72);
+      tmp.copy(colSkinBlend).lerp(colFadeLow, fadeT).lerp(colFadeMid, upperT).lerp(colMohawkBase, mohawkTrack);
+      colors.push(tmp.r, tmp.g, tmp.b);
+    }
+  }
+
+  for (let r = 0; r < vSegs; r++) {
+    for (let c = 0; c < uSegs; c++) {
+      const a = r * (uSegs + 1) + c;
+      const b = a + 1;
+      const cIdx = a + uSegs + 1;
+      const d = cIdx + 1;
+      indices.push(a, b, d, a, d, cIdx);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createMohawkTuftGeometry(opts: {
+  pts: THREE.Vector3[];
+  hw: number;
+  hd: number;
+  rootColor: number;
+  midColor: number;
+  tipColor: number;
+  taperBase?: number;
+  tipMin?: number;
+  segs?: number;
+  ringSegs?: number;
+}): THREE.BufferGeometry {
+  const {
+    pts,
+    hw,
+    hd,
+    rootColor,
+    midColor,
+    tipColor,
+    taperBase = 0.88,
+    tipMin = 0.035,
+    segs = 20,
+    ringSegs = 12,
+  } = opts;
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const cRoot = new THREE.Color(rootColor);
+  const cMid = new THREE.Color(midColor);
+  const cTip = new THREE.Color(tipColor);
+  const tmp = new THREE.Color();
+  const refRight = new THREE.Vector3(1, 0, 0);
+
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const pt = curve.getPoint(t);
+    const T = curve.getTangent(t).normalize();
+
+    const sideDir = refRight.clone().addScaledVector(T, -refRight.dot(T));
+    if (sideDir.lengthSq() < 1e-6) sideDir.set(1, 0, 0);
+    else sideDir.normalize();
+    const spineDir = new THREE.Vector3().crossVectors(T, sideDir).normalize();
+
+    // Full root-to-mid body tapering smoothly to a styled spike or soft rounded crop tip
+    const bodyTaper =
+      t < 0.25
+        ? THREE.MathUtils.lerp(taperBase, 1.0, THREE.MathUtils.smoothstep(t, 0.0, 0.25))
+        : Math.pow(Math.max(tipMin, 1.0 - Math.pow((t - 0.25) / 0.75, 1.35)), 0.72);
+    const rx = hw * bodyTaper;
+    const rz = hd * bodyTaper;
+
+    if (t < 0.55) {
+      tmp.copy(cRoot).lerp(cMid, THREE.MathUtils.smoothstep(t, 0.2, 0.55));
+    } else {
+      tmp.copy(cMid).lerp(cTip, THREE.MathUtils.smoothstep(t, 0.55, 0.94));
+    }
+
+    for (let j = 0; j <= ringSegs; j++) {
+      const ang = (j / ringSegs) * Math.PI * 2;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      // Slight sculpted ridge almond profile (sharper side edges, fuller spine)
+      const sx = Math.sign(ca) * Math.pow(Math.abs(ca), 1.15) * rx;
+      const sz = Math.sign(sa) * Math.pow(Math.abs(sa), 0.9) * rz;
+      positions.push(
+        pt.x + sideDir.x * sx + spineDir.x * sz,
+        pt.y + sideDir.y * sx + spineDir.y * sz,
+        pt.z + sideDir.z * sx + spineDir.z * sz,
+      );
+      colors.push(tmp.r, tmp.g, tmp.b);
+      uvs.push(t, j / ringSegs);
+    }
+  }
+
+  for (let i = 0; i < segs; i++) {
+    for (let j = 0; j < ringSegs; j++) {
+      const a = i * (ringSegs + 1) + j;
+      const b = a + 1;
+      const c = a + ringSegs + 1;
+      const d = c + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  // Cap the tip cleanly
+  const tipPt = curve.getPoint(1);
+  const tipTan = curve.getTangent(1).normalize();
+  const tipCenterIdx = positions.length / 3;
+  positions.push(tipPt.x + tipTan.x * 0.006, tipPt.y + tipTan.y * 0.006, tipPt.z + tipTan.z * 0.006);
+  colors.push(cTip.r, cTip.g, cTip.b);
+  uvs.push(1, 0.5);
+  const lastRow = segs * (ringSegs + 1);
+  for (let j = 0; j < ringSegs; j++) {
+    indices.push(lastRow + j, lastRow + j + 1, tipCenterIdx);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
   const { root, trackGeo, trackMat, sharedFaceMats } = opts;
 
   const { matSkin, matSkinDark, matBlush } = createSkinMat(opts, 0xe8b896, 0xce906b, 0xf0857c);
-  const matHair = createHairMat(opts, 0x1e2329, 0.5);
-  const matHairFade = createHairMat(opts, 0x353e4b, 0.62);
-  const matHairTip = createHairMat(opts, 0x38784e, 0.44);
+  const matHairVertex = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      normalMap: opts.surfaceMaps.hair.normalMap,
+      normalScale: new THREE.Vector2(0.055, 0.055),
+      roughness: 0.48,
+      metalness: 0.04,
+      clearcoat: 0.16,
+      clearcoatRoughness: 0.48,
+      flatShading: false,
+      envMapIntensity: 0.62,
+    }),
+  );
+  const matHair = createHairMat(opts, 0x1b2027, 0.48);
   const matShirt = createSoftFabricMat(opts, 0x3da358, 'fabric');
   const matShirtDark = createSoftFabricMat(opts, 0x1e5c30, 'fabric');
   const matShirtStripe = createSoftFabricMat(opts, 0xe2f5d3, 'fabric');
-  const matShorts = createSoftFabricMat(opts, 0x3c4857, 'denim');
-  const matShortsDark = createSoftFabricMat(opts, 0x222b36, 'denim');
+  const matShorts = createSoftFabricMat(opts, 0x3b4d63, 'denim');
+  const matShortsDark = createSoftFabricMat(opts, 0x222e3d, 'denim');
+  const matShortsInner = createSoftFabricMat(opts, 0x141a23, 'fabric', { roughness: 0.96, sheen: 0 });
   const matSandalGreen = createSoftFabricMat(opts, 0x309e50, 'rubber');
   const matSandalSole = createSoftFabricMat(opts, 0x185228, 'rubber');
   const matSandalStrap = createSoftFabricMat(opts, 0x6ae088, 'rubber');
@@ -326,13 +519,15 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
   hipsGroup.position.set(0, 1.38, 0);
   root.add(hipsGroup);
 
+  // Smooth contoured denim shorts pelvis enclosing hip joints cleanly (no thigh poke-through)
   const pelvisGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.135, rx: 0.145, rz: 0.112, zOff: -0.008 },
-        { y: -0.075, rx: 0.258, rz: 0.162, zOff: -0.012 },
-        { y: 0.02, rx: 0.285, rz: 0.172, zOff: -0.008 },
-        { y: 0.13, rx: 0.278, rz: 0.164, zOff: 0.004 },
+        { y: -0.125, rx: 0.142, rz: 0.12, zOff: -0.004 },
+        { y: -0.065, rx: 0.258, rz: 0.156, zOff: -0.006 },
+        { y: 0.015, rx: 0.284, rz: 0.17, zOff: -0.005 },
+        { y: 0.088, rx: 0.27, rz: 0.16, zOff: 0.004 },
+        { y: 0.132, rx: 0.236, rz: 0.138, zOff: 0.004 },
       ],
       32,
     ),
@@ -342,27 +537,73 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
   pelvisMesh.receiveShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  const waistBandGeo = trackGeo(new THREE.TorusGeometry(0.282, 0.022, 10, 32));
+  // Denim waistband positioned cleanly beneath t-shirt hem
+  const waistBandGeo = trackGeo(new THREE.TorusGeometry(0.276, 0.019, 10, 32));
   waistBandGeo.rotateX(Math.PI / 2);
-  waistBandGeo.scale(1.0, 1.06, 0.59);
+  waistBandGeo.scale(1.0, 1.0, 0.59);
   const waistBand = new THREE.Mesh(waistBandGeo, matShortsDark);
-  waistBand.position.set(0, 0.11, 0.004);
+  waistBand.position.set(0, 0.082, 0.003);
+  waistBand.castShadow = true;
   hipsGroup.add(waistBand);
 
-  // Cream drawstring ties
+  // Cream drawstring ties emerging cleanly from front center of waistband below shirt hem
   ([-1, 1] as const).forEach((s) => {
     const c = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(s * 0.025, 0.105, 0.174),
-      new THREE.Vector3(s * 0.036, 0.055, 0.184),
-      new THREE.Vector3(s * 0.042, 0.008, 0.178),
+      new THREE.Vector3(s * 0.018, 0.088, 0.186),
+      new THREE.Vector3(s * 0.032, 0.046, 0.192),
+      new THREE.Vector3(s * 0.038, -0.01, 0.178),
     ]);
-    const cord = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(c, 12, 0.008, 8, false)), matShirtStripe);
+    const cord = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(c, 14, 0.0075, 8, false)), matShirtStripe);
+    cord.castShadow = true;
     hipsGroup.add(cord);
   });
 
-  // Slim youth torso
+  // Subtle curved front fly seam + front slant pocket trims
+  const flyCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.012, 0.072, 0.168),
+    new THREE.Vector3(0.012, 0.01, 0.168),
+    new THREE.Vector3(0.0, -0.035, 0.156),
+  ]);
+  hipsGroup.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(flyCurve, 12, 0.0065, 8, false)), matShortsDark));
+
+  ([-1, 1] as const).forEach((side) => {
+    const pocketCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.165, 0.075, 0.132),
+      new THREE.Vector3(side * 0.228, 0.042, 0.098),
+      new THREE.Vector3(side * 0.268, 0.0, 0.048),
+    ]);
+    hipsGroup.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(pocketCurve, 12, 0.007, 8, false)), matShortsDark));
+  });
+
+  // Back denim patch pockets on pelvis
+  const backPocketShape = new THREE.Shape();
+  backPocketShape.moveTo(-0.062, 0.048);
+  backPocketShape.lineTo(0.062, 0.048);
+  backPocketShape.lineTo(0.058, -0.03);
+  backPocketShape.quadraticCurveTo(0, -0.062, -0.058, -0.03);
+  backPocketShape.closePath();
+  const backPocketGeo = trackGeo(
+    new THREE.ExtrudeGeometry(backPocketShape, {
+      depth: 0.014,
+      bevelEnabled: true,
+      bevelThickness: 0.005,
+      bevelSize: 0.005,
+      bevelSegments: 2,
+    }),
+  );
+  backPocketGeo.translate(0, 0, -0.007);
+  backPocketGeo.rotateX(0.14);
+  ([-1, 1] as const).forEach((side) => {
+    const bp = new THREE.Mesh(backPocketGeo, matShortsDark);
+    bp.position.set(side * 0.12, 0.015, -0.153);
+    bp.rotation.y = Math.PI - side * 0.28;
+    hipsGroup.add(bp);
+  });
+
+  // Slim youth torso with inward lower tuck so spine tilt/twist never opens a waist gap
   const TORSO: readonly TorsoLevel[] = [
-    [0.0, 0.278, 0.165, 2.15, 0.004],
+    [-0.045, 0.244, 0.144, 2.15, 0.002],
+    [0.015, 0.278, 0.166, 2.15, 0.004],
     [0.14, 0.268, 0.16, 2.12, 0.008],
     [0.32, 0.288, 0.172, 2.08, 0.005],
     [0.48, 0.312, 0.182, 2.04, 0.0],
@@ -389,11 +630,11 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
   const subBand = new THREE.Mesh(trackGeo(createTorsoBandGeometry(TORSO, 0.33, 0.365, 0.004, 36)), matShirtDark);
   torsoGroup.add(subBand);
 
-  const hemRingGeo = trackGeo(new THREE.TorusGeometry(0.284, 0.015, 10, 32));
+  const hemRingGeo = trackGeo(new THREE.TorusGeometry(0.28, 0.014, 10, 32));
   hemRingGeo.rotateX(Math.PI / 2);
   hemRingGeo.scale(1.0, 1.0, 0.6);
   const hemRing = new THREE.Mesh(hemRingGeo, matShirtDark);
-  hemRing.position.set(0, 0.018, 0.004);
+  hemRing.position.set(0, 0.028, 0.004);
   torsoGroup.add(hemRing);
 
   const collarGeo = trackGeo(new THREE.TorusGeometry(0.135, 0.019, 12, 32));
@@ -443,58 +684,183 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
 
   buildSmoothEars({ headGroup, trackGeo, matSkin, matSkinDark, xPos: 0.285 });
 
-  // Neat fade hair cap + sculpted punk mohawk locks!
+  // Tapered skin-fade hair cap + sculpted layered green-tipped punk mohawk (zero raw cones!)
   const hairGroup = new THREE.Group();
+  hairGroup.name = 'DekDunPunkMohawk';
   hairGroup.position.set(0, 0.36, 0);
   headGroup.add(hairGroup);
 
-  const hairCap = new THREE.Mesh(
-    trackGeo(
-      createHairCapGeometry(evalDekHead, 0.36, {
-        frontLineNy: 0.5,
-        backLineNy: -0.28,
-        thickness: 0.01,
-        overEarLift: 0.55,
-        crownVertexShade: false,
-      }),
-    ),
-    matHairFade,
-  );
+  const hairCap = new THREE.Mesh(trackGeo(createDekDunFadeCapGeometry(evalDekHead, 0.36)), matHairVertex);
   hairCap.castShadow = true;
+  hairCap.receiveShadow = true;
   hairGroup.add(hairCap);
 
-  // Sculpted punk mohawk crest running front-to-back with green-tinted front spikes
-  const mohawkMain = new THREE.Mesh(
+  // Continuous central mohawk ridge base hugging the top of the skull from forehead to nape
+  const mohawkBase = new THREE.Mesh(
     trackGeo(
-      createSculptedHairLockGeometry(evalDekHead, [
-        { theta: 0, v: 0.16, lift: 0.032, fwd: 0.04, w: 0.056, h: 0.042 },
-        { theta: 0, v: 0.45, lift: 0.085, fwd: 0.015, w: 0.064, h: 0.054 },
-        { theta: 0, v: 0.85, lift: 0.095, w: 0.062, h: 0.052 },
-        { theta: Math.PI, v: 0.65, lift: 0.075, w: 0.054, h: 0.044 },
-        { theta: Math.PI, v: 0.25, lift: 0.035, w: 0.042, h: 0.028 },
-      ]),
+      createMohawkTuftGeometry({
+        pts: [
+          new THREE.Vector3(0, 0.165, 0.295),
+          new THREE.Vector3(0, 0.278, 0.228),
+          new THREE.Vector3(0, 0.368, 0.075),
+          new THREE.Vector3(0, 0.376, -0.075),
+          new THREE.Vector3(0, 0.305, -0.225),
+          new THREE.Vector3(0, 0.145, -0.325),
+          new THREE.Vector3(0, -0.04, -0.345),
+        ],
+        hw: 0.068,
+        hd: 0.042,
+        rootColor: 0x161b21,
+        midColor: 0x1b2129,
+        tipColor: 0x181d24,
+        taperBase: 0.72,
+      }),
     ),
-    matHair,
+    matHairVertex,
   );
-  mohawkMain.castShadow = true;
-  hairGroup.add(mohawkMain);
+  mohawkBase.castShadow = true;
+  hairGroup.add(mohawkBase);
 
-  // 4 sculpted spiky punk crest tips along top
-  const spikeSpecs = [
-    { z: 0.14, y: 0.40, h: 0.15, tilt: 0.42, tip: true },
-    { z: 0.04, y: 0.43, h: 0.18, tilt: 0.24, tip: true },
-    { z: -0.07, y: 0.42, h: 0.16, tilt: 0.06, tip: false },
-    { z: -0.17, y: 0.37, h: 0.12, tilt: -0.16, tip: false },
+  // 6 overlapping sculpted spiky mohawk tufts (dark roots -> emerald-green tips on front/crown)
+  const mohawkTufts = [
+    // Front hairline upward quiff
+    {
+      pts: [
+        new THREE.Vector3(0, 0.175, 0.275),
+        new THREE.Vector3(0, 0.28, 0.322),
+        new THREE.Vector3(0, 0.382, 0.308),
+      ],
+      hw: 0.044,
+      hd: 0.052,
+      rootColor: 0x171c22,
+      midColor: 0x265439,
+      tipColor: 0x45a366,
+    },
+    // Tall front-crown punk spike
+    {
+      pts: [
+        new THREE.Vector3(0, 0.255, 0.21),
+        new THREE.Vector3(0, 0.398, 0.215),
+        new THREE.Vector3(0, 0.502, 0.19),
+      ],
+      hw: 0.052,
+      hd: 0.064,
+      rootColor: 0x171c22,
+      midColor: 0x275b3c,
+      tipColor: 0x47a869,
+    },
+    // Central peak crown spike
+    {
+      pts: [
+        new THREE.Vector3(0, 0.315, 0.088),
+        new THREE.Vector3(0, 0.448, 0.072),
+        new THREE.Vector3(0, 0.532, 0.035),
+      ],
+      hw: 0.056,
+      hd: 0.068,
+      rootColor: 0x171c22,
+      midColor: 0x244f36,
+      tipColor: 0x3b915a,
+    },
+    // Mid-back crown spike
+    {
+      pts: [
+        new THREE.Vector3(0, 0.322, -0.042),
+        new THREE.Vector3(0, 0.432, -0.082),
+        new THREE.Vector3(0, 0.488, -0.138),
+      ],
+      hw: 0.052,
+      hd: 0.064,
+      rootColor: 0x171c22,
+      midColor: 0x1f362c,
+      tipColor: 0x2d6644,
+    },
+    // Upper occiput back sweep
+    {
+      pts: [
+        new THREE.Vector3(0, 0.262, -0.182),
+        new THREE.Vector3(0, 0.338, -0.252),
+        new THREE.Vector3(0, 0.362, -0.322),
+      ],
+      hw: 0.046,
+      hd: 0.054,
+      rootColor: 0x171c22,
+      midColor: 0x1d242b,
+      tipColor: 0x26323a,
+    },
+    // Tapered rear nape crest tail
+    {
+      pts: [
+        new THREE.Vector3(0, 0.135, -0.28),
+        new THREE.Vector3(0, 0.172, -0.352),
+        new THREE.Vector3(0, 0.162, -0.412),
+      ],
+      hw: 0.038,
+      hd: 0.045,
+      rootColor: 0x171c22,
+      midColor: 0x1c2229,
+      tipColor: 0x222932,
+    },
   ];
-  for (const sp of spikeSpecs) {
-    const spikeGeo = trackGeo(new THREE.ConeGeometry(0.062, sp.h, 16));
-    spikeGeo.scale(0.82, 1, 1.15);
-    const spike = new THREE.Mesh(spikeGeo, sp.tip ? matHairTip : matHair);
-    spike.position.set(0, sp.y, sp.z);
-    spike.rotation.x = sp.tilt;
-    spike.castShadow = true;
-    hairGroup.add(spike);
+
+  for (const tuft of mohawkTufts) {
+    const mesh = new THREE.Mesh(trackGeo(createMohawkTuftGeometry(tuft)), matHairVertex);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    hairGroup.add(mesh);
   }
+
+  // Flanking layered side-crest tufts + neat short temple sideburns
+  ([-1, 1] as const).forEach((side) => {
+    const sideCrest = new THREE.Mesh(
+      trackGeo(
+        createMohawkTuftGeometry({
+          pts: [
+            new THREE.Vector3(side * 0.042, 0.255, 0.195),
+            new THREE.Vector3(side * 0.048, 0.355, 0.125),
+            new THREE.Vector3(side * 0.034, 0.418, 0.055),
+          ],
+          hw: 0.032,
+          hd: 0.042,
+          rootColor: 0x171c22,
+          midColor: 0x1e2829,
+          tipColor: 0x2c563d,
+        }),
+      ),
+      matHairVertex,
+    );
+    sideCrest.castShadow = true;
+    hairGroup.add(sideCrest);
+
+    const sideRear = new THREE.Mesh(
+      trackGeo(
+        createMohawkTuftGeometry({
+          pts: [
+            new THREE.Vector3(side * 0.04, 0.288, -0.035),
+            new THREE.Vector3(side * 0.044, 0.348, -0.115),
+            new THREE.Vector3(side * 0.03, 0.362, -0.2),
+          ],
+          hw: 0.03,
+          hd: 0.038,
+          rootColor: 0x171c22,
+          midColor: 0x1d232b,
+          tipColor: 0x232a34,
+        }),
+      ),
+      matHairVertex,
+    );
+    sideRear.castShadow = true;
+    hairGroup.add(sideRear);
+
+    // Neat short boy sideburn in front of ear
+    const sbCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.274, 0.11, 0.088),
+      new THREE.Vector3(side * 0.285, 0.065, 0.072),
+      new THREE.Vector3(side * 0.282, 0.025, 0.052),
+    ]);
+    const sbMesh = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(sbCurve, 10, 0.012, 8, false)), matHair);
+    hairGroup.add(sbMesh);
+  });
 
   const face = buildSculptedFace({
     headGroup,
@@ -573,18 +939,43 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
     return { shoulderGroup, elbowGroup, shoulderY: 0.54 };
   };
 
-  // Legs: shorts + bare calves + BACKWARDS GREEN FLIP-FLOPS!
+  // Legs: contoured denim shorts + folded cuff + inner leg opening + bare calves + BACKWARDS GREEN FLIP-FLOPS!
   const thighShortGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.34, rx: 0.114, rz: 0.118 },
-        { y: -0.15, rx: 0.126, rz: 0.132 },
-        { y: 0.04, rx: 0.128, rz: 0.134 },
-        { y: 0.09, rx: 0.112, rz: 0.118 },
+        { y: -0.35, rx: 0.115, rz: 0.12 },
+        { y: -0.2, rx: 0.12, rz: 0.125 },
+        { y: -0.06, rx: 0.122, rz: 0.128 },
+        { y: 0.02, rx: 0.118, rz: 0.124 },
+        { y: 0.07, rx: 0.096, rz: 0.1 },
       ],
-      22,
+      24,
     ),
   );
+  const shortHemGeo = trackGeo(new THREE.TorusGeometry(0.116, 0.015, 10, 26));
+  shortHemGeo.rotateX(Math.PI / 2);
+  shortHemGeo.scale(1.0, 1.0, 1.043);
+  const shortInnerGeo = trackGeo(new THREE.CylinderGeometry(0.112, 0.112, 0.014, 24));
+  shortInnerGeo.scale(1.0, 1.0, 1.043);
+
+  const sideCargoShape = new THREE.Shape();
+  sideCargoShape.moveTo(-0.056, 0.068);
+  sideCargoShape.lineTo(0.056, 0.068);
+  sideCargoShape.lineTo(0.052, -0.068);
+  sideCargoShape.lineTo(-0.052, -0.068);
+  sideCargoShape.closePath();
+  const sideCargoGeo = trackGeo(
+    new THREE.ExtrudeGeometry(sideCargoShape, {
+      depth: 0.016,
+      bevelEnabled: true,
+      bevelThickness: 0.006,
+      bevelSize: 0.006,
+      bevelSegments: 2,
+    }),
+  );
+  sideCargoGeo.translate(0, 0, -0.008);
+  sideCargoGeo.rotateY(Math.PI / 2);
+
   const bareThighGeo = trackGeo(
     createContouredLimbGeometry(
       [
@@ -627,13 +1018,22 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
 
     const thighShort = new THREE.Mesh(thighShortGeo, matShorts);
     thighShort.castShadow = true;
+    thighShort.receiveShadow = true;
     hipJoint.add(thighShort);
 
-    const shortHemGeo = trackGeo(new THREE.TorusGeometry(0.114, 0.014, 8, 22));
-    shortHemGeo.rotateX(Math.PI / 2);
     const shortHem = new THREE.Mesh(shortHemGeo, matShortsDark);
-    shortHem.position.y = -0.335;
+    shortHem.position.y = -0.345;
+    shortHem.castShadow = true;
     hipJoint.add(shortHem);
+
+    const shortInner = new THREE.Mesh(shortInnerGeo, matShortsInner);
+    shortInner.position.y = -0.346;
+    hipJoint.add(shortInner);
+
+    const sidePocket = new THREE.Mesh(sideCargoGeo, matShortsDark);
+    sidePocket.position.set(side * 0.118, -0.2, 0);
+    sidePocket.castShadow = true;
+    hipJoint.add(sidePocket);
 
     const bareThigh = new THREE.Mesh(bareThighGeo, matSkin);
     bareThigh.castShadow = true;
@@ -782,7 +1182,8 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
         { y: -0.175, rx: 0.19, rz: 0.148, zOff: -0.01 },
         { y: -0.06, rx: 0.395, rz: 0.23, zOff: -0.018 },
         { y: 0.06, rx: 0.405, rz: 0.226, zOff: -0.01 },
-        { y: 0.19, rx: 0.388, rz: 0.214, zOff: 0.004 },
+        { y: 0.105, rx: 0.394, rz: 0.218, zOff: 0.002 },
+        { y: 0.16, rx: 0.348, rz: 0.192, zOff: 0.004 },
       ],
       32,
     ),
@@ -792,15 +1193,16 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   pelvisMesh.receiveShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  const beltGeo = trackGeo(new THREE.TorusGeometry(0.396, 0.025, 10, 32));
+  const beltGeo = trackGeo(new THREE.TorusGeometry(0.396, 0.022, 10, 32));
   beltGeo.rotateX(Math.PI / 2);
-  beltGeo.scale(1.0, 1.08, 0.565);
+  beltGeo.scale(1.0, 1.06, 0.565);
   const belt = new THREE.Mesh(beltGeo, matOvershirtDark);
-  belt.position.set(0, 0.12, 0.004);
+  belt.position.set(0, 0.092, 0.004);
   hipsGroup.add(belt);
 
   const TORSO: readonly TorsoLevel[] = [
-    [0.0, 0.405, 0.225, 2.28, 0.005],
+    [-0.035, 0.356, 0.196, 2.28, 0.004],
+    [0.025, 0.405, 0.225, 2.28, 0.005],
     [0.16, 0.415, 0.232, 2.24, 0.014],
     [0.36, 0.445, 0.245, 2.18, 0.008],
     [0.56, 0.482, 0.258, 2.12, -0.002],
@@ -817,12 +1219,13 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   const torsoGroup = new THREE.Group();
   spineGroup.add(torsoGroup);
 
-  // Cream inner tee peeking slightly under overshirt hem
+  // Cream inner tee tucked cleanly above the belt without intersecting it
   const innerTeeHemGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.055, rx: 0.392, rz: 0.218, zOff: 0.004 },
-        { y: 0.025, rx: 0.402, rz: 0.224, zOff: 0.004 },
+        { y: -0.02, rx: 0.358, rz: 0.198, zOff: 0.003 },
+        { y: 0.012, rx: 0.398, rz: 0.221, zOff: 0.004 },
+        { y: 0.04, rx: 0.402, rz: 0.224, zOff: 0.004 },
       ],
       32,
     ),
@@ -1204,36 +1607,350 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   };
 }
 
+interface SarungRingLevel {
+  y: number;
+  rx: number;
+  rz: number;
+  p: number;
+  zOff: number;
+  foldAmp: number;
+  wrapStep: number;
+}
+
+function evalSarungRingPoint(
+  levels: readonly SarungRingLevel[],
+  r: number,
+  a: number,
+  overlapAngle = Math.PI * 0.5 + 0.18,
+): { x: number; y: number; z: number } {
+  const { y, rx, rz, p, zOff, foldAmp, wrapStep } = levels[r];
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const baseX = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / p) * rx;
+  const baseZ = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / p) * rz + zOff;
+
+  // Real front overlapping wrap step (right flap folds neatly over left side)
+  const d = Math.atan2(Math.sin(a - overlapAngle), Math.cos(a - overlapAngle));
+  const approach = THREE.MathUtils.smoothstep(d, -0.56, -0.015);
+  const drop = 1 - THREE.MathUtils.smoothstep(d, -0.015, 0.095);
+  const overlapBump = wrapStep * approach * drop;
+  const drapeWave = foldAmp * (Math.cos(a * 5 - 0.35) * 0.55 + Math.sin(a * 3 + 0.8) * 0.45);
+  const radOffset = overlapBump + drapeWave;
+
+  return {
+    x: baseX + ca * radOffset,
+    y,
+    z: baseZ + sa * radOffset,
+  };
+}
+
+function createSarungOuterGeometry(
+  levels: readonly SarungRingLevel[],
+  segs = 64,
+  overlapAngle = Math.PI * 0.5 + 0.18,
+): THREE.BufferGeometry {
+  const rows = levels.length;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let r = 0; r < rows; r++) {
+    const v = r / (rows - 1);
+    for (let s = 0; s <= segs; s++) {
+      const u = s / segs;
+      const pt = evalSarungRingPoint(levels, r, u * Math.PI * 2, overlapAngle);
+      positions.push(pt.x, pt.y, pt.z);
+      uvs.push(u, v);
+    }
+  }
+
+  for (let r = 0; r < rows - 1; r++) {
+    for (let s = 0; s < segs; s++) {
+      const a = r * (segs + 1) + s;
+      const b = a + 1;
+      const c = a + segs + 1;
+      const d = c + 1;
+      indices.push(a, d, b, a, c, d);
+    }
+  }
+
+  // Cap top tucked inside waist so there is no gap from above
+  const topStart = (rows - 1) * (segs + 1);
+  const topCenterIdx = positions.length / 3;
+  positions.push(0, levels[rows - 1].y, levels[rows - 1].zOff);
+  uvs.push(0.5, 1);
+  for (let s = 0; s < segs; s++) {
+    indices.push(topCenterIdx, topStart + s + 1, topStart + s);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSarungInnerGeometry(
+  levels: readonly SarungRingLevel[],
+  segs = 64,
+  overlapAngle = Math.PI * 0.5 + 0.18,
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const botZOff = levels[0].zOff;
+  const botY = levels[0].y;
+  const innerScale = 0.86;
+
+  // Row 0: bottom hem rim slightly inset to avoid z-fighting outer cloth
+  for (let s = 0; s <= segs; s++) {
+    const u = s / segs;
+    const pt = evalSarungRingPoint(levels, 0, u * Math.PI * 2, overlapAngle);
+    positions.push(pt.x * 0.992, pt.y + 0.002, (pt.z - botZOff) * 0.992 + botZOff);
+    uvs.push(u, 0);
+  }
+  // Row 1: inner tucked fabric sleeve rising cleanly into shadow cavity
+  for (let s = 0; s <= segs; s++) {
+    const u = s / segs;
+    const pt = evalSarungRingPoint(levels, 0, u * Math.PI * 2, overlapAngle);
+    positions.push(pt.x * innerScale, pt.y + 0.17, (pt.z - botZOff) * innerScale + botZOff);
+    uvs.push(u, 1);
+  }
+
+  // Winding points inward/downward so low viewing angles see shadowed cloth interior
+  for (let s = 0; s < segs; s++) {
+    const a = s;
+    const b = s + 1;
+    const c = segs + 1 + s;
+    const d = c + 1;
+    indices.push(a, b, d, a, d, c);
+  }
+
+  const ceilingIdx = positions.length / 3;
+  positions.push(0, botY + 0.21, botZOff);
+  uvs.push(0.5, 1);
+  const innerStart = segs + 1;
+  for (let s = 0; s < segs; s++) {
+    indices.push(ceilingIdx, innerStart + s, innerStart + s + 1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSarungConformalRimGeometry(
+  levels: readonly SarungRingLevel[],
+  ringIdx: number,
+  yOffset: number,
+  tubeRadius: number,
+  radialScale = 1.003,
+  overlapAngle = Math.PI * 0.5 + 0.18,
+): THREE.BufferGeometry {
+  const segs = 64;
+  const zOff = levels[ringIdx].zOff;
+  const pts: THREE.Vector3[] = [];
+  for (let s = 0; s < segs; s++) {
+    const a = (s / segs) * Math.PI * 2;
+    const pt = evalSarungRingPoint(levels, ringIdx, a, overlapAngle);
+    pts.push(new THREE.Vector3(pt.x * radialScale, pt.y + yOffset, (pt.z - zOff) * radialScale + zOff));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true);
+  return new THREE.TubeGeometry(curve, 72, tubeRadius, 10, true);
+}
+
+function createSarungRollGeometry(opts: {
+  centerY: number;
+  rx: number;
+  rz: number;
+  tubeR: number;
+  tubeY: number;
+  zOff: number;
+  p?: number;
+  overlapAngle?: number;
+  uSegs?: number;
+  vSegs?: number;
+}): THREE.BufferGeometry {
+  const {
+    centerY,
+    rx,
+    rz,
+    tubeR,
+    tubeY,
+    zOff,
+    p = 2.18,
+    overlapAngle = Math.PI * 0.5 + 0.2,
+    uSegs = 64,
+    vSegs = 16,
+  } = opts;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let j = 0; j <= vSegs; j++) {
+    const v = j / vSegs;
+    const phi = v * Math.PI * 2;
+    const cPhi = Math.cos(phi);
+    const sPhi = Math.sin(phi);
+    for (let i = 0; i <= uSegs; i++) {
+      const u = i / uSegs;
+      const a = u * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const baseX = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / p) * rx;
+      const baseZ = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / p) * rz + zOff;
+
+      // Natural rolled fabric gather & thicker front overlap tuck
+      const d = Math.atan2(Math.sin(a - overlapAngle), Math.cos(a - overlapAngle));
+      const tuckBulge = Math.exp(-Math.pow(d / 0.34, 2)) * 0.0085;
+      const gather = Math.cos(a * 12) * 0.0028 + Math.sin(a * 7 + 0.4) * 0.0022;
+      const rLocal = tubeR + tuckBulge + gather * Math.max(0.25, cPhi * 0.5 + 0.5);
+      const yLocal = tubeY + tuckBulge * 0.6;
+
+      positions.push(baseX + ca * cPhi * rLocal, centerY + sPhi * yLocal, baseZ + sa * cPhi * rLocal);
+      uvs.push(u, v * 0.28);
+    }
+  }
+
+  for (let j = 0; j < vSegs; j++) {
+    for (let i = 0; i < uSegs; i++) {
+      const a = j * (uSegs + 1) + i;
+      const b = a + 1;
+      const c = a + uSegs + 1;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSarungStrideUpdater(
+  geometries: THREE.BufferGeometry[],
+  topY: number,
+  botY: number,
+): (walkWeight: number, swing: number) => void {
+  const height = Math.max(0.1, topY - botY);
+  const snapshots = geometries.map((geo) => {
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    return {
+      geo,
+      pos,
+      base: Float32Array.from(pos.array as Float32Array),
+    };
+  });
+  let isDeformed = false;
+
+  return (walkWeight: number, swing: number) => {
+    if (walkWeight < 0.002 && !isDeformed) return;
+    const activeWalk = walkWeight < 0.002 ? 0 : walkWeight;
+    const absSwing = Math.abs(swing);
+    const zExpand = activeWalk * (0.2 + absSwing * 0.14);
+    const xExpand = activeWalk * 0.03;
+
+    for (const { pos, base } of snapshots) {
+      const arr = pos.array as Float32Array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const bx = base[i];
+        const by = base[i + 1];
+        const bz = base[i + 2];
+        const t = THREE.MathUtils.clamp((topY - by) / height, 0, 1);
+        const drape = Math.pow(t, 1.32);
+        const sideFactor = THREE.MathUtils.clamp(bx / 0.21, -1, 1);
+        // leftLeg (+X) goes -Z when swing > 0; rightLeg (-X) goes +Z
+        const legPushZ = -sideFactor * swing;
+        arr[i] = bx * (1 + drape * xExpand);
+        arr[i + 1] = by;
+        arr[i + 2] = bz * (1 + drape * zExpand) + drape * activeWalk * (legPushZ * 0.105);
+      }
+      pos.needsUpdate = true;
+    }
+    isDeformed = activeWalk > 0;
+  };
+}
+
 // =========================================================================
 // 6. BUDI (Ustad Aceh — sawo matang, kopiah hitam list emas, kemeja koko
-//    kopi susu, sarung navy-hitam list emas, jam hitam, selop kulit, y = 0.000)
+//    kopi susu, sarung songket Aceh navy-hitam list emas, jam hitam, selop, y = 0.000)
 // =========================================================================
 export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   const { root, trackGeo, trackMat, trackTex, maxAniso, sharedFaceMats } = opts;
 
   const sarungCanvas = document.createElement('canvas');
-  sarungCanvas.width = 256;
-  sarungCanvas.height = 256;
+  sarungCanvas.width = 512;
+  sarungCanvas.height = 512;
   const sc = sarungCanvas.getContext('2d');
   if (sc) {
-    sc.fillStyle = '#14233e';
-    sc.fillRect(0, 0, 256, 256);
-    sc.fillStyle = '#121316';
-    sc.fillRect(0, 0, 256, 62);
-    sc.fillRect(0, 148, 256, 72);
-    sc.fillStyle = '#1c3054';
-    sc.fillRect(0, 62, 256, 12);
-    sc.fillRect(0, 136, 256, 12);
-    sc.fillRect(0, 220, 256, 10);
-    for (let y = 0; y < 256; y += 4) {
-      sc.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.06)';
-      sc.fillRect(0, y, 256, 2);
+    // Rich midnight navy + charcoal woven tenun base
+    sc.fillStyle = '#152540';
+    sc.fillRect(0, 0, 512, 512);
+    sc.fillStyle = '#101218';
+    sc.fillRect(0, 0, 512, 118);
+    sc.fillRect(0, 260, 512, 128);
+    sc.fillStyle = '#1d3257';
+    sc.fillRect(0, 118, 512, 22);
+    sc.fillRect(0, 238, 512, 22);
+    sc.fillRect(0, 388, 512, 22);
+
+    // Subtle vertical dark & indigo woven plaid checks
+    for (let x = 0; x < 512; x += 64) {
+      sc.fillStyle = x % 128 === 0 ? 'rgba(10, 12, 18, 0.34)' : 'rgba(42, 70, 116, 0.18)';
+      sc.fillRect(x, 0, 22, 512);
+      sc.fillStyle = 'rgba(205, 161, 69, 0.22)';
+      sc.fillRect(x + 24, 0, 2, 512);
+    }
+
+    // Horizontal warm gold thin tenun accent lines
+    sc.fillStyle = 'rgba(205, 161, 69, 0.32)';
+    sc.fillRect(0, 138, 512, 3);
+    sc.fillRect(0, 258, 512, 3);
+    sc.fillRect(0, 412, 512, 4);
+
+    // Authentic Aceh Songket lower border band (canvas bottom = hem v = 0)
+    sc.fillStyle = '#0d1016';
+    sc.fillRect(0, 416, 512, 96);
+    sc.fillStyle = '#cfa246';
+    sc.fillRect(0, 420, 512, 5);
+    sc.fillRect(0, 492, 512, 6);
+    sc.strokeStyle = '#cfa246';
+    sc.lineWidth = 3;
+    for (let x = 0; x < 512; x += 32) {
+      sc.beginPath();
+      sc.moveTo(x + 16, 430);
+      sc.lineTo(x + 28, 456);
+      sc.lineTo(x + 16, 482);
+      sc.lineTo(x + 4, 456);
+      sc.closePath();
+      sc.stroke();
+      sc.fillStyle = '#e0b860';
+      sc.beginPath();
+      sc.arc(x + 16, 456, 3.5, 0, Math.PI * 2);
+      sc.fill();
+    }
+
+    // Fine linen warp/weft grain across entire cloth
+    for (let y = 0; y < 512; y += 4) {
+      sc.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.07)';
+      sc.fillRect(0, y, 512, 2);
+    }
+    for (let x = 0; x < 512; x += 4) {
+      sc.fillStyle = x % 8 === 0 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.05)';
+      sc.fillRect(x, 0, 2, 512);
     }
   }
   const sarungTex = trackTex(new THREE.CanvasTexture(sarungCanvas));
   sarungTex.colorSpace = THREE.SRGBColorSpace;
   sarungTex.wrapS = THREE.RepeatWrapping;
-  sarungTex.wrapT = THREE.RepeatWrapping;
+  sarungTex.wrapT = THREE.ClampToEdgeWrapping;
   sarungTex.anisotropy = maxAniso;
 
   const { matSkin, matSkinDark, matBlush } = createSkinMat(opts, 0xb8825a, 0x9c6b48, 0xd67c6a);
@@ -1243,6 +1960,7 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   const matShirt = createSoftFabricMat(opts, 0xd8bfa3, 'fabric');
   const matShirtDark = createSoftFabricMat(opts, 0xb99d7e, 'fabric');
   const matSarung = createSoftFabricMat(opts, 0xffffff, 'fabric', { map: sarungTex });
+  const matSarungInner = createSoftFabricMat(opts, 0x0b0e14, 'fabric', { roughness: 0.96, sheen: 0 });
   const matSandal = createSoftFabricMat(opts, 0x3a251b, 'rubber');
   const matSandalSole = createSoftFabricMat(opts, 0x1e1511, 'rubber');
   const matWatch = trackMat(new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.36, metalness: 0.48 }));
@@ -1256,41 +1974,58 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   hipsGroup.position.set(0, 1.72, 0);
   root.add(hipsGroup);
 
+  // Subtle internal hip liner hidden cleanly beneath koko & sarung
   const pelvisMesh = new THREE.Mesh(
     trackGeo(
       createContouredLimbGeometry(
         [
-          { y: -0.16, rx: 0.185, rz: 0.14, zOff: -0.008 },
-          { y: -0.02, rx: 0.348, rz: 0.202, zOff: -0.014 },
-          { y: 0.12, rx: 0.345, rz: 0.194, zOff: 0.002 },
-          { y: 0.18, rx: 0.336, rz: 0.186, zOff: 0.004 },
+          { y: -0.14, rx: 0.25, rz: 0.15, zOff: -0.004 },
+          { y: 0.02, rx: 0.285, rz: 0.168, zOff: -0.004 },
+          { y: 0.14, rx: 0.28, rz: 0.162, zOff: 0.002 },
         ],
-        32,
+        28,
       ),
     ),
-    matSarung,
+    matSarungInner,
   );
-  pelvisMesh.castShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  // Rolled sarung waist lip + gold Aceh line
-  const rollGeo = trackGeo(new THREE.TorusGeometry(0.348, 0.032, 12, 36));
-  rollGeo.rotateX(Math.PI / 2);
-  rollGeo.scale(1.0, 1.0, 0.575);
-  const roll = new THREE.Mesh(rollGeo, matSarung);
-  roll.position.set(0, 0.115, 0.002);
-  hipsGroup.add(roll);
+  // Single unified Acehnese Songket wrapped sarung (tucked cleanly under koko hem -> ankles)
+  const BUDI_SARUNG_LEVELS: readonly SarungRingLevel[] = [
+    { y: -1.39, rx: 0.342, rz: 0.242, p: 2.16, zOff: -0.006, foldAmp: 0.009, wrapStep: 0.014 },
+    { y: -1.16, rx: 0.344, rz: 0.232, p: 2.18, zOff: -0.006, foldAmp: 0.008, wrapStep: 0.014 },
+    { y: -0.82, rx: 0.348, rz: 0.222, p: 2.2, zOff: -0.006, foldAmp: 0.007, wrapStep: 0.014 },
+    { y: -0.45, rx: 0.352, rz: 0.214, p: 2.22, zOff: -0.006, foldAmp: 0.006, wrapStep: 0.014 },
+    { y: -0.1, rx: 0.35, rz: 0.206, p: 2.22, zOff: -0.004, foldAmp: 0.004, wrapStep: 0.013 },
+    { y: 0.05, rx: 0.342, rz: 0.194, p: 2.22, zOff: 0.002, foldAmp: 0.002, wrapStep: 0.008 },
+    { y: 0.12, rx: 0.328, rz: 0.18, p: 2.22, zOff: 0.004, foldAmp: 0.0, wrapStep: 0.0 },
+    { y: 0.18, rx: 0.312, rz: 0.17, p: 2.22, zOff: 0.004, foldAmp: 0.0, wrapStep: 0.0 },
+  ];
 
-  const goldWaistGeo = trackGeo(new THREE.TorusGeometry(0.354, 0.009, 8, 36));
-  goldWaistGeo.rotateX(Math.PI / 2);
-  goldWaistGeo.scale(1.0, 1.0, 0.575);
-  const goldWaist = new THREE.Mesh(goldWaistGeo, matGold);
-  goldWaist.position.set(0, 0.088, 0.002);
-  hipsGroup.add(goldWaist);
+  const sarungGroup = new THREE.Group();
+  sarungGroup.name = 'BudiSarung';
+  hipsGroup.add(sarungGroup);
 
-  // Tailored kemeja koko torso
+  const sarungOuterGeo = trackGeo(createSarungOuterGeometry(BUDI_SARUNG_LEVELS, 64));
+  const sarungOuter = new THREE.Mesh(sarungOuterGeo, matSarung);
+  sarungOuter.castShadow = true;
+  sarungOuter.receiveShadow = true;
+  sarungGroup.add(sarungOuter);
+
+  const sarungInnerGeo = trackGeo(createSarungInnerGeometry(BUDI_SARUNG_LEVELS, 64));
+  const sarungInner = new THREE.Mesh(sarungInnerGeo, matSarungInner);
+  sarungGroup.add(sarungInner);
+
+  const sarungGoldHemGeo = trackGeo(createSarungConformalRimGeometry(BUDI_SARUNG_LEVELS, 0, 0.022, 0.008, 1.004));
+  const sarungGoldHem = new THREE.Mesh(sarungGoldHemGeo, matGold);
+  sarungGroup.add(sarungGoldHem);
+
+  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungGoldHemGeo], 0.18, -1.39);
+
+  // Tailored kemeja koko torso worn cleanly over upper sarung waist
   const TORSO: readonly TorsoLevel[] = [
-    [0.0, 0.352, 0.198, 2.22, 0.004],
+    [-0.035, 0.326, 0.182, 2.22, 0.004],
+    [0.012, 0.352, 0.198, 2.22, 0.004],
     [0.16, 0.342, 0.192, 2.2, 0.01],
     [0.38, 0.375, 0.21, 2.15, 0.004],
     [0.58, 0.415, 0.228, 2.08, -0.004],
@@ -1316,14 +2051,14 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   hemGeo.rotateX(Math.PI / 2);
   hemGeo.scale(1.0, 1.0, 0.575);
   const hem = new THREE.Mesh(hemGeo, matShirtDark);
-  hem.position.set(0, 0.022, 0.004);
+  hem.position.set(0, 0.025, 0.004);
   torsoGroup.add(hem);
 
   const goldHemGeo = trackGeo(new THREE.TorusGeometry(0.362, 0.007, 8, 36));
   goldHemGeo.rotateX(Math.PI / 2);
   goldHemGeo.scale(1.0, 1.0, 0.575);
   const goldHem = new THREE.Mesh(goldHemGeo, matGold);
-  goldHem.position.set(0, 0.008, 0.004);
+  goldHem.position.set(0, 0.01, 0.004);
   torsoGroup.add(goldHem);
 
   const mandarinCollar = new THREE.Mesh(
@@ -1503,33 +2238,32 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
     return { shoulderGroup, elbowGroup, shoulderY: 0.64 };
   };
 
-  // Smooth articulated sarung legs + gold Aceh hem + bare ankles + leather selop
-  const thighSarungGeo = trackGeo(
+  // Articulated inner legs inside wrapped sarung + exposed lower shins/ankles + leather selop
+  const thighInnerGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.82, rx: 0.148, rz: 0.155 },
-        { y: -0.42, rx: 0.165, rz: 0.175 },
-        { y: 0.02, rx: 0.168, rz: 0.178 },
-        { y: 0.1, rx: 0.14, rz: 0.148 },
+        { y: -0.8, rx: 0.09, rz: 0.095 },
+        { y: -0.4, rx: 0.1, rz: 0.105 },
+        { y: 0.05, rx: 0.102, rz: 0.108 },
       ],
-      24,
+      20,
     ),
   );
-  const calfSarungGeo = trackGeo(
+  const calfUpperGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.6, rx: 0.138, rz: 0.145 },
-        { y: -0.3, rx: 0.144, rz: 0.152 },
-        { y: 0.04, rx: 0.146, rz: 0.154 },
+        { y: -0.46, rx: 0.074, rz: 0.078 },
+        { y: -0.2, rx: 0.084, rz: 0.088 },
+        { y: 0.04, rx: 0.086, rz: 0.09 },
       ],
-      24,
+      18,
     ),
   );
   const ankleSkinGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.74, rx: 0.068, rz: 0.072 },
-        { y: -0.56, rx: 0.074, rz: 0.078 },
+        { y: -0.74, rx: 0.064, rz: 0.068 },
+        { y: -0.42, rx: 0.074, rz: 0.078 },
       ],
       18,
     ),
@@ -1537,25 +2271,16 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
 
   const buildLeg = (side: 1 | -1) => {
     const hipJoint = new THREE.Group();
-    hipJoint.position.set(side * 0.168, -0.04, 0);
+    hipJoint.position.set(side * 0.155, -0.04, 0);
     hipsGroup.add(hipJoint);
 
-    const thigh = new THREE.Mesh(thighSarungGeo, matSarung);
-    thigh.castShadow = true;
-    hipJoint.add(thigh);
+    hipJoint.add(new THREE.Mesh(thighInnerGeo, matSarungInner));
 
     const kneeJoint = new THREE.Group();
     kneeJoint.position.set(0, -0.8, 0);
     hipJoint.add(kneeJoint);
 
-    const calf = new THREE.Mesh(calfSarungGeo, matSarung);
-    calf.castShadow = true;
-    kneeJoint.add(calf);
-
-    const goldBorder = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.14, 0.012, 8, 24)), matGold);
-    goldBorder.rotation.x = Math.PI / 2;
-    goldBorder.position.y = -0.595;
-    kneeJoint.add(goldBorder);
+    kneeJoint.add(new THREE.Mesh(calfUpperGeo, matSarungInner));
 
     const ankleSkin = new THREE.Mesh(ankleSkinGeo, matSkin);
     ankleSkin.castShadow = true;
@@ -1583,6 +2308,7 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
 
   return {
     hipsGroup,
+    updateSarung,
     spineGroup,
     torsoGroup,
     neckGroup,
@@ -1604,37 +2330,51 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
   const { root, trackGeo, trackMat, trackTex, maxAniso, sharedFaceMats } = opts;
 
   const sarungCanvas = document.createElement('canvas');
-  sarungCanvas.width = 256;
-  sarungCanvas.height = 256;
+  sarungCanvas.width = 512;
+  sarungCanvas.height = 512;
   const sc = sarungCanvas.getContext('2d');
   if (sc) {
-    sc.fillStyle = '#244038';
-    sc.fillRect(0, 0, 256, 256);
-    sc.fillStyle = '#182b25';
-    sc.fillRect(0, 0, 256, 40);
-    sc.fillRect(0, 128, 256, 36);
+    // Rich classic Indonesian plaid sarung (forest green, deep pine, warm sienna & cream checks)
+    sc.fillStyle = '#234138';
+    sc.fillRect(0, 0, 512, 512);
+    sc.fillStyle = '#162a23';
+    sc.fillRect(0, 0, 512, 76);
+    sc.fillRect(0, 240, 512, 72);
+    sc.fillRect(0, 444, 512, 68);
     sc.fillStyle = '#6c4932';
-    sc.fillRect(0, 66, 256, 20);
-    sc.fillRect(0, 194, 256, 22);
-    sc.fillStyle = '#d4c39b';
-    sc.fillRect(0, 44, 256, 6);
-    sc.fillRect(0, 92, 256, 4);
-    sc.fillRect(0, 168, 256, 6);
-    sc.fillRect(0, 222, 256, 4);
-    sc.fillStyle = 'rgba(20, 32, 28, 0.55)';
-    sc.fillRect(0, 0, 32, 256);
-    sc.fillRect(128, 0, 32, 256);
-    sc.fillStyle = 'rgba(138, 92, 58, 0.42)';
-    sc.fillRect(68, 0, 18, 256);
-    sc.fillRect(196, 0, 18, 256);
-    sc.fillStyle = 'rgba(222, 208, 172, 0.55)';
-    sc.fillRect(38, 0, 4, 256);
-    sc.fillRect(164, 0, 4, 256);
+    sc.fillRect(0, 128, 512, 42);
+    sc.fillRect(0, 356, 512, 44);
+    sc.fillStyle = '#d6c59d';
+    sc.fillRect(0, 84, 512, 10);
+    sc.fillRect(0, 180, 512, 8);
+    sc.fillRect(0, 320, 512, 10);
+    sc.fillRect(0, 412, 512, 8);
+
+    // Vertical woven plaid checks (symmetrical so repeat wraps seamlessly)
+    for (let x = 0; x < 512; x += 256) {
+      sc.fillStyle = 'rgba(18, 30, 26, 0.56)';
+      sc.fillRect(x, 0, 62, 512);
+      sc.fillStyle = 'rgba(128, 84, 52, 0.44)';
+      sc.fillRect(x + 128, 0, 40, 512);
+      sc.fillStyle = 'rgba(222, 208, 172, 0.58)';
+      sc.fillRect(x + 72, 0, 7, 512);
+      sc.fillRect(x + 180, 0, 5, 512);
+    }
+    // Fine woven thread texture
+    for (let y = 0; y < 512; y += 4) {
+      sc.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.06)';
+      sc.fillRect(0, y, 512, 2);
+    }
+    for (let x = 0; x < 512; x += 4) {
+      sc.fillStyle = x % 8 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.05)';
+      sc.fillRect(x, 0, 2, 512);
+    }
   }
   const sarungTex = trackTex(new THREE.CanvasTexture(sarungCanvas));
   sarungTex.colorSpace = THREE.SRGBColorSpace;
   sarungTex.wrapS = THREE.RepeatWrapping;
   sarungTex.wrapT = THREE.RepeatWrapping;
+  sarungTex.repeat.set(2, 1.35);
   sarungTex.anisotropy = maxAniso;
 
   const singletCanvas = document.createElement('canvas');
@@ -1662,7 +2402,8 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
   const matSinglet = createSoftFabricMat(opts, 0xffffff, 'fabric', { map: singletTex });
   const matSingletTrim = createSoftFabricMat(opts, 0xdfdbd2, 'fabric');
   const matSarung = createSoftFabricMat(opts, 0xffffff, 'fabric', { map: sarungTex });
-  const matSarungFold = createSoftFabricMat(opts, 0x1c312b, 'fabric');
+  const matSarungFold = createSoftFabricMat(opts, 0x1a2e28, 'fabric');
+  const matSarungInner = createSoftFabricMat(opts, 0x0d1714, 'fabric', { roughness: 0.96, sheen: 0 });
   const matGlasses = trackMat(new THREE.MeshStandardMaterial({ color: 0x2b201a, roughness: 0.3, metalness: 0.45 }));
   const matSandal = createSoftFabricMat(opts, 0x472e21, 'rubber');
   const matSandalSole = createSoftFabricMat(opts, 0x211712, 'rubber');
@@ -1680,29 +2421,78 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
     trackGeo(
       createContouredLimbGeometry(
         [
-          { y: -0.155, rx: 0.19, rz: 0.145, zOff: -0.006 },
-          { y: -0.01, rx: 0.365, rz: 0.214, zOff: -0.01 },
-          { y: 0.12, rx: 0.362, rz: 0.206, zOff: 0.006 },
-          { y: 0.18, rx: 0.348, rz: 0.198, zOff: 0.008 },
+          { y: -0.14, rx: 0.255, rz: 0.155, zOff: -0.004 },
+          { y: 0.02, rx: 0.295, rz: 0.175, zOff: 0.0 },
+          { y: 0.14, rx: 0.29, rz: 0.17, zOff: 0.006 },
         ],
-        32,
+        28,
       ),
+    ),
+    matSarungInner,
+  );
+  hipsGroup.add(pelvisMesh);
+
+  // Authentic grandpa rolled plaid sarung waistband (gulungan pinggang) hugging belly cleanly
+  const roll = new THREE.Mesh(
+    trackGeo(
+      createSarungRollGeometry({
+        centerY: 0.126,
+        rx: 0.362,
+        rz: 0.218,
+        tubeR: 0.036,
+        tubeY: 0.038,
+        zOff: 0.011,
+        p: 2.18,
+      }),
     ),
     matSarung,
   );
-  pelvisMesh.castShadow = true;
-  hipsGroup.add(pelvisMesh);
-
-  const roll = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.362, 0.036, 12, 36)), matSarung);
-  roll.rotation.x = Math.PI / 2;
-  roll.scale.set(1.0, 0.58, 1.0);
-  roll.position.set(0, 0.118, 0.006);
+  roll.castShadow = true;
+  roll.receiveShadow = true;
   hipsGroup.add(roll);
 
-  // Relaxed elder torso with slight warm belly contour & bare upper chest U-neck
+  // Subtle folded tuck shadow ring beneath the rolled sarung waist
+  const rollUnderCrease = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.362, 0.009, 8, 40)), matSarungFold);
+  rollUnderCrease.rotation.x = Math.PI / 2;
+  rollUnderCrease.scale.set(1.0, 0.6, 1.0);
+  rollUnderCrease.position.set(0, 0.092, 0.009);
+  hipsGroup.add(rollUnderCrease);
+
+  // Single unified wrapped plaid sarung tube from tucked waist down to bare ankles
+  const NEKDIN_SARUNG_LEVELS: readonly SarungRingLevel[] = [
+    { y: -1.31, rx: 0.35, rz: 0.246, p: 2.14, zOff: -0.006, foldAmp: 0.01, wrapStep: 0.015 },
+    { y: -1.06, rx: 0.354, rz: 0.238, p: 2.16, zOff: -0.006, foldAmp: 0.009, wrapStep: 0.015 },
+    { y: -0.74, rx: 0.358, rz: 0.23, p: 2.18, zOff: -0.006, foldAmp: 0.008, wrapStep: 0.015 },
+    { y: -0.36, rx: 0.364, rz: 0.222, p: 2.2, zOff: -0.005, foldAmp: 0.006, wrapStep: 0.015 },
+    { y: 0.02, rx: 0.364, rz: 0.214, p: 2.2, zOff: 0.002, foldAmp: 0.003, wrapStep: 0.012 },
+    { y: 0.118, rx: 0.348, rz: 0.204, p: 2.2, zOff: 0.008, foldAmp: 0.001, wrapStep: 0.005 },
+  ];
+
+  const sarungGroup = new THREE.Group();
+  sarungGroup.name = 'NekDinSarung';
+  hipsGroup.add(sarungGroup);
+
+  const sarungOuterGeo = trackGeo(createSarungOuterGeometry(NEKDIN_SARUNG_LEVELS, 64));
+  const sarungOuter = new THREE.Mesh(sarungOuterGeo, matSarung);
+  sarungOuter.castShadow = true;
+  sarungOuter.receiveShadow = true;
+  sarungGroup.add(sarungOuter);
+
+  const sarungInnerGeo = trackGeo(createSarungInnerGeometry(NEKDIN_SARUNG_LEVELS, 64));
+  const sarungInner = new THREE.Mesh(sarungInnerGeo, matSarungInner);
+  sarungGroup.add(sarungInner);
+
+  const sarungHemCordGeo = trackGeo(createSarungConformalRimGeometry(NEKDIN_SARUNG_LEVELS, 0, 0.008, 0.009, 1.003));
+  const sarungHemCord = new THREE.Mesh(sarungHemCordGeo, matSarungFold);
+  sarungGroup.add(sarungHemCord);
+
+  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungHemCordGeo], 0.118, -1.31);
+
+  // Relaxed elder torso tucked cleanly inside rolled sarung waist + warm belly contour
   const TORSO: readonly TorsoLevel[] = [
-    [0.0, 0.362, 0.206, 2.2, 0.008],
-    [0.16, 0.376, 0.232, 2.12, 0.024], // warm grandpa belly
+    [-0.045, 0.308, 0.172, 2.18, 0.008],
+    [0.03, 0.332, 0.188, 2.18, 0.011],
+    [0.16, 0.372, 0.228, 2.12, 0.022], // warm grandpa belly
     [0.36, 0.374, 0.222, 2.12, 0.014],
     [0.54, 0.382, 0.214, 2.08, 0.002],
     [0.68, 0.352, 0.196, 2.0, -0.008],
@@ -1888,32 +2678,32 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
     return { shoulderGroup, elbowGroup, shoulderY: 0.61 };
   };
 
-  // Plaid sarung legs + bare ankles + leather selop
-  const thighSarungGeo = trackGeo(
+  // Articulated inner legs inside wrapped plaid sarung + exposed aged lower shins/ankles + leather selop
+  const thighInnerGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.78, rx: 0.156, rz: 0.162 },
-        { y: -0.38, rx: 0.174, rz: 0.182 },
-        { y: 0.08, rx: 0.154, rz: 0.162 },
+        { y: -0.76, rx: 0.092, rz: 0.096 },
+        { y: -0.38, rx: 0.104, rz: 0.11 },
+        { y: 0.06, rx: 0.106, rz: 0.112 },
       ],
-      24,
+      20,
     ),
   );
-  const calfSarungGeo = trackGeo(
+  const calfUpperGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.56, rx: 0.145, rz: 0.152 },
-        { y: -0.28, rx: 0.152, rz: 0.16 },
-        { y: 0.04, rx: 0.154, rz: 0.162 },
+        { y: -0.44, rx: 0.072, rz: 0.076 },
+        { y: -0.2, rx: 0.084, rz: 0.088 },
+        { y: 0.04, rx: 0.086, rz: 0.09 },
       ],
-      24,
+      18,
     ),
   );
   const ankleSkinGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.7, rx: 0.066, rz: 0.07 },
-        { y: -0.52, rx: 0.072, rz: 0.076 },
+        { y: -0.7, rx: 0.062, rz: 0.066 },
+        { y: -0.4, rx: 0.072, rz: 0.076 },
       ],
       18,
     ),
@@ -1921,25 +2711,16 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
 
   const buildLeg = (side: 1 | -1) => {
     const hipJoint = new THREE.Group();
-    hipJoint.position.set(side * 0.175, -0.04, 0);
+    hipJoint.position.set(side * 0.16, -0.04, 0);
     hipsGroup.add(hipJoint);
 
-    const thigh = new THREE.Mesh(thighSarungGeo, matSarung);
-    thigh.castShadow = true;
-    hipJoint.add(thigh);
+    hipJoint.add(new THREE.Mesh(thighInnerGeo, matSarungInner));
 
     const kneeJoint = new THREE.Group();
     kneeJoint.position.set(0, -0.76, 0);
     hipJoint.add(kneeJoint);
 
-    const calf = new THREE.Mesh(calfSarungGeo, matSarung);
-    calf.castShadow = true;
-    kneeJoint.add(calf);
-
-    const fold = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.146, 0.012, 8, 24)), matSarungFold);
-    fold.rotation.x = Math.PI / 2;
-    fold.position.y = -0.555;
-    kneeJoint.add(fold);
+    kneeJoint.add(new THREE.Mesh(calfUpperGeo, matSarungInner));
 
     const ankleSkin = new THREE.Mesh(ankleSkinGeo, matSkin);
     ankleSkin.castShadow = true;
@@ -1966,6 +2747,7 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
 
   return {
     hipsGroup,
+    updateSarung,
     spineGroup,
     torsoGroup,
     neckGroup,
@@ -1977,6 +2759,89 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
     leftLeg: buildLeg(1),
     rightLeg: buildLeg(-1),
   };
+}
+
+function createCekDanFadeCapGeometry(
+  evalHead: (nx: number, ny: number, nz: number, radius?: number) => [number, number, number],
+  radius = 0.36,
+): THREE.BufferGeometry {
+  const uSegs = 64;
+  const vSegs = 28;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const colSkinBlend = new THREE.Color(0x56463d);
+  const colFadeLow = new THREE.Color(0x31343c);
+  const colFadeMid = new THREE.Color(0x202229);
+  const colCrown = new THREE.Color(0x16181e);
+  const colCrestHi = new THREE.Color(0x2b2e37);
+  const tmp = new THREE.Color();
+
+  for (let r = 0; r <= vSegs; r++) {
+    const v = r / vSegs;
+    for (let c = 0; c <= uSegs; c++) {
+      const u = c / uSegs;
+      const theta = u * Math.PI * 2;
+      const wrapped = Math.atan2(Math.sin(theta), Math.cos(theta));
+      const a = Math.abs(wrapped);
+
+      const frontMask = 1 - THREE.MathUtils.smoothstep(a, 0.52, 1.82);
+      let nyBot = THREE.MathUtils.lerp(-0.3, 0.48, frontMask);
+      nyBot -= Math.exp(-Math.pow((a - 1.24) / 0.14, 2)) * 0.18;
+      nyBot += Math.exp(-Math.pow((a - 1.66) / 0.24, 2)) * 0.46;
+      nyBot = THREE.MathUtils.clamp(nyBot, -0.44, 0.64);
+
+      const ny = THREE.MathUtils.lerp(nyBot, 1.0, v);
+      const rHoriz = Math.sqrt(Math.max(0, 1 - ny * ny));
+      const nx = Math.sin(theta) * rHoriz;
+      const nz = Math.cos(theta) * rHoriz;
+      const [bx, by, bz] = evalHead(nx, ny, nz, radius);
+
+      // Smooth skin-fade sides/nape rising seamlessly into a plush, textured rounded cepak-mekar dome
+      const rootBlend = THREE.MathUtils.smoothstep(v, 0.0, 0.14);
+      const crownVolume = THREE.MathUtils.smoothstep(v, 0.24, 0.72);
+      const wave =
+        (Math.sin(theta * 9 + v * 6.5) * 0.55 + Math.cos(theta * 5 - v * 5.0) * 0.45) *
+        crownVolume *
+        0.0055;
+      const baseThick = THREE.MathUtils.lerp(0.004, 0.036, crownVolume) + wave;
+      const thick = THREE.MathUtils.lerp(-0.0025, baseThick, rootBlend);
+      const len = Math.hypot(bx, by, bz) || 1;
+      positions.push(bx + (bx / len) * thick, by + (by / len) * thick, bz + (bz / len) * thick);
+      uvs.push(u * 2, v);
+
+      const fadeT = THREE.MathUtils.smoothstep(v, 0.0, 0.24);
+      const midT = THREE.MathUtils.smoothstep(v, 0.22, 0.58);
+      const crestT = THREE.MathUtils.clamp((wave / 0.0055 + 0.5) * crownVolume * 0.45, 0, 0.45);
+      tmp
+        .copy(colSkinBlend)
+        .lerp(colFadeLow, fadeT)
+        .lerp(colFadeMid, midT)
+        .lerp(colCrown, crownVolume * 0.75)
+        .lerp(colCrestHi, crestT);
+      colors.push(tmp.r, tmp.g, tmp.b);
+    }
+  }
+
+  for (let r = 0; r < vSegs; r++) {
+    for (let c = 0; c < uSegs; c++) {
+      const a = r * (uSegs + 1) + c;
+      const b = a + 1;
+      const cIdx = a + uSegs + 1;
+      const d = cIdx + 1;
+      indices.push(a, b, d, a, d, cIdx);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // =========================================================================
@@ -2058,8 +2923,21 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   };
 
   const { matSkin, matSkinDark, matBlush } = createSkinMat(opts, 0xdfaa86, 0xc48a65, 0xe47e73);
-  const matHair = createHairMat(opts, 0x191a1f, 0.46);
-  const matHairHi = createHairMat(opts, 0x2f323b, 0.42);
+  const matHairVertex = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      normalMap: opts.surfaceMaps.hair.normalMap,
+      normalScale: new THREE.Vector2(0.06, 0.06),
+      roughness: 0.48,
+      metalness: 0.04,
+      clearcoat: 0.14,
+      clearcoatRoughness: 0.5,
+      flatShading: false,
+      envMapIntensity: 0.62,
+    }),
+  );
+  const matHair = createHairMat(opts, 0x1a1c22, 0.48);
   const matJerseyRed = createSoftFabricMat(opts, 0xc82028, 'fabric');
   const matJerseyBlack = createSoftFabricMat(opts, 0x1a1c21, 'fabric');
   const matJerseyWhite = createSoftFabricMat(opts, 0xf4f5f7, 'fabric');
@@ -2077,8 +2955,12 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   });
   const matWatchWhite = trackMat(new THREE.MeshPhysicalMaterial({ color: 0xf7f8fa, roughness: 0.3, clearcoat: 0.3 }));
   const matWatchDial = trackMat(new THREE.MeshStandardMaterial({ color: 0x1b222c, roughness: 0.16, metalness: 0.35 }));
-  const matCargo = createSoftFabricMat(opts, 0x1d1f24, 'denim');
-  const matCargoDark = createSoftFabricMat(opts, 0x111216, 'denim');
+  const matCargo = createSoftFabricMat(opts, 0x282b33, 'denim', {
+    sheen: 0.14,
+    sheenColor: new THREE.Color(0x4b505d),
+    sheenRoughness: 0.86,
+  });
+  const matCargoDark = createSoftFabricMat(opts, 0x181a20, 'denim');
   const matShoeWhite = createSoftFabricMat(opts, 0xf6f7f9, 'rubber');
   const matShoeTrim = createSoftFabricMat(opts, 0xd9dee5, 'rubber');
   const matIris = trackMat(new THREE.MeshPhysicalMaterial({ color: 0x261d17, roughness: 0.12, clearcoat: 1.0, clearcoatRoughness: 0.05 }));
@@ -2091,14 +2973,17 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   hipsGroup.position.set(0, 1.76, 0);
   root.add(hipsGroup);
 
+  // Fuller contoured cargo pelvis enclosing top of thighs cleanly (zero hip-crease poke-through!)
   const pelvisMesh = new THREE.Mesh(
     trackGeo(
       createContouredLimbGeometry(
         [
-          { y: -0.165, rx: 0.165, rz: 0.132, zOff: -0.01 },
-          { y: -0.04, rx: 0.348, rz: 0.204, zOff: -0.02 },
-          { y: 0.12, rx: 0.346, rz: 0.194, zOff: 0.002 },
-          { y: 0.18, rx: 0.336, rz: 0.188, zOff: 0.006 },
+          { y: -0.175, rx: 0.17, rz: 0.14, zOff: -0.008 },
+          { y: -0.11, rx: 0.326, rz: 0.194, zOff: -0.012 },
+          { y: -0.04, rx: 0.354, rz: 0.208, zOff: -0.016 },
+          { y: 0.045, rx: 0.356, rz: 0.202, zOff: -0.008 },
+          { y: 0.1, rx: 0.34, rz: 0.19, zOff: 0.002 },
+          { y: 0.155, rx: 0.294, rz: 0.164, zOff: 0.004 },
         ],
         32,
       ),
@@ -2106,16 +2991,60 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
     matCargo,
   );
   pelvisMesh.castShadow = true;
+  pelvisMesh.receiveShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  const waistBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.344, 0.022, 10, 32)), matCargoDark);
+  const waistBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.344, 0.02, 10, 32)), matCargoDark);
   waistBand.rotation.x = Math.PI / 2;
   waistBand.scale.set(1.0, 0.57, 1.0);
-  waistBand.position.set(0, 0.115, 0.004);
+  waistBand.position.set(0, 0.094, 0.004);
+  waistBand.castShadow = true;
   hipsGroup.add(waistBand);
 
+  // Subtle curved front fly seam, slant pocket trims & back cargo welt pockets
+  const flyCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.014, 0.08, 0.196),
+    new THREE.Vector3(0.014, 0.01, 0.196),
+    new THREE.Vector3(0.0, -0.045, 0.184),
+  ]);
+  hipsGroup.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(flyCurve, 12, 0.007, 8, false)), matCargoDark));
+
+  ([-1, 1] as const).forEach((side) => {
+    const pocketCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.205, 0.084, 0.154),
+      new THREE.Vector3(side * 0.282, 0.046, 0.114),
+      new THREE.Vector3(side * 0.336, 0.0, 0.056),
+    ]);
+    hipsGroup.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(pocketCurve, 12, 0.0075, 8, false)), matCargoDark));
+  });
+
+  const backFlapShape = new THREE.Shape();
+  backFlapShape.moveTo(-0.072, 0.024);
+  backFlapShape.lineTo(0.072, 0.024);
+  backFlapShape.lineTo(0.068, -0.024);
+  backFlapShape.lineTo(-0.068, -0.024);
+  backFlapShape.closePath();
+  const backFlapGeo = trackGeo(
+    new THREE.ExtrudeGeometry(backFlapShape, {
+      depth: 0.012,
+      bevelEnabled: true,
+      bevelThickness: 0.004,
+      bevelSize: 0.004,
+      bevelSegments: 2,
+    }),
+  );
+  backFlapGeo.translate(0, 0, -0.006);
+  backFlapGeo.rotateX(0.1);
+  ([-1, 1] as const).forEach((side) => {
+    const bf = new THREE.Mesh(backFlapGeo, matCargoDark);
+    bf.position.set(side * 0.15, 0.026, -0.202);
+    bf.rotation.y = Math.PI - side * 0.24;
+    hipsGroup.add(bf);
+  });
+
   const TORSO: readonly TorsoLevel[] = [
-    [0.0, 0.345, 0.195, 2.25, 0.004],
+    [-0.045, 0.298, 0.166, 2.25, 0.002],
+    [0.01, 0.346, 0.196, 2.25, 0.004],
     [0.16, 0.336, 0.19, 2.22, 0.011],
     [0.4, 0.38, 0.212, 2.16, 0.004],
     [0.6, 0.436, 0.236, 2.08, -0.005],
@@ -2139,7 +3068,7 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   // Sporty black shoulder yoke + white trim band + conformal front/back jersey prints
   torsoGroup.add(new THREE.Mesh(trackGeo(createTorsoBandGeometry(TORSO, 0.67, 0.83, 0.003, 36)), matJerseyBlack));
   torsoGroup.add(new THREE.Mesh(trackGeo(createTorsoBandGeometry(TORSO, 0.635, 0.67, 0.0035, 36)), matJerseyWhite));
-  torsoGroup.add(new THREE.Mesh(trackGeo(createTorsoBandGeometry(TORSO, 0.0, 0.05, 0.0035, 36)), matJerseyBlack));
+  torsoGroup.add(new THREE.Mesh(trackGeo(createTorsoBandGeometry(TORSO, 0.008, 0.055, 0.0035, 36)), matJerseyBlack));
 
   const frontPrint = new THREE.Mesh(
     trackGeo(createConformalTorsoPanelGeometry(TORSO, 0.27, 0.31, 0.41, true, 0.005, 22, 18)),
@@ -2197,56 +3126,162 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
 
   buildSmoothEars({ headGroup, trackGeo, matSkin, matSkinDark });
 
-  // Cepak Mekar: tight faded sides/back + fluffy volumetric sculpted crown!
+  // Cepak Mekar: tapered skin-fade sides/nape + plush volumetric textured crop crown & fringe
   const hairGroup = new THREE.Group();
+  hairGroup.name = 'CekDanCepakMekarHair';
   hairGroup.position.set(0, 0.36, 0);
   headGroup.add(hairGroup);
 
-  hairGroup.add(
-    new THREE.Mesh(
-      trackGeo(
-        createHairCapGeometry(evalCekHead, 0.36, {
-          frontLineNy: 0.48,
-          backLineNy: -0.26,
-          thickness: 0.01,
-          overEarLift: 0.56,
-          crownVertexShade: false,
-        }),
-      ),
-      matHair,
-    ),
-  );
+  const hairCap = new THREE.Mesh(trackGeo(createCekDanFadeCapGeometry(evalCekHead, 0.36)), matHairVertex);
+  hairCap.castShadow = true;
+  hairCap.receiveShadow = true;
+  hairGroup.add(hairCap);
 
-  const cepakCrownGeo = trackGeo(new THREE.SphereGeometry(0.32, 32, 24));
-  cepakCrownGeo.scale(0.95, 0.52, 0.98);
-  const cepakCrown = new THREE.Mesh(cepakCrownGeo, matHair);
-  cepakCrown.position.set(0, 0.27, -0.01);
-  cepakCrown.castShadow = true;
-  hairGroup.add(cepakCrown);
+  const evalCepakPt = (theta: number, v: number, lift: number, fwd = 0, down = 0) => {
+    const wrapped = Math.atan2(Math.sin(theta), Math.cos(theta));
+    const a = Math.abs(wrapped);
+    const frontMask = 1 - THREE.MathUtils.smoothstep(a, 0.52, 1.82);
+    let nyBot = THREE.MathUtils.lerp(-0.3, 0.48, frontMask);
+    nyBot -= Math.exp(-Math.pow((a - 1.24) / 0.14, 2)) * 0.18;
+    nyBot += Math.exp(-Math.pow((a - 1.66) / 0.24, 2)) * 0.46;
+    nyBot = THREE.MathUtils.clamp(nyBot, -0.44, 0.64);
+    const ny = THREE.MathUtils.lerp(nyBot, 1.0, v);
+    const rHoriz = Math.sqrt(Math.max(0, 1 - ny * ny));
+    const nx = Math.sin(theta) * rHoriz;
+    const nz = Math.cos(theta) * rHoriz;
+    const [bx, by, bz] = evalCekHead(nx, ny, nz, 0.36);
+    const len = Math.hypot(bx, by, bz) || 1;
+    return new THREE.Vector3(
+      bx + (bx / len) * lift,
+      by + (by / len) * lift - down,
+      bz + (bz / len) * lift + fwd,
+    );
+  };
 
-  const puffLocks = [
+  // Sculpted overlapping rounded "cepak mekar" tufts blooming naturally out from crown & crop fringe
+  const cepakTufts = [
+    // Front textured crop fringe (center, left, right)
     {
-      mat: matHairHi,
-      samples: [
-        { theta: -0.35, v: 0.62, lift: 0.055, fwd: 0.02, w: 0.064, h: 0.042 },
-        { theta: 0.0, v: 0.58, lift: 0.072, fwd: 0.032, w: 0.074, h: 0.048 },
-        { theta: 0.38, v: 0.62, lift: 0.055, fwd: 0.02, w: 0.062, h: 0.04 },
-      ],
+      pts: [evalCepakPt(0.02, 0.26, 0.012), evalCepakPt(0.04, 0.14, 0.044, 0.026), evalCepakPt(0.03, 0.05, 0.048, 0.044, 0.012)],
+      hw: 0.056,
+      hd: 0.036,
+      tipColor: 0x333742,
     },
     {
-      mat: matHair,
-      samples: [
-        { theta: -0.55, v: 0.82, lift: 0.052, w: 0.068, h: 0.042 },
-        { theta: 0.05, v: 0.84, lift: 0.068, w: 0.076, h: 0.046 },
-        { theta: 0.6, v: 0.8, lift: 0.05, w: 0.066, h: 0.04 },
-      ],
+      pts: [evalCepakPt(-0.36, 0.24, 0.01), evalCepakPt(-0.42, 0.12, 0.038, 0.02), evalCepakPt(-0.46, 0.04, 0.04, 0.032, 0.01)],
+      hw: 0.048,
+      hd: 0.032,
+      tipColor: 0x2e323c,
+    },
+    {
+      pts: [evalCepakPt(0.38, 0.24, 0.01), evalCepakPt(0.44, 0.12, 0.038, 0.02), evalCepakPt(0.48, 0.04, 0.04, 0.032, 0.01)],
+      hw: 0.048,
+      hd: 0.032,
+      tipColor: 0x2e323c,
+    },
+    // Mid-front rounded "mekar" puffs
+    {
+      pts: [evalCepakPt(-0.14, 0.42, 0.02), evalCepakPt(-0.08, 0.48, 0.056, 0.022), evalCepakPt(0.0, 0.52, 0.068, 0.036)],
+      hw: 0.064,
+      hd: 0.042,
+      tipColor: 0x353945,
+    },
+    {
+      pts: [evalCepakPt(-0.56, 0.44, 0.016), evalCepakPt(-0.62, 0.5, 0.048, 0.012), evalCepakPt(-0.68, 0.54, 0.056, 0.016)],
+      hw: 0.056,
+      hd: 0.038,
+      tipColor: 0x30343e,
+    },
+    {
+      pts: [evalCepakPt(0.56, 0.44, 0.016), evalCepakPt(0.62, 0.5, 0.048, 0.012), evalCepakPt(0.68, 0.54, 0.056, 0.016)],
+      hw: 0.056,
+      hd: 0.038,
+      tipColor: 0x30343e,
+    },
+    // Upper crown voluminous "mekar" locks fanning slightly outward & back
+    {
+      pts: [evalCepakPt(0.0, 0.72, 0.026), evalCepakPt(0.04, 0.84, 0.06, 0.008), evalCepakPt(0.06, 0.92, 0.068, -0.008)],
+      hw: 0.068,
+      hd: 0.046,
+      tipColor: 0x343844,
+    },
+    {
+      pts: [evalCepakPt(-0.74, 0.68, 0.022), evalCepakPt(-0.88, 0.76, 0.052), evalCepakPt(-1.02, 0.8, 0.056)],
+      hw: 0.058,
+      hd: 0.04,
+      tipColor: 0x2d313b,
+    },
+    {
+      pts: [evalCepakPt(0.74, 0.68, 0.022), evalCepakPt(0.88, 0.76, 0.052), evalCepakPt(1.02, 0.8, 0.056)],
+      hw: 0.058,
+      hd: 0.04,
+      tipColor: 0x2d313b,
+    },
+    // Back crown rounded transition locks blending cleanly into upper fade
+    {
+      pts: [evalCepakPt(Math.PI, 0.5, 0.02), evalCepakPt(Math.PI, 0.66, 0.048), evalCepakPt(Math.PI, 0.8, 0.054)],
+      hw: 0.064,
+      hd: 0.042,
+      tipColor: 0x2c303a,
+    },
+    {
+      pts: [evalCepakPt(-2.4, 0.56, 0.02), evalCepakPt(-2.58, 0.68, 0.046), evalCepakPt(-2.74, 0.78, 0.052)],
+      hw: 0.058,
+      hd: 0.04,
+      tipColor: 0x292d36,
+    },
+    {
+      pts: [evalCepakPt(2.4, 0.56, 0.02), evalCepakPt(2.58, 0.68, 0.046), evalCepakPt(2.74, 0.78, 0.052)],
+      hw: 0.058,
+      hd: 0.04,
+      tipColor: 0x292d36,
+    },
+    {
+      pts: [evalCepakPt(-1.4, 0.52, 0.016), evalCepakPt(-1.52, 0.64, 0.04), evalCepakPt(-1.68, 0.74, 0.046)],
+      hw: 0.052,
+      hd: 0.036,
+      tipColor: 0x282c35,
+    },
+    {
+      pts: [evalCepakPt(1.4, 0.52, 0.016), evalCepakPt(1.52, 0.64, 0.04), evalCepakPt(1.68, 0.74, 0.046)],
+      hw: 0.052,
+      hd: 0.036,
+      tipColor: 0x282c35,
     },
   ];
-  for (const lk of puffLocks) {
-    const m = new THREE.Mesh(trackGeo(createSculptedHairLockGeometry(evalCekHead, lk.samples)), lk.mat);
-    m.castShadow = true;
-    hairGroup.add(m);
+
+  for (const tSpec of cepakTufts) {
+    const tuftMesh = new THREE.Mesh(
+      trackGeo(
+        createMohawkTuftGeometry({
+          pts: tSpec.pts,
+          hw: tSpec.hw,
+          hd: tSpec.hd,
+          rootColor: 0x16181e,
+          midColor: 0x22252d,
+          tipColor: tSpec.tipColor,
+          taperBase: 0.86,
+          tipMin: 0.34,
+          segs: 16,
+          ringSegs: 12,
+        }),
+      ),
+      matHairVertex,
+    );
+    tuftMesh.castShadow = true;
+    tuftMesh.receiveShadow = true;
+    hairGroup.add(tuftMesh);
   }
+
+  // Neat tapered temple sideburns in front of both ears
+  ([-1, 1] as const).forEach((side) => {
+    const sbCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.268, 0.115, 0.088),
+      new THREE.Vector3(side * 0.276, 0.068, 0.072),
+      new THREE.Vector3(side * 0.274, 0.024, 0.052),
+    ]);
+    hairGroup.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(sbCurve, 10, 0.011, 8, false)), matHair));
+  });
 
   const face = buildSculptedFace({
     headGroup,
@@ -2343,38 +3378,77 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
     return { shoulderGroup, elbowGroup, shoulderY: 0.65 };
   };
 
-  // Black cargo pants + white sneakers
+  // Black cargo pants (contoured thighs, knee cap articulation, symmetrical outer cargo pockets & cuffs) + white sneakers
   const thighGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.84, rx: 0.112, rz: 0.116, zOff: 0.008 },
-        { y: -0.42, rx: 0.158, rz: 0.168, zOff: 0.014 },
-        { y: -0.08, rx: 0.166, rz: 0.18, zOff: 0.0 },
-        { y: 0.1, rx: 0.136, rz: 0.144, zOff: -0.008 },
+        { y: -0.84, rx: 0.122, rz: 0.126, zOff: 0.008 },
+        { y: -0.62, rx: 0.148, rz: 0.158, zOff: 0.012 },
+        { y: -0.36, rx: 0.162, rz: 0.172, zOff: 0.014 },
+        { y: -0.12, rx: 0.166, rz: 0.178, zOff: 0.0 },
+        { y: 0.02, rx: 0.152, rz: 0.162, zOff: -0.006 },
+        { y: 0.1, rx: 0.132, rz: 0.142, zOff: -0.008 },
       ],
       24,
     ),
   );
+  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.126, 20, 14));
+  kneeCapGeo.scale(1.01, 1.08, 1.06);
+
   const calfGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.76, rx: 0.095, rz: 0.102, zOff: -0.004 },
-        { y: -0.36, rx: 0.126, rz: 0.138, zOff: -0.016 },
-        { y: 0.05, rx: 0.108, rz: 0.112, zOff: 0.008 },
+        { y: -0.775, rx: 0.094, rz: 0.102, zOff: -0.004 },
+        { y: -0.68, rx: 0.102, rz: 0.108, zOff: -0.004 },
+        { y: -0.46, rx: 0.12, rz: 0.13, zOff: -0.01 },
+        { y: -0.24, rx: 0.13, rz: 0.144, zOff: -0.018 },
+        { y: -0.06, rx: 0.126, rz: 0.134, zOff: -0.004 },
+        { y: 0.0, rx: 0.122, rz: 0.126, zOff: 0.004 },
+        { y: 0.055, rx: 0.106, rz: 0.11, zOff: 0.008 },
       ],
       24,
     ),
   );
+  const cuffGeo = trackGeo(new THREE.TorusGeometry(0.105, 0.019, 10, 24));
+  cuffGeo.rotateX(Math.PI / 2);
+  cuffGeo.scale(1.0, 1.0, 1.06);
+
+  // Centered bellows cargo pocket + beveled top pocket flap (symmetrical on both left & right thighs!)
   const pktShape = new THREE.Shape();
-  pktShape.moveTo(-0.075, 0.095);
-  pktShape.lineTo(0.075, 0.095);
-  pktShape.lineTo(0.075, -0.095);
-  pktShape.lineTo(-0.075, -0.095);
+  pktShape.moveTo(-0.072, 0.088);
+  pktShape.lineTo(0.072, 0.088);
+  pktShape.lineTo(0.068, -0.088);
+  pktShape.lineTo(-0.068, -0.088);
   pktShape.closePath();
   const pktGeo = trackGeo(
-    new THREE.ExtrudeGeometry(pktShape, { depth: 0.028, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 3 }),
+    new THREE.ExtrudeGeometry(pktShape, {
+      depth: 0.026,
+      bevelEnabled: true,
+      bevelThickness: 0.009,
+      bevelSize: 0.009,
+      bevelSegments: 3,
+    }),
   );
+  pktGeo.translate(0, 0, -0.013);
   pktGeo.rotateY(Math.PI / 2);
+
+  const pktFlapShape = new THREE.Shape();
+  pktFlapShape.moveTo(-0.076, 0.028);
+  pktFlapShape.lineTo(0.076, 0.028);
+  pktFlapShape.lineTo(0.074, -0.024);
+  pktFlapShape.lineTo(-0.074, -0.024);
+  pktFlapShape.closePath();
+  const pktFlapGeo = trackGeo(
+    new THREE.ExtrudeGeometry(pktFlapShape, {
+      depth: 0.032,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2,
+    }),
+  );
+  pktFlapGeo.translate(0, 0, -0.016);
+  pktFlapGeo.rotateY(Math.PI / 2);
 
   const buildLeg = (side: 1 | -1) => {
     const hipJoint = new THREE.Group();
@@ -2383,11 +3457,23 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
 
     const thigh = new THREE.Mesh(thighGeo, matCargo);
     thigh.castShadow = true;
+    thigh.receiveShadow = true;
     hipJoint.add(thigh);
 
     const pkt = new THREE.Mesh(pktGeo, matCargoDark);
-    pkt.position.set(side * 0.148, -0.4, 0);
+    pkt.position.set(side * 0.156, -0.39, 0.012);
+    pkt.castShadow = true;
     hipJoint.add(pkt);
+
+    const pktFlap = new THREE.Mesh(pktFlapGeo, matCargo);
+    pktFlap.position.set(side * 0.16, -0.302, 0.012);
+    pktFlap.castShadow = true;
+    hipJoint.add(pktFlap);
+
+    const kneeBall = new THREE.Mesh(kneeCapGeo, matCargo);
+    kneeBall.position.set(0, -0.82, 0.008);
+    kneeBall.castShadow = true;
+    hipJoint.add(kneeBall);
 
     const kneeJoint = new THREE.Group();
     kneeJoint.position.set(0, -0.82, 0);
@@ -2395,11 +3481,12 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
 
     const calf = new THREE.Mesh(calfGeo, matCargo);
     calf.castShadow = true;
+    calf.receiveShadow = true;
     kneeJoint.add(calf);
 
-    const cuff = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.102, 0.018, 10, 22)), matCargoDark);
-    cuff.rotation.x = Math.PI / 2;
-    cuff.position.y = -0.69;
+    const cuff = new THREE.Mesh(cuffGeo, matCargoDark);
+    cuff.position.set(0, -0.68, -0.004);
+    cuff.castShadow = true;
     kneeJoint.add(cuff);
 
     const ankleJoint = new THREE.Group();
@@ -2443,37 +3530,84 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   const { root, trackGeo, trackMat, trackTex, maxAniso, sharedFaceMats } = opts;
 
   const batikCanvas = document.createElement('canvas');
-  batikCanvas.width = 256;
-  batikCanvas.height = 256;
+  batikCanvas.width = 512;
+  batikCanvas.height = 512;
   const btc = batikCanvas.getContext('2d');
   if (btc) {
-    btc.fillStyle = '#462b1f';
-    btc.fillRect(0, 0, 256, 256);
-    btc.strokeStyle = 'rgba(196, 148, 86, 0.28)';
-    btc.lineWidth = 6;
-    for (let i = -256; i < 512; i += 32) {
+    // Rich traditional Javanese Batik Sogan (deep espresso brown + warm sienna + cream parang/kawung motif)
+    btc.fillStyle = '#3b2217';
+    btc.fillRect(0, 0, 512, 512);
+
+    // Subtle diagonal parang waves (64px period divides 512 cleanly for seamless wrapS!)
+    btc.strokeStyle = 'rgba(202, 152, 88, 0.24)';
+    btc.lineWidth = 8;
+    for (let i = -512; i < 1024; i += 64) {
       btc.beginPath();
       btc.moveTo(i, 0);
-      btc.lineTo(i + 256, 256);
+      btc.lineTo(i + 512, 512);
       btc.stroke();
     }
-    for (let y = 16; y < 256; y += 32) {
-      for (let x = 16; x < 256; x += 32) {
-        btc.fillStyle = '#2a1810';
+    btc.strokeStyle = 'rgba(24, 13, 8, 0.42)';
+    btc.lineWidth = 5;
+    for (let i = -512; i < 1024; i += 64) {
+      btc.beginPath();
+      btc.moveTo(i + 20, 0);
+      btc.lineTo(i + 532, 512);
+      btc.stroke();
+    }
+
+    // Classic kawung floral medallions
+    for (let y = 32; y < 440; y += 64) {
+      for (let x = 32; x < 512; x += 64) {
+        btc.fillStyle = '#24130c';
         btc.beginPath();
-        btc.arc(x, y, 8, 0, Math.PI * 2);
+        btc.arc(x, y, 14, 0, Math.PI * 2);
         btc.fill();
-        btc.fillStyle = '#c89b5e';
+        btc.fillStyle = '#cfa060';
         btc.beginPath();
-        btc.arc(x, y, 3.2, 0, Math.PI * 2);
+        btc.arc(x, y, 5, 0, Math.PI * 2);
         btc.fill();
+        btc.fillStyle = 'rgba(222, 184, 124, 0.48)';
+        for (let k = 0; k < 4; k++) {
+          const ang = (k * Math.PI) / 2 + Math.PI / 4;
+          btc.beginPath();
+          btc.arc(x + Math.cos(ang) * 11, y + Math.sin(ang) * 11, 2.8, 0, Math.PI * 2);
+          btc.fill();
+        }
       }
+    }
+
+    // Tumpal / border band near lower batik hem (canvas bottom = hem v = 0)
+    btc.fillStyle = '#23130c';
+    btc.fillRect(0, 444, 512, 68);
+    btc.fillStyle = '#cfa060';
+    btc.fillRect(0, 448, 512, 4);
+    btc.fillRect(0, 496, 512, 4);
+    for (let x = 0; x < 512; x += 32) {
+      btc.beginPath();
+      btc.moveTo(x + 16, 456);
+      btc.lineTo(x + 28, 474);
+      btc.lineTo(x + 16, 492);
+      btc.lineTo(x + 4, 474);
+      btc.closePath();
+      btc.fillStyle = '#cfa060';
+      btc.fill();
+    }
+
+    // Fine cotton batik weave texture
+    for (let y = 0; y < 512; y += 4) {
+      btc.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.06)';
+      btc.fillRect(0, y, 512, 2);
+    }
+    for (let x = 0; x < 512; x += 4) {
+      btc.fillStyle = x % 8 === 0 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.045)';
+      btc.fillRect(x, 0, 2, 512);
     }
   }
   const batikTex = trackTex(new THREE.CanvasTexture(batikCanvas));
   batikTex.colorSpace = THREE.SRGBColorSpace;
   batikTex.wrapS = THREE.RepeatWrapping;
-  batikTex.wrapT = THREE.RepeatWrapping;
+  batikTex.wrapT = THREE.ClampToEdgeWrapping;
   batikTex.anisotropy = maxAniso;
 
   const { matSkin, matSkinDark, matBlush } = createSkinMat(opts, 0xc89775, 0xaa7856, 0xdf8278);
@@ -2484,7 +3618,8 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   const matLace = createSoftFabricMat(opts, 0xede1ce, 'fabric');
   const matShawl = createSoftFabricMat(opts, 0xd9c29c, 'fabric');
   const matBatik = createSoftFabricMat(opts, 0xffffff, 'fabric', { map: batikTex });
-  const matBatikDark = createSoftFabricMat(opts, 0x2e1b13, 'fabric');
+  const matBatikDark = createSoftFabricMat(opts, 0x26150e, 'fabric');
+  const matBatikInner = createSoftFabricMat(opts, 0x180e0a, 'fabric', { roughness: 0.96, sheen: 0 });
   const matGlasses = trackMat(new THREE.MeshStandardMaterial({ color: 0x422b1f, roughness: 0.28, metalness: 0.45 }));
   const matBrass = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6b65c, roughness: 0.18, metalness: 0.92, envMapIntensity: 1.3 }));
   const matSandal = createSoftFabricMat(opts, 0x472c21, 'rubber');
@@ -2499,45 +3634,56 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   hipsGroup.position.set(0, 1.58, 0);
   root.add(hipsGroup);
 
+  // Dark inner hip liner hidden cleanly inside batik skirt & kebaya peplum
   const pelvisMesh = new THREE.Mesh(
     trackGeo(
       createContouredLimbGeometry(
         [
-          { y: -0.155, rx: 0.188, rz: 0.144, zOff: -0.008 },
-          { y: 0.0, rx: 0.355, rz: 0.208, zOff: -0.014 },
-          { y: 0.15, rx: 0.335, rz: 0.194, zOff: 0.004 },
+          { y: -0.14, rx: 0.24, rz: 0.145, zOff: -0.006 },
+          { y: 0.02, rx: 0.278, rz: 0.162, zOff: -0.006 },
+          { y: 0.14, rx: 0.268, rz: 0.156, zOff: 0.002 },
         ],
-        32,
+        28,
       ),
     ),
-    matBatik,
+    matBatikInner,
   );
-  pelvisMesh.castShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  // Kebaya peplum skirt + lace trim at waist
-  const peplumMesh = new THREE.Mesh(
-    trackGeo(
-      createContouredLimbGeometry(
-        [
-          { y: -0.05, rx: 0.368, rz: 0.214, zOff: 0.004 },
-          { y: 0.14, rx: 0.338, rz: 0.196, zOff: 0.004 },
-        ],
-        32,
-      ),
-    ),
-    matKebaya,
-  );
-  hipsGroup.add(peplumMesh);
-  const peplumLace = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.368, 0.012, 8, 32)), matLace);
-  peplumLace.rotation.x = Math.PI / 2;
-  peplumLace.scale.set(1.0, 0.58, 1.0);
-  peplumLace.position.set(0, -0.045, 0.004);
-  hipsGroup.add(peplumLace);
+  // Single unified traditional wrapped batik sogan skirt (jarik/kain batik) from tucked waist to ankles
+  const WALIMAH_BATIK_LEVELS: readonly SarungRingLevel[] = [
+    { y: -1.26, rx: 0.34, rz: 0.232, p: 2.14, zOff: -0.008, foldAmp: 0.008, wrapStep: 0.015 },
+    { y: -1.0, rx: 0.344, rz: 0.224, p: 2.16, zOff: -0.008, foldAmp: 0.007, wrapStep: 0.015 },
+    { y: -0.7, rx: 0.348, rz: 0.216, p: 2.18, zOff: -0.008, foldAmp: 0.006, wrapStep: 0.015 },
+    { y: -0.34, rx: 0.352, rz: 0.208, p: 2.18, zOff: -0.008, foldAmp: 0.004, wrapStep: 0.014 },
+    { y: 0.0, rx: 0.338, rz: 0.194, p: 2.18, zOff: -0.006, foldAmp: 0.002, wrapStep: 0.011 },
+    { y: 0.14, rx: 0.302, rz: 0.17, p: 2.18, zOff: 0.002, foldAmp: 0.0, wrapStep: 0.0 },
+  ];
 
-  // Kebaya kutubaru torso with rounded gentle upper-back curve
+  const batikSkirtGroup = new THREE.Group();
+  batikSkirtGroup.name = 'WaLimahBatikSkirt';
+  hipsGroup.add(batikSkirtGroup);
+
+  const batikOuterGeo = trackGeo(createSarungOuterGeometry(WALIMAH_BATIK_LEVELS, 64));
+  const batikOuter = new THREE.Mesh(batikOuterGeo, matBatik);
+  batikOuter.castShadow = true;
+  batikOuter.receiveShadow = true;
+  batikSkirtGroup.add(batikOuter);
+
+  const batikInnerGeo = trackGeo(createSarungInnerGeometry(WALIMAH_BATIK_LEVELS, 64));
+  const batikInner = new THREE.Mesh(batikInnerGeo, matBatikInner);
+  batikSkirtGroup.add(batikInner);
+
+  const batikHemCordGeo = trackGeo(createSarungConformalRimGeometry(WALIMAH_BATIK_LEVELS, 0, 0.009, 0.008, 1.003));
+  const batikHemCord = new THREE.Mesh(batikHemCordGeo, matBatikDark);
+  batikSkirtGroup.add(batikHemCord);
+
+  const updateSarung = createSarungStrideUpdater([batikOuterGeo, batikInnerGeo, batikHemCordGeo], 0.14, -1.26);
+
+  // Kebaya kutubaru torso + flared peplum mounted TOGETHER on torsoGroup so hunched spine never breaks waist!
   const TORSO: readonly TorsoLevel[] = [
-    [0.0, 0.332, 0.19, 2.15, 0.004],
+    [-0.04, 0.332, 0.19, 2.15, 0.004],
+    [0.04, 0.33, 0.188, 2.15, 0.004],
     [0.18, 0.312, 0.184, 2.1, 0.012],
     [0.4, 0.348, 0.204, 2.04, 0.002],
     [0.58, 0.352, 0.206, 2.0, -0.018], // gentle rounded upper back
@@ -2556,6 +3702,30 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
+
+  // Flared kebaya peplum skirt + lace trim moving seamlessly with hunched torso over batik skirt
+  const peplumMesh = new THREE.Mesh(
+    trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -0.11, rx: 0.384, rz: 0.242, zOff: 0.028 },
+          { y: -0.03, rx: 0.358, rz: 0.214, zOff: 0.016 },
+          { y: 0.045, rx: 0.334, rz: 0.192, zOff: 0.004 },
+        ],
+        36,
+      ),
+    ),
+    matKebaya,
+  );
+  peplumMesh.castShadow = true;
+  peplumMesh.receiveShadow = true;
+  torsoGroup.add(peplumMesh);
+
+  const peplumLace = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.384, 0.011, 8, 36)), matLace);
+  peplumLace.rotation.x = Math.PI / 2;
+  peplumLace.scale.set(1.0, 0.63, 1.0);
+  peplumLace.position.set(0, -0.108, 0.028);
+  torsoGroup.add(peplumLace);
 
   // Kutubaru cream lace bef + 3 gold brooches
   const bef = new THREE.Mesh(
@@ -2737,32 +3907,32 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
     return { shoulderGroup, elbowGroup, shoulderY: 0.6 };
   };
 
-  // Kain batik sogan legs + bare ankles + leather selop
-  const thighBatikGeo = trackGeo(
+  // Articulated inner legs inside wrapped batik skirt + exposed lower ankles + leather selop
+  const thighInnerGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.75, rx: 0.145, rz: 0.152 },
-        { y: -0.36, rx: 0.162, rz: 0.17 },
-        { y: 0.08, rx: 0.14, rz: 0.148 },
+        { y: -0.74, rx: 0.088, rz: 0.092 },
+        { y: -0.36, rx: 0.098, rz: 0.104 },
+        { y: 0.06, rx: 0.1, rz: 0.106 },
       ],
-      24,
+      20,
     ),
   );
-  const calfBatikGeo = trackGeo(
+  const calfUpperGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.53, rx: 0.134, rz: 0.142 },
-        { y: -0.26, rx: 0.14, rz: 0.148 },
-        { y: 0.04, rx: 0.144, rz: 0.152 },
+        { y: -0.42, rx: 0.072, rz: 0.076 },
+        { y: -0.18, rx: 0.082, rz: 0.086 },
+        { y: 0.04, rx: 0.084, rz: 0.088 },
       ],
-      24,
+      18,
     ),
   );
   const ankleSkinGeo = trackGeo(
     createContouredLimbGeometry(
       [
         { y: -0.67, rx: 0.062, rz: 0.066 },
-        { y: -0.49, rx: 0.068, rz: 0.072 },
+        { y: -0.38, rx: 0.07, rz: 0.074 },
       ],
       18,
     ),
@@ -2770,25 +3940,16 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
 
   const buildLeg = (side: 1 | -1) => {
     const hipJoint = new THREE.Group();
-    hipJoint.position.set(side * 0.162, -0.04, 0);
+    hipJoint.position.set(side * 0.155, -0.04, 0);
     hipsGroup.add(hipJoint);
 
-    const thigh = new THREE.Mesh(thighBatikGeo, matBatik);
-    thigh.castShadow = true;
-    hipJoint.add(thigh);
+    hipJoint.add(new THREE.Mesh(thighInnerGeo, matBatikInner));
 
     const kneeJoint = new THREE.Group();
     kneeJoint.position.set(0, -0.73, 0);
     hipJoint.add(kneeJoint);
 
-    const calf = new THREE.Mesh(calfBatikGeo, matBatik);
-    calf.castShadow = true;
-    kneeJoint.add(calf);
-
-    const hem = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.136, 0.011, 8, 24)), matBatikDark);
-    hem.rotation.x = Math.PI / 2;
-    hem.position.y = -0.525;
-    kneeJoint.add(hem);
+    kneeJoint.add(new THREE.Mesh(calfUpperGeo, matBatikInner));
 
     const ankleSkin = new THREE.Mesh(ankleSkinGeo, matSkin);
     ankleSkin.castShadow = true;
@@ -2815,6 +3976,7 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
 
   return {
     hipsGroup,
+    updateSarung,
     spineGroup,
     torsoGroup,
     neckGroup,

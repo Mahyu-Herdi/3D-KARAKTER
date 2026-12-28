@@ -143,7 +143,8 @@ function createChildHairCapGeometry(): THREE.BufferGeometry {
  */
 const TORSO_LEVELS = [
   // [y, halfWidth, halfDepth, superPower, zOff]
-  [0.0, 0.29, 0.172, 2.08, 0.004], // snug hip/shorts waist
+  [-0.05, 0.258, 0.152, 2.08, 0.002], // tucked inside denim shorts pelvis
+  [0.0, 0.288, 0.17, 2.08, 0.004], // snug hip/shorts waist
   [0.12, 0.286, 0.176, 2.05, 0.01], // gentle kid tummy curve
   [0.26, 0.298, 0.184, 2.02, 0.008],
   [0.4, 0.322, 0.192, 2.0, 0.002], // rounded chest expanding softly
@@ -993,7 +994,8 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
         { y: -0.095, rx: 0.258, rz: 0.166, zOff: -0.01 },
         { y: -0.02, rx: 0.3, rz: 0.186, zOff: -0.014 },
         { y: 0.07, rx: 0.298, rz: 0.182, zOff: -0.004 },
-        { y: 0.145, rx: 0.292, rz: 0.174, zOff: 0.004 },
+        { y: 0.115, rx: 0.284, rz: 0.17, zOff: 0.004 },
+        { y: 0.15, rx: 0.248, rz: 0.148, zOff: 0.004 },
       ],
       28,
     ),
@@ -1004,11 +1006,11 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
   hipsGroup.add(pelvisMesh);
 
   // Crisp dark denim waistband ring
-  const waistBandGeo = trackGeo(new THREE.TorusGeometry(0.292, 0.022, 10, 32));
+  const waistBandGeo = trackGeo(new THREE.TorusGeometry(0.294, 0.02, 10, 32));
   waistBandGeo.rotateX(Math.PI / 2);
-  waistBandGeo.scale(1.0, 1.08, 0.605);
+  waistBandGeo.scale(1.0, 1.06, 0.608);
   const waistBand = new THREE.Mesh(waistBandGeo, matDenimDark);
-  waistBand.position.set(0, 0.125, 0.004);
+  waistBand.position.set(0, 0.106, 0.004);
   waistBand.castShadow = true;
   hipsGroup.add(waistBand);
 
@@ -1072,8 +1074,8 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
   collarMesh.castShadow = true;
   torsoGroup.add(collarMesh);
 
-  // Smooth curved denim overall front bib
-  const bibGeo = trackGeo(createCurvedBibGeometry(0.195, 0.02, 0.39, 0.022, 0.024));
+  // Smooth curved denim overall front bib tucked cleanly behind waistband
+  const bibGeo = trackGeo(createCurvedBibGeometry(0.195, -0.03, 0.39, 0.018, 0.022));
   const bibMesh = new THREE.Mesh(bibGeo, matDenim);
   bibMesh.castShadow = true;
   bibMesh.receiveShadow = true;
@@ -1109,7 +1111,7 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
       new THREE.Vector3(side * 0.162, 0.618, 0.02),
       new THREE.Vector3(side * 0.156, 0.525, -0.155),
       new THREE.Vector3(side * 0.135, 0.29, -0.192),
-      new THREE.Vector3(side * 0.125, 0.03, -0.175),
+      new THREE.Vector3(side * 0.122, -0.025, -0.165),
     ];
     const strapGeo = trackGeo(createStrapRibbonGeometry(strapPts, 0.064, 0.02));
     const strap = new THREE.Mesh(strapGeo, matDenim);

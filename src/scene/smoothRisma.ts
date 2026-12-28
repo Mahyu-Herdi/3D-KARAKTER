@@ -259,8 +259,8 @@ function createHijabRimFrameGeometry(isOuterFold: boolean): THREE.BufferGeometry
  */
 const RISMA_GAMIS_BODICE_LEVELS = [
   // [y, halfWidth, halfDepth, superPower, zSpineOffset]
-  [-0.14, 0.304, 0.198, 2.2, -0.005], // tucked cleanly inside upper A-line skirt flare
-  [-0.04, 0.278, 0.18, 2.22, 0.002], // gentle gather below waist seam
+  [-0.14, 0.304, 0.198, 2.2, -0.005], // overlaps smoothly over upper A-line skirt flare
+  [-0.04, 0.284, 0.184, 2.22, 0.002], // gentle gather below waist seam
   [0.08, 0.258, 0.168, 2.22, 0.01], // natural feminine empire/waist curve
   [0.24, 0.272, 0.176, 2.2, 0.009], // lower ribcage
   [0.41, 0.296, 0.188, 2.12, 0.002], // mid torso
@@ -519,6 +519,48 @@ function createGamisSkirtHemRimGeometry(): THREE.BufferGeometry {
   }
   const curve = new THREE.CatmullRomCurve3(pts, true);
   return new THREE.TubeGeometry(curve, 64, 0.011, 12, true);
+}
+
+function createGamisSkirtStrideUpdater(
+  geometries: THREE.BufferGeometry[],
+): (walkWeight: number, swing: number) => void {
+  const topLockedY = -0.04;
+  const botY = -1.49;
+  const height = topLockedY - botY;
+  const snapshots = geometries.map((geo) => {
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    return {
+      pos,
+      base: Float32Array.from(pos.array as Float32Array),
+    };
+  });
+  let isDeformed = false;
+
+  return (walkWeight: number, swing: number) => {
+    if (walkWeight < 0.002 && !isDeformed) return;
+    const activeWalk = walkWeight < 0.002 ? 0 : walkWeight;
+    const absSwing = Math.abs(swing);
+    const zExpand = activeWalk * (0.24 + absSwing * 0.16);
+    const xExpand = activeWalk * 0.03;
+
+    for (const { pos, base } of snapshots) {
+      const arr = pos.array as Float32Array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const bx = base[i];
+        const by = base[i + 1];
+        const bz = base[i + 2];
+        const t = THREE.MathUtils.clamp((topLockedY - by) / height, 0, 1);
+        const drape = Math.pow(t, 1.25);
+        const sideFactor = THREE.MathUtils.clamp(bx / 0.22, -1, 1);
+        const legPushZ = -sideFactor * swing;
+        arr[i] = bx * (1 + drape * xExpand);
+        arr[i + 1] = by;
+        arr[i + 2] = bz * (1 + drape * zExpand) + drape * activeWalk * (legPushZ * 0.11);
+      }
+      pos.needsUpdate = true;
+    }
+    isDeformed = activeWalk > 0;
+  };
 }
 
 /**
@@ -1064,9 +1106,12 @@ export function buildSmoothRismaRigParts(opts: SmoothRismaOptions) {
   gamisSkirtMesh.receiveShadow = true;
   gamisSkirtGroup.add(gamisSkirtMesh);
 
-  const skirtHemRimMesh = new THREE.Mesh(trackGeo(createGamisSkirtHemRimGeometry()), matGamisDark);
+  const skirtHemRimGeo = trackGeo(createGamisSkirtHemRimGeometry());
+  const skirtHemRimMesh = new THREE.Mesh(skirtHemRimGeo, matGamisDark);
   skirtHemRimMesh.castShadow = true;
   gamisSkirtGroup.add(skirtHemRimMesh);
+
+  const updateGamisSkirt = createGamisSkirtStrideUpdater([gamisSkirtGeo, skirtHemRimGeo]);
 
   // =========================================================================
   // 2. SEAMLESS GAMIS BODICE (NO SATCHEL, NO BULKY BELT) & HIJAB SHAWL
@@ -1623,6 +1668,7 @@ export function buildSmoothRismaRigParts(opts: SmoothRismaOptions) {
   return {
     hipsGroup,
     gamisSkirtGroup,
+    updateGamisSkirt,
     spineGroup,
     torsoGroup,
     neckGroup,
