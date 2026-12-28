@@ -52,14 +52,6 @@ export type ThemeMode = 'light' | 'dark';
 
 export type TimeOfDay = 'siang' | 'sore' | 'malam';
 
-export type EnvironmentPreset =
-  | 'full'
-  | 'village'
-  | 'city'
-  | 'mountain'
-  | 'space'
-  | 'studio';
-
 export type ShipBoardingState = 'hidden' | 'outside' | 'inside';
 
 export type ShipCameraMode = 'exterior' | 'cockpit';
@@ -72,8 +64,6 @@ export interface CharacterController {
   setTheme: (theme: ThemeMode) => void;
   setTimeOfDay: (time: TimeOfDay) => void;
   setAutoCycle: (auto: boolean) => void;
-  setEnvironmentPreset?: (preset: EnvironmentPreset) => void;
-  setSpaceOrbitEnabled?: (enabled: boolean) => void;
   setShipBoarding?: (state: ShipBoardingState) => void;
   setShipCameraMode?: (mode: ShipCameraMode) => void;
   setRobotCombatMode?: (enabled: boolean) => void;
@@ -215,21 +205,6 @@ export interface TimeOfDayMeta {
 
 export const TIME_OF_DAY_LIST: TimeOfDayMeta[] = [
   { id: 'siang', label: 'Siang' },
-  { id: 'sore', label: 'Golden Hour' },
+  { id: 'sore', label: 'Sore' },
   { id: 'malam', label: 'Malam' },
-];
-
-export interface EnvironmentPresetMeta {
-  id: EnvironmentPreset;
-  label: string;
-  subtitle: string;
-}
-
-export const ENVIRONMENT_PRESETS: EnvironmentPresetMeta[] = [
-  { id: 'full', label: 'Full World', subtitle: 'Kota, Gunung, Desa & Kereta' },
-  { id: 'village', label: 'Desa Asri', subtitle: 'Warkop, Rumah & Pohon Tropis' },
-  { id: 'city', label: 'Kota Modern', subtitle: 'Gedung, Taman & Jalan Raya' },
-  { id: 'mountain', label: 'Gunung Villa', subtitle: 'Villa Kaca, Kolam & Pinus' },
-  { id: 'space', label: 'Outer Space', subtitle: 'Tata Surya 8 Planet' },
-  { id: 'studio', label: 'Studio Grid', subtitle: 'Latar Polos Inspeksi Karakter' },
 ];

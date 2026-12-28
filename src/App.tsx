@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { ControlDock } from './components/ControlDock';
-import { EnvironmentSwitcher } from './components/EnvironmentSwitcher';
 import { TopNav } from './components/TopNav';
 import { createCharacterScene } from './scene/characterScene';
 import { downloadCharacterHtml } from './scene/standaloneHtml';
@@ -8,7 +7,6 @@ import {
   type CharacterController,
   type CharacterId,
   type DownloadableHtmlId,
-  type EnvironmentPreset,
   type Expression,
   type Pose,
   type ShipBoardingState,
@@ -28,8 +26,6 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>('dark');
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('malam');
   const [autoCycle, setAutoCycle] = useState(false);
-  const [environmentPreset, setEnvironmentPreset] = useState<EnvironmentPreset>('full');
-  const [spaceOrbitEnabled, setSpaceOrbitEnabled] = useState(true);
   const [shipBoarding, setShipBoarding] = useState<ShipBoardingState>('hidden');
   const [shipCameraMode, setShipCameraMode] = useState<ShipCameraMode>('exterior');
   const [robotCombatMode, setRobotCombatMode] = useState(false);
@@ -52,7 +48,6 @@ export default function App() {
       initialTheme: 'dark',
       initialTimeOfDay: 'malam',
       initialCharacter: 'bayu',
-      initialEnvironment: 'full',
       onContextLost: () => setContextLost(true),
       onContextRestored: () => setContextLost(false),
     });
@@ -176,19 +171,6 @@ export default function App() {
     });
   };
 
-  const handleEnvironmentPresetChange = (preset: EnvironmentPreset) => {
-    setEnvironmentPreset(preset);
-    controllerRef.current?.setEnvironmentPreset?.(preset);
-  };
-
-  const handleSpaceOrbitToggle = () => {
-    setSpaceOrbitEnabled((prev) => {
-      const next = !prev;
-      controllerRef.current?.setSpaceOrbitEnabled?.(next);
-      return next;
-    });
-  };
-
   const handleDownloadCharacterHtml = (target: DownloadableHtmlId) => {
     const filename = downloadCharacterHtml(target);
     setDownloadNotice(`File ${filename} siap dipakai.`);
@@ -278,21 +260,8 @@ export default function App() {
         onDownloadCharacterHtml={handleDownloadCharacterHtml}
       />
 
-      <EnvironmentSwitcher
-        environmentPreset={environmentPreset}
-        timeOfDay={timeOfDay}
-        autoCycle={autoCycle}
-        spaceOrbitEnabled={spaceOrbitEnabled}
-        hiddenForRecording={collapsed}
-        onEnvironmentChange={handleEnvironmentPresetChange}
-        onTimeOfDayChange={handleTimeOfDayChange}
-        onAutoCycleToggle={handleAutoCycleToggle}
-        onSpaceOrbitToggle={handleSpaceOrbitToggle}
-      />
-
-      <p className="pointer-events-none fixed right-5 top-[calc(3.5rem+0.75rem+env(safe-area-inset-top))] z-10 hidden select-none text-[11px] text-slate-600/85 dark:text-slate-400/80 md:block">
-        {environmentPreset !== 'studio' ||
-        activeCharacter === 'all' ||
+      <p className="pointer-events-none fixed left-5 top-[calc(3.5rem+0.75rem+env(safe-area-inset-top))] z-10 hidden select-none text-[11px] text-slate-600/85 dark:text-slate-400/80 md:block">
+        {activeCharacter === 'all' ||
         activeCharacter === 'seram' ||
         activeCharacter === 'armada' ||
         activeCharacter === 'senjata'
