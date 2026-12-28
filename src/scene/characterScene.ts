@@ -31,6 +31,9 @@ import {
   type ArmadaRig,
 } from './armadaGroup';
 import { buildSenjataGroup, type SenjataRig } from './senjataGroup';
+import { createProceduralSurfaceMaps } from './proceduralMaps';
+import { createSkyAtmosphere } from './skyAtmosphere';
+import { createColorGradingPipeline } from './colorGrading';
 
 interface ExpressionParams {
   browY: number;
@@ -394,6 +397,36 @@ function createVoxelFabricTexture(
     ctx.strokeRect(2.5, 2.5, texSize - 5, texSize - 5);
   }
 
+  // Subtle procedural weathering (soft tonal mottling, creases, light wear/dust)
+  if (style === 'fabric' || style === 'denim') {
+    const grad = ctx.createLinearGradient(0, 0, 0, texSize);
+    grad.addColorStop(0, 'rgba(255, 250, 240, 0.045)');
+    grad.addColorStop(0.55, 'rgba(0, 0, 0, 0)');
+    grad.addColorStop(1, 'rgba(18, 16, 14, 0.085)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, texSize, texSize);
+
+    const wCount = style === 'denim' ? 6 : 4;
+    for (let i = 0; i < wCount; i++) {
+      const wx = rand() * texSize;
+      const wy = rand() * texSize;
+      const wr = 14 + rand() * 24;
+      const rg = ctx.createRadialGradient(wx, wy, 2, wx, wy, wr);
+      const bright = rand() > 0.45;
+      rg.addColorStop(0, bright ? 'rgba(255,255,255,0.035)' : 'rgba(16,14,12,0.055)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(wx - wr, wy - wr, wr * 2, wr * 2);
+    }
+  } else if (style === 'rubber') {
+    // Subtle ground-contact dust fade along lower sole edge
+    const dust = ctx.createLinearGradient(0, texSize * 0.45, 0, texSize);
+    dust.addColorStop(0, 'rgba(0,0,0,0)');
+    dust.addColorStop(1, 'rgba(92, 82, 68, 0.14)');
+    ctx.fillStyle = dust;
+    ctx.fillRect(0, 0, texSize, texSize);
+  }
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
@@ -401,6 +434,7 @@ function createVoxelFabricTexture(
   tex.magFilter = style === 'skin' ? THREE.LinearFilter : THREE.NearestFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.anisotropy = anisotropy;
+  tex.userData.voxelStyle = style;
   return tex;
 }
 
@@ -547,6 +581,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const width = container.clientWidth || window.innerWidth;
   const height = container.clientHeight || window.innerHeight;
   const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 920);
+  const colorGrading = createColorGradingPipeline(
+    renderer,
+    scene,
+    camera,
+    width,
+    height,
+    isSoftwareGl,
+  );
 
   const soloCamPos = new THREE.Vector3(3.15, 2.38, 6.35);
   const soloTarget = new THREE.Vector3(0, 1.48, 0);
@@ -747,11 +789,18 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   rimLight.position.set(-2.5, 5.2, -5.8);
   scene.add(rimLight);
 
-  // --- Floor & Grid ---
+  // --- Floor & Grid (Clean Matte Studio Floor with Subtle Procedural Grain) ---
+  const surfaceMaps = createProceduralSurfaceMaps(maxAniso);
   const floorGeo = new THREE.CircleGeometry(520, 72);
   const floorMat = new THREE.MeshStandardMaterial({
     color: timePalette0.floor,
-    roughness: 0.94,
+    normalMap: surfaceMaps.floor.normalMap,
+    normalScale: new THREE.Vector2(
+      surfaceMaps.floor.normalScale,
+      surfaceMaps.floor.normalScale,
+    ),
+    roughnessMap: surfaceMaps.floor.roughnessMap,
+    roughness: 1.0,
     metalness: 0.0,
   });
   const floorMesh = new THREE.Mesh(floorGeo, floorMat);
@@ -813,6 +862,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     textures.push(t);
     return t;
   };
+
+  // --- GLSL Atmospheric Sky Dome & Lightweight Instanced Dust Motes ---
+  const skyAtmosphere = createSkyAtmosphere();
+  scene.add(skyAtmosphere.group);
 
   // --- Dynamic Celestial System: Matahari (Sun), Bulan (Moon), and Bintang (Stars) ---
   const sunGroup = new THREE.Group();
@@ -3999,6 +4052,31 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     updateShadowBounds('medium');
   }
 
+  // Upgrade character PBR materials from simple bumpMap to tangent-space normalMap + weathered roughnessMap
+  for (let i = 0; i < materials.length; i++) {
+    const m = materials[i];
+    if (!(m instanceof THREE.MeshStandardMaterial) || m === floorMat) continue;
+    let entry:
+      | { normalMap: THREE.DataTexture; roughnessMap: THREE.CanvasTexture; normalScale: number }
+      | null = null;
+    if (m.bumpMap === bumpFabric) entry = surfaceMaps.fabric;
+    else if (m.bumpMap === bumpDenim) entry = surfaceMaps.denim;
+    else if (m.bumpMap === bumpHair) entry = surfaceMaps.hair;
+    else if (m.bumpMap === bumpRubber) entry = surfaceMaps.rubber;
+    else if (m.map?.userData?.voxelStyle === 'skin') entry = surfaceMaps.skin;
+
+    if (entry) {
+      m.bumpMap = null;
+      m.normalMap = entry.normalMap;
+      m.normalScale.set(entry.normalScale, entry.normalScale);
+      if (!m.roughnessMap) {
+        m.roughnessMap = entry.roughnessMap;
+        m.roughness = 1.0;
+      }
+      m.needsUpdate = true;
+    }
+  }
+
   if (!isSoftwareGl) {
     renderer.compile(scene, camera);
   }
@@ -4046,6 +4124,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const _targetFillColor = new THREE.Color();
   const _targetRimColor = new THREE.Color();
   const _celDir = new THREE.Vector3();
+  let latestWSiang = 1;
+  let latestWSore = 0;
+  let latestWMalam = 0;
 
   const updateThemeColors = (dt: number) => {
     // Dynamic Orbit Arc calculation
@@ -4103,6 +4184,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       wSiang = 0;
       wSore = 0;
     }
+    latestWSiang = wSiang;
+    latestWSore = wSore;
+    latestWMalam = wMalam;
+    colorGrading.updateAtmosphere(wSiang, wSore, wMalam);
 
     const pDay = TIME_PALETTES.siang;
     const pDusk = TIME_PALETTES.sore;
@@ -4992,6 +5077,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     elapsedTime += dt;
 
     updateThemeColors(dt);
+    skyAtmosphere.update(
+      elapsedTime,
+      latestWSiang,
+      latestWSore,
+      latestWMalam,
+      _celDir,
+      (scene.fog as THREE.Fog).color,
+    );
 
     scaleRing.visible = activeCharacter !== 'all';
     gridHelper.visible = true;
@@ -5182,7 +5275,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     }
 
     controls.update();
-    renderer.render(scene, camera);
+    colorGrading.render();
 
     if (isSoftwareGl) {
       afterDraw(tick);
@@ -5200,6 +5293,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    colorGrading.setSize(w, h);
   };
   window.addEventListener('resize', handleResize);
   const resizeObserver = new ResizeObserver(handleResize);
@@ -5339,6 +5433,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       if (zezen.root.parent !== scene) scene.add(zezen.root);
       if (dekdun.root.parent !== scene) scene.add(dekdun.root);
       if (omyek.root.parent !== scene) scene.add(omyek.root);
+      skyAtmosphere.dispose();
+      colorGrading.dispose();
+      surfaceMaps.dispose();
       scoopy.dispose();
       horrorGroup.dispose();
       armadaGroup.dispose();
