@@ -756,6 +756,136 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   previewFaceFill.position.set(0.35, 3.65, 2.35);
   scene.add(previewFaceFill);
 
+  // --- Studio Gallery Lighting Rig (Multi-point stage lamps for groups: seram, armada, senjata, tani, all) ---
+  const studioGalleryLampsGroup = new THREE.Group();
+  studioGalleryLampsGroup.name = 'StudioGalleryLampsRig';
+  scene.add(studioGalleryLampsGroup);
+
+  const galleryLampHousingMat = new THREE.MeshStandardMaterial({
+    color: 0x181c24,
+    roughness: 0.42,
+    metalness: 0.82,
+  });
+  const galleryLampGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff6e5,
+    emissive: 0xffedd5,
+    emissiveIntensity: 0.0,
+    roughness: 0.3,
+  });
+
+  const createGalleryFixtureMesh = (x: number, y: number, z: number, rotX: number, rotY: number) => {
+    const fixtureGroup = new THREE.Group();
+    fixtureGroup.position.set(x, y, z);
+    fixtureGroup.rotation.x = rotX;
+    fixtureGroup.rotation.y = rotY;
+
+    // Suspension rod
+    const rod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.02, 2.8, 8),
+      galleryLampHousingMat,
+    );
+    rod.position.y = 1.4;
+    fixtureGroup.add(rod);
+
+    // Ceiling mount plate
+    const plate = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 0.06, 12),
+      galleryLampHousingMat,
+    );
+    plate.position.y = 2.8;
+    fixtureGroup.add(plate);
+
+    // Yoke bracket
+    const yoke = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42, 0.038, 8, 16, Math.PI),
+      galleryLampHousingMat,
+    );
+    yoke.rotation.z = Math.PI;
+    yoke.position.y = 0.06;
+    fixtureGroup.add(yoke);
+
+    // Spotlight canister
+    const can = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.38, 0.3, 0.72, 20),
+      galleryLampHousingMat,
+    );
+    can.rotation.x = Math.PI / 2;
+    can.position.z = -0.15;
+    fixtureGroup.add(can);
+
+    // Glowing front diffuser lens
+    const lens = new THREE.Mesh(
+      new THREE.CircleGeometry(0.3, 20),
+      galleryLampGlowMat,
+    );
+    lens.position.z = 0.22;
+    fixtureGroup.add(lens);
+
+    return fixtureGroup;
+  };
+
+  const fixtureFarLeft = createGalleryFixtureMesh(-16.5, 14.8, 7.5, 0.62, -0.12);
+  const fixtureLeft = createGalleryFixtureMesh(-8.5, 11.8, 8.5, 0.58, -0.08);
+  const fixtureCenter = createGalleryFixtureMesh(0.0, 13.2, 9.2, 0.55, 0.0);
+  const fixtureRight = createGalleryFixtureMesh(8.5, 11.8, 8.5, 0.58, 0.08);
+  const fixtureFarRight = createGalleryFixtureMesh(21.5, 17.2, 8.0, 0.65, 0.15);
+
+  studioGalleryLampsGroup.add(fixtureFarLeft);
+  studioGalleryLampsGroup.add(fixtureLeft);
+  studioGalleryLampsGroup.add(fixtureCenter);
+  studioGalleryLampsGroup.add(fixtureRight);
+  studioGalleryLampsGroup.add(fixtureFarRight);
+
+  // Group spotlights & floods
+  const studioGalleryCenter = new THREE.SpotLight(0xfff7ed, 0.0, 110.0, Math.PI / 2.6, 0.78, 1.2);
+  studioGalleryCenter.position.set(0.0, 13.5, 9.5);
+  studioGalleryCenter.target.position.set(0.0, 1.8, 0.0);
+  scene.add(studioGalleryCenter);
+  scene.add(studioGalleryCenter.target);
+  studioGalleryCenter.target.updateMatrixWorld();
+
+  const studioGalleryLeft = new THREE.SpotLight(0xfff5ea, 0.0, 95.0, Math.PI / 2.7, 0.75, 1.2);
+  studioGalleryLeft.position.set(-8.5, 12.0, 8.5);
+  studioGalleryLeft.target.position.set(-7.5, 1.5, 0.5);
+  scene.add(studioGalleryLeft);
+  scene.add(studioGalleryLeft.target);
+  studioGalleryLeft.target.updateMatrixWorld();
+
+  const studioGalleryRight = new THREE.SpotLight(0xfff5ea, 0.0, 95.0, Math.PI / 2.7, 0.75, 1.2);
+  studioGalleryRight.position.set(8.5, 12.0, 8.5);
+  studioGalleryRight.target.position.set(7.5, 1.5, 0.5);
+  scene.add(studioGalleryRight);
+  scene.add(studioGalleryRight.target);
+  studioGalleryRight.target.updateMatrixWorld();
+
+  const studioGalleryFarLeft = new THREE.SpotLight(0xe0f2fe, 0.0, 115.0, Math.PI / 2.8, 0.75, 1.2);
+  studioGalleryFarLeft.position.set(-16.5, 14.8, 7.5);
+  studioGalleryFarLeft.target.position.set(-16.5, 2.0, -1.0);
+  scene.add(studioGalleryFarLeft);
+  scene.add(studioGalleryFarLeft.target);
+  studioGalleryFarLeft.target.updateMatrixWorld();
+
+  const studioGalleryFarRight = new THREE.SpotLight(0xffedd5, 0.0, 130.0, Math.PI / 2.8, 0.75, 1.2);
+  studioGalleryFarRight.position.set(21.5, 17.2, 8.0);
+  studioGalleryFarRight.target.position.set(21.5, 5.0, -3.5);
+  scene.add(studioGalleryFarRight);
+  scene.add(studioGalleryFarRight.target);
+  studioGalleryFarRight.target.updateMatrixWorld();
+
+  const studioGalleryFrontFill = new THREE.DirectionalLight(0xfff4e6, 0.0);
+  studioGalleryFrontFill.position.set(0.0, 7.5, 20.0);
+  studioGalleryFrontFill.target.position.set(0.0, 2.0, 0.0);
+  scene.add(studioGalleryFrontFill);
+  scene.add(studioGalleryFrontFill.target);
+  studioGalleryFrontFill.target.updateMatrixWorld();
+
+  const studioGalleryBackRim = new THREE.DirectionalLight(0xdbeafe, 0.0);
+  studioGalleryBackRim.position.set(0.0, 14.0, -16.0);
+  studioGalleryBackRim.target.position.set(0.0, 2.0, 0.0);
+  scene.add(studioGalleryBackRim);
+  scene.add(studioGalleryBackRim.target);
+  studioGalleryBackRim.target.updateMatrixWorld();
+
   // --- Floor & Grid (Clean Matte Studio Floor with Subtle Procedural Grain) ---
   const surfaceMaps = createProceduralSurfaceMaps(maxAniso);
   const floorGeo = new THREE.CircleGeometry(900, 72);
@@ -3527,53 +3657,201 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rimLight.color.lerp(_targetRimColor, k);
     rimLight.intensity = damp(rimLight.intensity, targetRimIntensity, 6.5, dt);
 
-    // Overhead studio lamp for solo character/item previews (stronger at Sore & Malam / dark theme)
+    // --- Studio Stage Lighting (Solo Previews & Wide Group Showcases) ---
+    const isLokasi = isLokasiView(activeCharacter);
+    const isStudioGroup =
+      !exploreMode &&
+      !isLokasi &&
+      (activeCharacter === 'all' ||
+        activeCharacter === 'seram' ||
+        activeCharacter === 'armada' ||
+        activeCharacter === 'senjata' ||
+        activeCharacter === 'tani');
+
     const isSoloPreview =
       !exploreMode &&
-      !isLokasiView(activeCharacter) &&
-      activeCharacter !== 'all' &&
-      activeCharacter !== 'seram' &&
-      activeCharacter !== 'armada' &&
-      activeCharacter !== 'senjata' &&
-      activeCharacter !== 'tani';
-    const previewLampTargetY =
-      activeCharacter === 'zezen' || activeCharacter === 'tuyul' || activeCharacter === 'suster' || activeCharacter === 'anjing'
-        ? 3.15
-        : activeCharacter === 'dekdun'
-          ? 3.65
-          : activeCharacter === 'omyek'
-            ? 4.65
-            : activeCharacter === 'roket' || activeCharacter === 'robot' || activeCharacter === 'ufo'
-              ? 8.8
-              : activeCharacter === 'maop' || activeCharacter === 'kingkong'
-                ? 5.8
-                : isSenjataId(activeCharacter) || isTaniId(activeCharacter)
-                  ? 3.45
-                  : 4.38;
-    const isBigPreview =
-      activeCharacter === 'roket' || activeCharacter === 'robot' || activeCharacter === 'ufo' || activeCharacter === 'maop' || activeCharacter === 'kingkong';
-    const previewNightBoost = currentTheme === 'dark' ? Math.max(wMalam, 0.85) : wMalam;
-    const previewSpotTarget = isSoloPreview
-      ? (isBigPreview ? 1.8 : 1.0) * (wSiang * 1.4 + wSore * 8.5 + previewNightBoost * 24.0)
-      : 0.0;
-    const previewFillTarget = isSoloPreview
-      ? (isBigPreview ? 1.6 : 1.0) * (wSiang * 0.4 + wSore * 3.0 + previewNightBoost * 8.8)
-      : 0.0;
-    const previewGlowTarget = isSoloPreview
-      ? wSiang * 0.35 + wSore * 1.15 + previewNightBoost * 2.4
-      : 0.0;
+      !isLokasi &&
+      !isStudioGroup;
 
-    previewLampGroup.visible = isSoloPreview;
-    previewLampGroup.position.y = damp(previewLampGroup.position.y, previewLampTargetY, 8.0, dt);
-    previewHeadSpot.position.set(0, previewLampGroup.position.y - 0.1, isBigPreview ? 1.8 : 0.65);
-    previewHeadSpot.distance = isBigPreview ? 34.0 : 22.0;
-    previewHeadSpot.target.position.set(0, isBigPreview ? 2.4 : 1.45, 0);
-    previewHeadSpot.target.updateMatrixWorld();
-    previewFaceFill.position.set(0.35, previewLampGroup.position.y - 0.72, isBigPreview ? 4.8 : 2.35);
-    previewFaceFill.distance = isBigPreview ? 26.0 : 14.0;
-    previewHeadSpot.intensity = damp(previewHeadSpot.intensity, previewSpotTarget, 6.5, dt);
-    previewFaceFill.intensity = damp(previewFaceFill.intensity, previewFillTarget, 6.5, dt);
-    previewLampGlowMat.emissiveIntensity = damp(previewLampGlowMat.emissiveIntensity, previewGlowTarget, 6.5, dt);
+    if (isLokasi || exploreMode) {
+      // In Lokasi or Explore Mode: strictly 0 to preserve authentic outdoor rural night ambiance
+      previewLampGroup.visible = false;
+      studioGalleryLampsGroup.visible = false;
+      previewHeadSpot.intensity = 0.0;
+      previewFaceFill.intensity = 0.0;
+      previewLampGlowMat.emissiveIntensity = 0.0;
+      studioGalleryCenter.intensity = 0.0;
+      studioGalleryLeft.intensity = 0.0;
+      studioGalleryRight.intensity = 0.0;
+      studioGalleryFarLeft.intensity = 0.0;
+      studioGalleryFarRight.intensity = 0.0;
+      studioGalleryFrontFill.intensity = 0.0;
+      studioGalleryBackRim.intensity = 0.0;
+      galleryLampGlowMat.emissiveIntensity = 0.0;
+    } else {
+      // Solo preview overhead lamp logic
+      const previewLampTargetY =
+        activeCharacter === 'zezen' || activeCharacter === 'tuyul' || activeCharacter === 'suster' || activeCharacter === 'anjing'
+          ? 3.15
+          : activeCharacter === 'dekdun'
+            ? 3.65
+            : activeCharacter === 'omyek'
+              ? 4.65
+              : activeCharacter === 'roket' || activeCharacter === 'robot' || activeCharacter === 'ufo'
+                ? 8.8
+                : activeCharacter === 'maop' || activeCharacter === 'kingkong'
+                  ? 5.8
+                  : activeCharacter === 'saung'
+                    ? 6.4
+                    : activeCharacter === 'harvester' || activeCharacter === 'traktor' || activeCharacter === 'transplanter' || activeCharacter === 'sawah_lumpur' || activeCharacter === 'sawah_hijau' || activeCharacter === 'sawah_kuning'
+                      ? 5.2
+                      : isSenjataId(activeCharacter) || isTaniId(activeCharacter)
+                        ? 3.45
+                        : 4.38;
+      const isBigPreview =
+        activeCharacter === 'roket' ||
+        activeCharacter === 'robot' ||
+        activeCharacter === 'ufo' ||
+        activeCharacter === 'maop' ||
+        activeCharacter === 'kingkong' ||
+        activeCharacter === 'harvester' ||
+        activeCharacter === 'saung' ||
+        activeCharacter === 'traktor' ||
+        activeCharacter === 'transplanter';
+      const previewNightBoost = currentTheme === 'dark' ? Math.max(wMalam, 0.88) : wMalam;
+      const previewSpotTarget = isSoloPreview
+        ? (isBigPreview ? 2.2 : 1.2) * (wSiang * 1.6 + wSore * 9.5 + previewNightBoost * 28.0)
+        : 0.0;
+      const previewFillTarget = isSoloPreview
+        ? (isBigPreview ? 2.0 : 1.2) * (wSiang * 0.5 + wSore * 3.5 + previewNightBoost * 10.5)
+        : 0.0;
+      const previewGlowTarget = isSoloPreview
+        ? wSiang * 0.35 + wSore * 1.15 + previewNightBoost * 2.6
+        : 0.0;
+
+      previewLampGroup.visible = isSoloPreview;
+      previewLampGroup.position.y = damp(previewLampGroup.position.y, previewLampTargetY, 8.0, dt);
+      previewHeadSpot.position.set(0, previewLampGroup.position.y - 0.1, isBigPreview ? 1.8 : 0.65);
+      previewHeadSpot.distance = isBigPreview ? 36.0 : 22.0;
+      previewHeadSpot.target.position.set(0, isBigPreview ? 2.4 : 1.45, 0);
+      previewHeadSpot.target.updateMatrixWorld();
+      previewFaceFill.position.set(0.35, previewLampGroup.position.y - 0.72, isBigPreview ? 4.8 : 2.35);
+      previewFaceFill.distance = isBigPreview ? 28.0 : 14.0;
+      previewHeadSpot.intensity = damp(previewHeadSpot.intensity, previewSpotTarget, 6.5, dt);
+      previewFaceFill.intensity = damp(previewFaceFill.intensity, previewFillTarget, 6.5, dt);
+      previewLampGlowMat.emissiveIntensity = damp(previewLampGlowMat.emissiveIntensity, previewGlowTarget, 6.5, dt);
+
+      // Studio Gallery lighting rig logic for groups (seram, armada, senjata, tani, all)
+      studioGalleryLampsGroup.visible = isStudioGroup;
+      let centerTarget = 0.0;
+      let leftTarget = 0.0;
+      let rightTarget = 0.0;
+      let farLeftTarget = 0.0;
+      let farRightTarget = 0.0;
+      let frontFillTarget = 0.0;
+      let backRimTarget = 0.0;
+      let galleryGlowTarget = 0.0;
+
+      if (isStudioGroup) {
+        const groupNightFactor = currentTheme === 'dark' ? Math.max(wMalam, 0.88) : wMalam;
+        const groupBaseIntensity = wSiang * 2.8 + wSore * 9.0 + groupNightFactor * 26.0;
+        const groupFillIntensity = wSiang * 0.9 + wSore * 2.6 + groupNightFactor * 6.8;
+        const groupRimIntensity = wSiang * 0.8 + wSore * 3.2 + groupNightFactor * 10.5;
+        galleryGlowTarget = wSiang * 0.4 + wSore * 1.25 + groupNightFactor * 3.0;
+
+        if (activeCharacter === 'seram') {
+          // Theatrical spooky showcase: high-contrast cool moonlight + spectral amber
+          studioGalleryCenter.color.setHex(0xfef08a);
+          studioGalleryLeft.color.setHex(0x93c5fd);
+          studioGalleryRight.color.setHex(0xa5b4fc);
+          studioGalleryFarLeft.color.setHex(0x7dd3fc);
+          studioGalleryFarRight.color.setHex(0x93c5fd);
+          studioGalleryFrontFill.color.setHex(0xe2e8f0);
+          studioGalleryBackRim.color.setHex(0x60a5fa);
+
+          centerTarget = groupBaseIntensity * 1.2;
+          leftTarget = groupBaseIntensity * 1.15;
+          rightTarget = groupBaseIntensity * 1.15;
+          farLeftTarget = groupBaseIntensity * 0.75;
+          farRightTarget = groupBaseIntensity * 0.75;
+          frontFillTarget = groupFillIntensity * 1.25;
+          backRimTarget = groupRimIntensity * 1.4;
+        } else if (activeCharacter === 'armada') {
+          // High-tech hangar aerospace lighting: neutral-white & cyan highlights for UFO, Robot, Rocket
+          studioGalleryCenter.color.setHex(0xf8fafc);
+          studioGalleryLeft.color.setHex(0xffedd5);
+          studioGalleryRight.color.setHex(0xf1f5f9);
+          studioGalleryFarLeft.color.setHex(0x38bdf8);
+          studioGalleryFarRight.color.setHex(0xffedd5);
+          studioGalleryFrontFill.color.setHex(0xffffff);
+          studioGalleryBackRim.color.setHex(0x0ea5e9);
+
+          centerTarget = groupBaseIntensity * 1.25;
+          leftTarget = groupBaseIntensity * 1.15;
+          rightTarget = groupBaseIntensity * 1.15;
+          farLeftTarget = groupBaseIntensity * 1.6;  // UFO on left wing
+          farRightTarget = groupBaseIntensity * 1.9; // Tall Roket on right wing
+          frontFillTarget = groupFillIntensity * 1.35;
+          backRimTarget = groupRimIntensity * 1.45;
+        } else if (activeCharacter === 'senjata') {
+          // Precision showroom lighting for firearms and blades
+          studioGalleryCenter.color.setHex(0xffedd5);
+          studioGalleryLeft.color.setHex(0xfff7ed);
+          studioGalleryRight.color.setHex(0xfff7ed);
+          studioGalleryFrontFill.color.setHex(0xffffff);
+          studioGalleryBackRim.color.setHex(0xdbeafe);
+
+          centerTarget = groupBaseIntensity * 1.15;
+          leftTarget = groupBaseIntensity * 1.0;
+          rightTarget = groupBaseIntensity * 1.0;
+          farLeftTarget = 0.0;
+          farRightTarget = 0.0;
+          frontFillTarget = groupFillIntensity * 1.15;
+          backRimTarget = groupRimIntensity * 1.2;
+        } else if (activeCharacter === 'tani') {
+          // Warm agrarian exposition hall for tools, harvesters, tractor, drone, saung
+          studioGalleryCenter.color.setHex(0xfef3c7);
+          studioGalleryLeft.color.setHex(0xffedd5);
+          studioGalleryRight.color.setHex(0xffedd5);
+          studioGalleryFarLeft.color.setHex(0xfde68a);
+          studioGalleryFarRight.color.setHex(0xfde68a);
+          studioGalleryFrontFill.color.setHex(0xfffbeb);
+          studioGalleryBackRim.color.setHex(0xbfdbfe);
+
+          centerTarget = groupBaseIntensity * 1.25;
+          leftTarget = groupBaseIntensity * 1.15;
+          rightTarget = groupBaseIntensity * 1.15;
+          farLeftTarget = groupBaseIntensity * 0.95;
+          farRightTarget = groupBaseIntensity * 0.95;
+          frontFillTarget = groupFillIntensity * 1.25;
+          backRimTarget = groupRimIntensity * 1.25;
+        } else {
+          // 'all': Warm group portrait floodlights
+          studioGalleryCenter.color.setHex(0xfffbeb);
+          studioGalleryLeft.color.setHex(0xfff1f2);
+          studioGalleryRight.color.setHex(0xffedd5);
+          studioGalleryFrontFill.color.setHex(0xffffff);
+          studioGalleryBackRim.color.setHex(0xdbeafe);
+
+          centerTarget = groupBaseIntensity * 1.2;
+          leftTarget = groupBaseIntensity * 1.1;
+          rightTarget = groupBaseIntensity * 1.1;
+          farLeftTarget = 0.0;
+          farRightTarget = 0.0;
+          frontFillTarget = groupFillIntensity * 1.2;
+          backRimTarget = groupRimIntensity * 1.25;
+        }
+      }
+
+      studioGalleryCenter.intensity = damp(studioGalleryCenter.intensity, centerTarget, 6.5, dt);
+      studioGalleryLeft.intensity = damp(studioGalleryLeft.intensity, leftTarget, 6.5, dt);
+      studioGalleryRight.intensity = damp(studioGalleryRight.intensity, rightTarget, 6.5, dt);
+      studioGalleryFarLeft.intensity = damp(studioGalleryFarLeft.intensity, farLeftTarget, 6.5, dt);
+      studioGalleryFarRight.intensity = damp(studioGalleryFarRight.intensity, farRightTarget, 6.5, dt);
+      studioGalleryFrontFill.intensity = damp(studioGalleryFrontFill.intensity, frontFillTarget, 6.5, dt);
+      studioGalleryBackRim.intensity = damp(studioGalleryBackRim.intensity, backRimTarget, 6.5, dt);
+      galleryLampGlowMat.emissiveIntensity = damp(galleryLampGlowMat.emissiveIntensity, galleryGlowTarget, 6.5, dt);
+    }
 
     // Sun & Moon core/halo shifting
     _c1.setHex(pDay.sunColor).multiplyScalar(wSiang);
@@ -3676,7 +3954,6 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       activeCharacter === 'armada' ||
       activeCharacter === 'senjata' ||
       activeCharacter === 'tani';
-    const isLokasi = isLokasiView(activeCharacter);
     const baseNear = isLokasi || groupView ? 120 : 85;
     const baseFar = isLokasi || groupView ? 420 : 300;
     const targetFogNear = Math.max(baseNear, camDist + 95);
@@ -5935,6 +6212,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       previewLampStem.geometry.dispose();
       previewLampRimMat.dispose();
       previewLampGlowMat.dispose();
+      galleryLampHousingMat.dispose();
+      galleryLampGlowMat.dispose();
       (gridHelper.geometry as THREE.BufferGeometry).dispose();
       (gridHelper.material as THREE.Material).dispose();
       renderer.dispose();
