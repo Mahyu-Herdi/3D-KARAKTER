@@ -80,17 +80,24 @@ function makeErbeaIndustriTexture(
     ctx.textBaseline = 'middle';
 
     if (style === 'rocket') {
-      // Brushed-titanium ERBEA plate with amber-gold stripe
+      // Rounded brushed-titanium ERBEA plate with amber-gold stripe (clean alpha corners)
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(6, 6, 500, 212, 34);
+      ctx.clip();
+
       ctx.fillStyle = '#252b34';
       ctx.fillRect(0, 0, 512, 224);
 
       ctx.strokeStyle = '#9aa5b4';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(8, 8, 496, 208);
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.roundRect(10, 10, 492, 204, 30);
+      ctx.stroke();
 
       // Amber-gold trim stripe
       ctx.fillStyle = '#eab308';
-      ctx.fillRect(28, 124, 456, 10);
+      ctx.fillRect(32, 124, 448, 9);
 
       ctx.fillStyle = '#eef2f6';
       ctx.font = '900 88px "Arial Black", "Helvetica Neue", Arial, sans-serif';
@@ -99,6 +106,7 @@ function makeErbeaIndustriTexture(
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '700 40px "Helvetica Neue", Arial, sans-serif';
       drawSpacedText(ctx, 'INDUSTRI', 256, 174, 14);
+      ctx.restore();
     } else if (style === 'astronaut') {
       // Official NASA-inspired dark navy embroidered mission patch with gold border
       ctx.fillStyle = '#101c31';
@@ -271,8 +279,12 @@ export function buildArmadaGroup(
     new THREE.MeshStandardMaterial({
       map: rocketTex,
       transparent: true,
-      alphaTest: 0.05,
-      roughness: 0.45,
+      alphaTest: 0.15,
+      roughness: 0.42,
+      metalness: 0.18,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     }),
   );
   const matSuitLogo = trackMat(
@@ -549,164 +561,375 @@ export function buildArmadaGroup(
       addBox(gearGroup, 0.32, 0.07, 0.48, matDarkCore, gx, 0.035, gz + tiltX * 0.2, 0.025);
     }
 
-    // ---- 1. LOWER BELLY PAN & TRUE SUNKEN COCKPIT FLOOR (y = 0.48..0.64) ----
-    // Note: rotateX(-PI/2) maps (x, py, extrudeZ) -> (x, extrudeZ, -py), so py = -z
-    const bellyShape = new THREE.Shape();
-    bellyShape.moveTo(0, -3.72); // nose tip (z = +3.72)
-    bellyShape.quadraticCurveTo(0.86, -3.20, 0.96, -1.65);
-    bellyShape.lineTo(0.98, 0.85);
-    bellyShape.lineTo(0.62, 1.95);
-    bellyShape.lineTo(0, 2.55);
-    bellyShape.lineTo(-0.62, 1.95);
-    bellyShape.lineTo(-0.98, 0.85);
-    bellyShape.lineTo(-0.96, -1.65);
-    bellyShape.quadraticCurveTo(-0.86, -3.20, 0, -3.72);
+    // ---- 1. CONTINUOUS SCULPTED ROUNDED OVAL FUSELAGE (Nose -> Cockpit Cradle -> Tail!) ----
+    // Smooth teardrop-oval cross-sections ("bulat melonjong") from z = +3.96 to z = -5.20
+    type FuselageStation = {
+      z: number;
+      yc: number;
+      rx: number;
+      ryTop: number;
+      ryBot: number;
+      innerRx: number;
+    };
 
-    const bellyGeo = trackGeo(
-      new THREE.ExtrudeGeometry(bellyShape, {
-        depth: 0.16,
-        bevelEnabled: true,
-        bevelThickness: 0.05,
-        bevelSize: 0.06,
-        bevelSegments: 3,
-        curveSegments: 16,
-      }),
-    );
-    const bellyMesh = new THREE.Mesh(bellyGeo, matGunmetal);
-    bellyMesh.rotation.x = -Math.PI * 0.5;
-    bellyMesh.position.y = 0.46;
-    bellyMesh.castShadow = true;
-    bellyMesh.receiveShadow = true;
-    shipPivot.add(bellyMesh);
+    const noseStations: FuselageStation[] = [
+      { z: 3.96, yc: 0.86, rx: 0.02, ryTop: 0.02, ryBot: 0.02, innerRx: 0 },
+      { z: 3.84, yc: 0.86, rx: 0.14, ryTop: 0.11, ryBot: 0.12, innerRx: 0 },
+      { z: 3.6, yc: 0.865, rx: 0.3, ryTop: 0.19, ryBot: 0.22, innerRx: 0 },
+      { z: 3.22, yc: 0.87, rx: 0.48, ryTop: 0.24, ryBot: 0.29, innerRx: 0 },
+      { z: 2.72, yc: 0.875, rx: 0.66, ryTop: 0.285, ryBot: 0.345, innerRx: 0 },
+      { z: 2.44, yc: 0.878, rx: 0.74, ryTop: 0.3, ryBot: 0.368, innerRx: 0 },
+      { z: 2.15, yc: 0.88, rx: 0.81, ryTop: 0.31, ryBot: 0.385, innerRx: 0 },
+      { z: 1.62, yc: 0.885, rx: 0.9, ryTop: 0.31, ryBot: 0.405, innerRx: 0 },
+      { z: 1.26, yc: 0.89, rx: 0.93, ryTop: 0.29, ryBot: 0.415, innerRx: 0.66 },
+    ];
 
-    // Dark interior cockpit floor mat so tandem seats sit inside a real deep tub
-    addBox(shipPivot, 1.38, 0.04, 2.68, matDarkCore, 0, 0.66, -0.02, 0.015);
+    const cockpitStations: FuselageStation[] = [
+      { z: 1.26, yc: 0.89, rx: 0.93, ryTop: 0.29, ryBot: 0.415, innerRx: 0.66 },
+      { z: 0.92, yc: 0.885, rx: 0.955, ryTop: 0.295, ryBot: 0.425, innerRx: 0.66 },
+      { z: 0.48, yc: 0.88, rx: 0.96, ryTop: 0.3, ryBot: 0.43, innerRx: 0.66 },
+      { z: -0.16, yc: 0.88, rx: 0.91, ryTop: 0.29, ryBot: 0.415, innerRx: 0.62 },
+      { z: -0.78, yc: 0.885, rx: 0.82, ryTop: 0.275, ryBot: 0.395, innerRx: 0.56 },
+      { z: -1.36, yc: 0.89, rx: 0.72, ryTop: 0.27, ryBot: 0.37, innerRx: 0.52 },
+    ];
 
-    // ---- 2. SWEPT DELTA WINGS & SIDE CHEEKS (Leaving HOLLOW 1.36-wide Bay!) ----
+    const tailStations: FuselageStation[] = [
+      { z: -1.36, yc: 0.89, rx: 0.72, ryTop: 0.27, ryBot: 0.37, innerRx: 0.52 },
+      { z: -1.78, yc: 0.895, rx: 0.62, ryTop: 0.265, ryBot: 0.34, innerRx: 0 },
+      { z: -2.4, yc: 0.905, rx: 0.46, ryTop: 0.24, ryBot: 0.285, innerRx: 0 },
+      { z: -3.2, yc: 0.92, rx: 0.29, ryTop: 0.195, ryBot: 0.21, innerRx: 0 },
+      { z: -4.15, yc: 0.935, rx: 0.145, ryTop: 0.12, ryBot: 0.125, innerRx: 0 },
+      { z: -4.85, yc: 0.945, rx: 0.06, ryTop: 0.055, ryBot: 0.055, innerRx: 0 },
+      { z: -5.2, yc: 0.95, rx: 0.015, ryTop: 0.015, ryBot: 0.015, innerRx: 0 },
+    ];
+
+    // Closed 360-degree oval fuselage loft (for nose cone & tail stinger)
+    const createClosedOvalLoft = (stations: FuselageStation[], segs = 36, capFront = true, capBack = true) => {
+      const positions: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
+      const rows = stations.length;
+
+      for (let r = 0; r < rows; r++) {
+        const st = stations[r];
+        const v = r / Math.max(1, rows - 1);
+        for (let s = 0; s <= segs; s++) {
+          const u = s / segs;
+          const ang = u * Math.PI * 2;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          const x = ca * st.rx;
+          const ry = sa >= 0 ? st.ryTop : st.ryBot;
+          const y = st.yc + sa * ry;
+          positions.push(x, y, st.z);
+          uvs.push(u, v);
+        }
+      }
+
+      for (let r = 0; r < rows - 1; r++) {
+        for (let s = 0; s < segs; s++) {
+          const a = r * (segs + 1) + s;
+          const b = a + 1;
+          const c = a + segs + 1;
+          const d = c + 1;
+          indices.push(a, d, b, a, c, d);
+        }
+      }
+
+      if (capFront) {
+        const cIdx = positions.length / 3;
+        positions.push(0, stations[0].yc, stations[0].z);
+        uvs.push(0.5, 0);
+        for (let s = 0; s < segs; s++) {
+          indices.push(cIdx, s + 1, s);
+        }
+      }
+      if (capBack) {
+        const last = (rows - 1) * (segs + 1);
+        const cIdx = positions.length / 3;
+        positions.push(0, stations[rows - 1].yc, stations[rows - 1].z);
+        uvs.push(0.5, 1);
+        for (let s = 0; s < segs; s++) {
+          indices.push(cIdx, last + s, last + s + 1);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    // Thick U-shaped rounded cradle hull around the open tandem cockpit bay
+    const createCockpitCradleGeometry = (stations: FuselageStation[]) => {
+      const positions: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
+      const rows = stations.length;
+      const floorY = 0.64;
+
+      const buildProfile = (st: FuselageStation): Array<[number, number]> => {
+        const pts: Array<[number, number]> = [];
+        const rimY = st.yc + st.ryTop;
+        const innerX = st.innerRx;
+        const outerX = st.rx;
+        const midRimX = (innerX + outerX) * 0.52;
+
+        // 1. Right inner wall -> rounded right gunwale lip
+        pts.push([innerX, floorY]);
+        pts.push([innerX, rimY - 0.08]);
+        pts.push([innerX + 0.03, rimY]);
+        pts.push([midRimX, rimY + 0.012]);
+
+        // 2. Smooth rounded outer flank + elliptical belly from right (0) -> bottom (-PI/2) -> left (-PI)
+        const flankSteps = 22;
+        for (let i = 0; i <= flankSteps; i++) {
+          const t = i / flankSteps;
+          const ang = THREE.MathUtils.lerp(0.18, -Math.PI - 0.18, t);
+          const x = Math.cos(ang) * outerX;
+          const sa = Math.sin(ang);
+          const ry = sa >= 0 ? st.ryTop : st.ryBot;
+          const y = st.yc + sa * ry;
+          pts.push([x, y]);
+        }
+
+        // 3. Rounded left gunwale lip -> left inner wall
+        pts.push([-midRimX, rimY + 0.012]);
+        pts.push([-innerX - 0.03, rimY]);
+        pts.push([-innerX, rimY - 0.08]);
+        pts.push([-innerX, floorY]);
+        return pts;
+      };
+
+      const profLen = buildProfile(stations[0]).length;
+      for (let r = 0; r < rows; r++) {
+        const st = stations[r];
+        const prof = buildProfile(st);
+        const v = r / (rows - 1);
+        for (let s = 0; s < profLen; s++) {
+          positions.push(prof[s][0], prof[s][1], st.z);
+          uvs.push(s / (profLen - 1), v);
+        }
+      }
+
+      for (let r = 0; r < rows - 1; r++) {
+        for (let s = 0; s < profLen - 1; s++) {
+          const a = r * profLen + s;
+          const b = a + 1;
+          const c = a + profLen;
+          const d = c + 1;
+          indices.push(a, d, b, a, c, d);
+        }
+      }
+
+      // Close front (+Z) & rear (-Z) U-ring cross-sections cleanly
+      const frontBase = positions.length / 3;
+      const fProf = buildProfile(stations[0]);
+      for (const [px, py] of fProf) {
+        positions.push(px, py, stations[0].z);
+        uvs.push(0.5, 0);
+      }
+      positions.push(0, floorY, stations[0].z);
+      uvs.push(0.5, 0);
+      const fAnchor = frontBase + fProf.length;
+      for (let s = 0; s < fProf.length - 1; s++) {
+        indices.push(fAnchor, frontBase + s, frontBase + s + 1);
+      }
+
+      const backBase = positions.length / 3;
+      const bProf = buildProfile(stations[rows - 1]);
+      for (const [px, py] of bProf) {
+        positions.push(px, py, stations[rows - 1].z);
+        uvs.push(0.5, 1);
+      }
+      positions.push(0, floorY, stations[rows - 1].z);
+      uvs.push(0.5, 1);
+      const bAnchor = backBase + bProf.length;
+      for (let s = 0; s < bProf.length - 1; s++) {
+        indices.push(bAnchor, backBase + s + 1, backBase + s);
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const noseFuseMesh = new THREE.Mesh(trackGeo(createClosedOvalLoft(noseStations, 38, true, true)), matChrome);
+    noseFuseMesh.castShadow = true;
+    noseFuseMesh.receiveShadow = true;
+    shipPivot.add(noseFuseMesh);
+
+    const cradleHullMesh = new THREE.Mesh(trackGeo(createCockpitCradleGeometry(cockpitStations)), matTitanium);
+    cradleHullMesh.castShadow = true;
+    cradleHullMesh.receiveShadow = true;
+    shipPivot.add(cradleHullMesh);
+
+    // Rounded belly underpan keel smoothing the fuselage underside (top y=0.62, strictly below cockpit floor!)
+    const bellyKeelGeo = trackGeo(new THREE.SphereGeometry(0.62, 24, 14));
+    bellyKeelGeo.scale(1.12, 0.225, 3.55);
+    const bellyKeelMesh = new THREE.Mesh(bellyKeelGeo, matGunmetal);
+    bellyKeelMesh.position.set(0, 0.48, 0.12);
+    bellyKeelMesh.castShadow = true;
+    bellyKeelMesh.receiveShadow = true;
+    shipPivot.add(bellyKeelMesh);
+
+    // Dark interior cockpit floor tub so tandem seats sit cleanly inside
+    addBox(shipPivot, 1.24, 0.04, 2.58, matDarkCore, 0, 0.65, -0.05, 0.015);
+
+    // ---- 2. SMOOTH SWEPT CURVED DELTA WINGS & AERODYNAMIC SIDE STRAKES ----
     for (const side of [-1, 1]) {
       const wingSide = new THREE.Shape();
-      // Inner boundary hugs outside of the 1.36-wide front bay (x = 0.68) & 1.16-wide rear pod (x = 0.58)
-      wingSide.moveTo(side * 0.68, -1.35); // front cockpit forward corner (z = +1.35)
-      wingSide.lineTo(side * 1.18, -1.85); // forward shoulder fillet
-      wingSide.lineTo(side * 3.28, -0.78); // swept leading edge out to engine mount
-      wingSide.lineTo(side * 3.44, -0.08);
-      wingSide.lineTo(side * 3.24, 0.55); // trailing wing tip
-      wingSide.lineTo(side * 0.94, 1.05); // swept trailing edge inward
-      wingSide.lineTo(side * 0.58, 1.42); // rear pod outer boundary (z = -1.42)
+      // Embedded cleanly inside the curved oval flank (x = ±0.72) with smooth curved leading/trailing edges
+      wingSide.moveTo(side * 0.72, -1.42);
+      wingSide.quadraticCurveTo(side * 1.18, -1.65, side * 1.75, -1.36);
+      wingSide.quadraticCurveTo(side * 2.75, -0.92, side * 3.32, -0.66);
+      wingSide.quadraticCurveTo(side * 3.52, -0.1, side * 3.3, 0.48);
+      wingSide.quadraticCurveTo(side * 2.35, 0.84, side * 1.1, 0.96);
+      wingSide.quadraticCurveTo(side * 0.72, 1.12, side * 0.58, 1.32);
       wingSide.lineTo(side * 0.58, 0.16);
-      wingSide.lineTo(side * 0.68, 0.12);
-      wingSide.lineTo(side * 0.68, -1.35);
+      wingSide.lineTo(side * 0.72, -1.42);
 
       const wingGeo = trackGeo(
         new THREE.ExtrudeGeometry(wingSide, {
-          depth: 0.22,
+          depth: 0.18,
           bevelEnabled: true,
-          bevelThickness: 0.055,
-          bevelSize: 0.06,
-          bevelSegments: 3,
-          curveSegments: 14,
+          bevelThickness: 0.065,
+          bevelSize: 0.07,
+          bevelSegments: 4,
+          curveSegments: 20,
         }),
       );
       const wingMesh = new THREE.Mesh(wingGeo, matTitanium);
       wingMesh.rotation.x = -Math.PI * 0.5;
-      wingMesh.position.y = 0.66;
+      wingMesh.position.y = 0.72;
       wingMesh.castShadow = true;
       wingMesh.receiveShadow = true;
       shipPivot.add(wingMesh);
 
-      // Raised sculpted cockpit coaming cheek wall (framing the 1.36-wide cockpit opening!)
-      addBox(shipPivot, 0.22, 0.44, 1.48, matTitanium, side * 0.78, 0.96, 0.56, 0.05, 0, 0, side * 0.12);
-      addBox(shipPivot, 0.22, 0.42, 1.24, matTitanium, side * 0.68, 0.96, -0.76, 0.05, 0, -side * 0.06, side * 0.12);
+      // Streamlined curved side-intake fairings hugging the rounded fuselage waist
+      const intakePodGeo = trackGeo(new THREE.CapsuleGeometry(0.16, 1.45, 8, 16));
+      intakePodGeo.rotateX(Math.PI * 0.5);
+      intakePodGeo.scale(0.86, 0.76, 1.0);
+      const intakePod = new THREE.Mesh(intakePodGeo, matChrome);
+      intakePod.position.set(side * 0.88, 0.86, 0.08);
+      intakePod.rotation.y = side * -0.05;
+      intakePod.castShadow = true;
+      shipPivot.add(intakePod);
+
       // Dark interior cockpit side consoles/armrests
-      addBox(shipPivot, 0.10, 0.22, 1.22, matDarkCore, side * 0.64, 0.88, 0.54, 0.02);
+      addBox(shipPivot, 0.09, 0.2, 1.18, matDarkCore, side * 0.61, 0.88, 0.54, 0.02);
 
       // Swept wing dark radiator louvers (6 angled ribs)
       for (let li = 0; li < 6; li++) {
-        const lx = side * (1.28 + li * 0.31);
-        const lz = 0.96 - li * 0.14;
-        addBox(shipPivot, 0.15, 0.07, 0.62, matDarkCore, lx, 0.92, lz, 0.015, 0, -side * 0.28, 0);
+        const lx = side * (1.32 + li * 0.3);
+        const lz = 0.84 - li * 0.12;
+        addBox(shipPivot, 0.14, 0.06, 0.58, matDarkCore, lx, 0.94, lz, 0.02, 0, -side * 0.28, 0);
       }
 
-      // Amber-yellow trim along fuselage cheek and wing leading edge
-      addBox(shipPivot, 0.12, 0.11, 1.65, matYellow, side * 0.90, 0.94, 0.18, 0.025, 0, -side * 0.05, 0);
-      addBox(shipPivot, 1.05, 0.07, 0.13, matYellow, side * 2.02, 0.92, 1.08, 0.02, 0, -side * 0.34, 0);
+      // Smooth rounded amber-yellow fuselage & wing leading-edge trim
+      const sideTrimGeo = trackGeo(new THREE.CapsuleGeometry(0.036, 1.48, 6, 12));
+      sideTrimGeo.rotateX(Math.PI * 0.5);
+      const sideTrim = new THREE.Mesh(sideTrimGeo, matYellow);
+      sideTrim.position.set(side * 1.005, 0.87, 0.08);
+      sideTrim.rotation.y = side * -0.05;
+      shipPivot.add(sideTrim);
+
+      const wingTrimGeo = trackGeo(new THREE.CapsuleGeometry(0.032, 1.12, 6, 12));
+      wingTrimGeo.rotateZ(Math.PI * 0.5);
+      const wingTrim = new THREE.Mesh(wingTrimGeo, matYellow);
+      wingTrim.position.set(side * 2.1, 0.91, 1.02);
+      wingTrim.rotation.y = side * -0.36;
+      shipPivot.add(wingTrim);
     }
 
-    // ---- 3. SCULPTED CURVED NOSE COWLING & TWIN PULSE CANNONS (+Z) ----
-    const noseShape = new THREE.Shape();
-    noseShape.moveTo(0, -3.82); // curved prow tip (z = +3.82)
-    noseShape.quadraticCurveTo(0.82, -3.35, 0.96, -1.78);
-    noseShape.lineTo(0.88, -1.25);
-    noseShape.lineTo(-0.88, -1.25);
-    noseShape.lineTo(-0.96, -1.78);
-    noseShape.quadraticCurveTo(-0.82, -3.35, 0, -3.82);
-
-    const noseBaseGeo = trackGeo(
-      new THREE.ExtrudeGeometry(noseShape, {
-        depth: 0.36,
-        bevelEnabled: true,
-        bevelThickness: 0.08,
-        bevelSize: 0.07,
-        bevelSegments: 3,
-        curveSegments: 16,
-      }),
-    );
-    const noseBaseMesh = new THREE.Mesh(noseBaseGeo, matChrome);
-    noseBaseMesh.rotation.x = -Math.PI * 0.5;
-    noseBaseMesh.position.y = 0.64;
-    noseBaseMesh.castShadow = true;
-    noseBaseMesh.receiveShadow = true;
-    shipPivot.add(noseBaseMesh);
-
-    // Smooth upper sloped dorsal hood curving down toward nose tip (gives legroom under dashboard!)
-    const hoodGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.72, 2.55, 18));
-    const hoodMesh = new THREE.Mesh(hoodGeo, matChrome);
-    hoodMesh.rotation.x = Math.PI * 0.5 + 0.05;
-    hoodMesh.scale.set(1.16, 1.0, 0.42);
-    hoodMesh.position.set(0, 1.06, 2.38);
-    hoodMesh.castShadow = true;
-    shipPivot.add(hoodMesh);
-
-    // Circular nose radiator grill + exposed conduit ribs
-    addCyl(shipPivot, 0.32, 0.37, 0.11, 18, matGunmetal, 0, 1.24, 2.02);
-    addCyl(shipPivot, 0.22, 0.22, 0.12, 16, matDarkCore, 0, 1.25, 2.02, 0, 0, 0, false);
+    // ---- 3. ROUNDED NOSE DETAIL, RADAR GRILL & TWIN PULSE CANNONS (+Z) ----
+    // Circular dorsal radiator grill + intake ribs hugging curved nose top
+    addCyl(shipPivot, 0.28, 0.33, 0.1, 18, matGunmetal, 0, 1.165, 1.98);
+    addCyl(shipPivot, 0.19, 0.19, 0.11, 16, matDarkCore, 0, 1.175, 1.98, 0, 0, 0, false);
     for (let i = 0; i < 4; i++) {
-      addBox(shipPivot, 0.66 - i * 0.03, 0.06, 0.08, matDarkCore, 0, 1.21, 1.44 + i * 0.13, 0.015);
+      addBox(shipPivot, 0.6 - i * 0.04, 0.05, 0.07, matDarkCore, 0, 1.16, 1.42 + i * 0.12, 0.02);
     }
 
-    // ERBEA INDUSTRI titanium plate on forward dorsal nose
-    const badgeMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.84, 0.36)), matRocketLogo);
-    badgeMesh.position.set(0, 1.21, 2.74);
-    badgeMesh.rotation.x = -Math.PI * 0.5 + 0.12;
+    // ERBEA INDUSTRI titanium plate wrapped 1:1 onto the exact oval nose loft surface
+    const evalNoseSurfaceY = (targetX: number, targetZ: number): number => {
+      let idx = 0;
+      while (idx < noseStations.length - 2 && noseStations[idx + 1].z > targetZ) {
+        idx++;
+      }
+      const s0 = noseStations[idx];
+      const s1 = noseStations[idx + 1];
+      const t = s0.z !== s1.z ? THREE.MathUtils.clamp((s0.z - targetZ) / (s0.z - s1.z), 0, 1) : 0;
+      const yc = THREE.MathUtils.lerp(s0.yc, s1.yc, t);
+      const rx = THREE.MathUtils.lerp(s0.rx, s1.rx, t);
+      const ryTop = THREE.MathUtils.lerp(s0.ryTop, s1.ryTop, t);
+      const ratio = Math.min(0.95, Math.abs(targetX) / Math.max(0.05, rx));
+      return yc + Math.sqrt(Math.max(0, 1 - ratio * ratio)) * ryTop;
+    };
+
+    const badgeCenterZ = 2.6;
+    const badgeGeo = trackGeo(new THREE.PlaneGeometry(0.7, 0.3, 24, 12));
+    const bPos = badgeGeo.attributes.position;
+    for (let i = 0; i < bPos.count; i++) {
+      const wx = bPos.getX(i);
+      const wz = badgeCenterZ - bPos.getY(i);
+      const wy = evalNoseSurfaceY(wx, wz);
+      bPos.setXYZ(i, wx, wy, wz);
+    }
+    badgeGeo.computeVertexNormals();
+    const bNrm = badgeGeo.attributes.normal;
+    for (let i = 0; i < bPos.count; i++) {
+      bPos.setXYZ(
+        i,
+        bPos.getX(i) + bNrm.getX(i) * 0.0045,
+        bPos.getY(i) + bNrm.getY(i) * 0.0045,
+        bPos.getZ(i) + bNrm.getZ(i) * 0.0045,
+      );
+    }
+    badgeGeo.computeVertexNormals();
+    const badgeMesh = new THREE.Mesh(badgeGeo, matRocketLogo);
     shipPivot.add(badgeMesh);
 
-    // Twin forward pulse cannons + glowing green muzzle crystals
+    // Twin forward pulse cannons + glowing green muzzle crystals tucked on rounded nose flanks
     for (const side of [-1, 1]) {
-      addCyl(shipPivot, 0.075, 0.10, 0.74, 10, matGunmetal, side * 0.56, 1.12, 2.02, Math.PI * 0.5 + 0.06);
-      addCyl(shipPivot, 0.048, 0.064, 1.42, 10, matDarkCore, side * 0.56, 1.06, 2.86, Math.PI * 0.5 + 0.06);
-      addCyl(shipPivot, 0.072, 0.072, 0.15, 10, matChrome, side * 0.56, 1.04, 3.22, Math.PI * 0.5 + 0.06);
-      addCyl(shipPivot, 0.040, 0.040, 0.14, 8, matLaserGreen, side * 0.56, 1.02, 3.60, Math.PI * 0.5 + 0.06, 0, 0, false);
+      addCyl(shipPivot, 0.072, 0.095, 0.72, 12, matGunmetal, side * 0.56, 1.05, 2.04, Math.PI * 0.5 + 0.05);
+      addCyl(shipPivot, 0.046, 0.062, 1.38, 12, matDarkCore, side * 0.56, 1.0, 2.86, Math.PI * 0.5 + 0.05);
+      addCyl(shipPivot, 0.07, 0.07, 0.14, 12, matChrome, side * 0.56, 0.98, 3.22, Math.PI * 0.5 + 0.05);
+      addCyl(shipPivot, 0.038, 0.038, 0.14, 10, matLaserGreen, side * 0.56, 0.96, 3.6, Math.PI * 0.5 + 0.05, 0, 0, false);
     }
 
-    // ---- 4. LONG TAPERED TAIL STINGER (-Z, LatheGeometry) ----
-    const tailPoints = [
-      new THREE.Vector2(0.015, -5.25),
-      new THREE.Vector2(0.07, -4.75),
-      new THREE.Vector2(0.14, -3.75),
-      new THREE.Vector2(0.28, -2.75),
-      new THREE.Vector2(0.48, -1.75),
-      new THREE.Vector2(0.60, -1.22),
-    ];
-    const tailGeo = trackGeo(new THREE.LatheGeometry(tailPoints, 18));
-    const tailMesh = new THREE.Mesh(tailGeo, matChrome);
-    tailMesh.rotation.x = Math.PI * 0.5;
-    tailMesh.scale.set(1.0, 1.0, 0.72);
-    tailMesh.position.set(0, 1.02, -0.20);
-    tailMesh.castShadow = true;
-    shipPivot.add(tailMesh);
+    // ---- 4. SEAMLESS TAPERED OVAL TAIL FUSELAGE & SWEPT DORSAL FIN (-Z) ----
+    const tailFuseMesh = new THREE.Mesh(trackGeo(createClosedOvalLoft(tailStations, 36, true, true)), matChrome);
+    tailFuseMesh.castShadow = true;
+    tailFuseMesh.receiveShadow = true;
+    shipPivot.add(tailFuseMesh);
 
-    addBox(shipPivot, 0.08, 0.38, 0.72, matTitanium, 0, 1.24, -4.28, 0.02, -0.18, 0, 0);
-    addBox(shipPivot, 0.12, 0.14, 0.96, matGunmetal, 0, 1.08, -3.35, 0.025, 0.03, 0, 0);
+    // Smooth curved swept vertical stabilizer fin (no boxy rectangles!)
+    const tailFinShape = new THREE.Shape();
+    tailFinShape.moveTo(0, 0);
+    tailFinShape.quadraticCurveTo(0.45, 0.12, 1.15, 0.06);
+    tailFinShape.quadraticCurveTo(1.38, 0.32, 1.46, 0.54);
+    tailFinShape.quadraticCurveTo(1.06, 0.56, 0.62, 0.32);
+    tailFinShape.quadraticCurveTo(0.24, 0.16, 0, 0);
+    const tailFinGeo = trackGeo(
+      new THREE.ExtrudeGeometry(tailFinShape, {
+        depth: 0.05,
+        bevelEnabled: true,
+        bevelThickness: 0.02,
+        bevelSize: 0.02,
+        bevelSegments: 3,
+        curveSegments: 14,
+      }),
+    );
+    const tailFinMesh = new THREE.Mesh(tailFinGeo, matTitanium);
+    tailFinMesh.rotation.y = Math.PI * 0.5;
+    tailFinMesh.position.set(-0.025, 1.02, -3.05);
+    tailFinMesh.castShadow = true;
+    shipPivot.add(tailFinMesh);
 
     // ---- 5. REAL 1:1 BAYU & ZEZEN TANDEM COCKPIT SEATS ----
     // Center bulkhead dividing front Bayu cockpit & rear Zezen pod

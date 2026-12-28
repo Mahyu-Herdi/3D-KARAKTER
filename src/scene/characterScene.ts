@@ -35,6 +35,7 @@ import { createProceduralSurfaceMaps } from './proceduralMaps';
 import { createSkyAtmosphere } from './skyAtmosphere';
 import { createColorGradingPipeline } from './colorGrading';
 import { buildSmoothBayuRigParts } from './smoothBayu';
+import { buildSmoothZezenRigParts } from './smoothZezen';
 
 interface ExpressionParams {
   browY: number;
@@ -1750,185 +1751,28 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const contactShadow = makeContactShadow();
 
-    const matSkin = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e5b48f', 4, 128, maxAniso, 9103, 'skin')), roughness: 0.54, envMapIntensity: 0.65 }));
-    const matSkinDark = trackMat(new THREE.MeshStandardMaterial({ color: 0xc9936d, roughness: 0.62, envMapIntensity: 0.55 }));
-    const matHair = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#1e1917', 8, 128, maxAniso, 9311, 'hair')), bumpMap: bumpHair, bumpScale: 0.016, roughness: 0.66 }));
-    const matHairHi = trackMat(new THREE.MeshStandardMaterial({ color: 0x382f2b, roughness: 0.60 }));
-    const matCap = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#284361', 7, 128, maxAniso, 9521, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.018, roughness: 0.78 }));
-    const matCoral = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#e3624a', 6, 128, maxAniso, 9719, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.015, roughness: 0.76 }));
-    const matTee = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#eab040', 7, 128, maxAniso, 9901, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.016, roughness: 0.88 }));
-    const matCream = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f8f3ea', 4, 128, maxAniso, 9973, 'fabric')), roughness: 0.88 }));
-    const matDenim = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#3c6696', 8, 128, maxAniso, 10111, 'denim')), bumpMap: bumpDenim, bumpScale: 0.024, roughness: 0.72 }));
-    const matDenimDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x223d5e, roughness: 0.8 }));
-    const matBag = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#7db3c4', 7, 128, maxAniso, 10303, 'fabric')), bumpMap: bumpFabric, bumpScale: 0.018, roughness: 0.78 }));
-    const matSock = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f6f5f0', 4, 128, maxAniso, 10529, 'fabric')), roughness: 0.88 }));
-    const matShoeSole = trackMat(new THREE.MeshStandardMaterial({ map: trackTex(createVoxelFabricTexture('#f2efe9', 4, 128, maxAniso, 10711, 'rubber')), bumpMap: bumpRubber, bumpScale: 0.016, roughness: 0.44 }));
-    const matIris = trackMat(new THREE.MeshStandardMaterial({ color: 0x1b1512, roughness: 0.14, metalness: 0.08 }));
-    const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x3d3028, roughness: 0.82 }));
-    const matBlush = trackMat(new THREE.MeshBasicMaterial({ color: 0xe68478, transparent: true, opacity: EXPRESSION_PRESETS.normal.blushOpacity + 0.04, depthWrite: false }));
-
-    // Hips (world y = 0.72)
-    const hipsGroup = new THREE.Group();
-    hipsGroup.position.set(0, 0.72, 0);
-    root.add(hipsGroup);
-
-    // Denim overall shorts waist & hip block
-    addBox(hipsGroup, 0.74, 0.22, 0.44, matDenim, 0, 0.04, 0, 0.032, true);
-    addBox(hipsGroup, 0.76, 0.055, 0.46, matDenimDark, 0, 0.125, 0, 0.015, true);
-    addBox(hipsGroup, 0.20, 0.14, 0.032, matDenimDark, 0.16, 0.03, -0.225, 0.008);
-    addBox(hipsGroup, 0.20, 0.14, 0.032, matDenimDark, -0.16, 0.03, -0.225, 0.008);
-
-    // --- Spine & Torso (world y = 0.84) ---
-    const spineGroup = new THREE.Group();
-    spineGroup.position.set(0, 0.12, 0);
-    hipsGroup.add(spineGroup);
-
-    const torsoGroup = new THREE.Group();
-    spineGroup.add(torsoGroup);
-
-    // Warm mustard striped kid t-shirt (local y = 0..0.60 -> world 0.84..1.44)
-    addBox(torsoGroup, 0.78, 0.60, 0.44, matTee, 0, 0.30, 0, 0.05, true);
-    addBox(torsoGroup, 0.80, 0.095, 0.455, matCream, 0, 0.36, 0, 0.018);
-    addBox(torsoGroup, 0.80, 0.065, 0.455, matCoral, 0, 0.48, 0, 0.014);
-    // Crisp coral t-shirt collar rib
-    addBox(torsoGroup, 0.40, 0.048, 0.34, matCoral, 0, 0.598, 0.01, 0.014);
-    // Denim overall front bib + pocket + brass buttons + stitch trim
-    addBox(torsoGroup, 0.50, 0.40, 0.058, matDenim, 0, 0.21, 0.215, 0.018, true);
-    addBox(torsoGroup, 0.515, 0.032, 0.062, matDenimDark, 0, 0.395, 0.216, 0.006);
-    addBox(torsoGroup, 0.26, 0.17, 0.036, matDenimDark, 0, 0.19, 0.244, 0.01);
-    addBox(torsoGroup, 0.27, 0.025, 0.038, matCream, 0, 0.265, 0.248, 0.005);
-    addBox(torsoGroup, 0.06, 0.06, 0.032, matCoral, 0, 0.27, 0.252, 0.012);
-    // Shoulder straps (front, top, back)
-    addBox(torsoGroup, 0.105, 0.24, 0.052, matDenim, -0.20, 0.49, 0.212, 0.01, true);
-    addBox(torsoGroup, 0.105, 0.24, 0.052, matDenim, 0.20, 0.49, 0.212, 0.01, true);
-    addBox(torsoGroup, 0.105, 0.048, 0.49, matDenimDark, -0.20, 0.602, 0, 0.01);
-    addBox(torsoGroup, 0.105, 0.048, 0.49, matDenimDark, 0.20, 0.602, 0, 0.01);
-    addBox(torsoGroup, 0.105, 0.54, 0.048, matDenim, -0.18, 0.31, -0.218, 0.01, true);
-    addBox(torsoGroup, 0.105, 0.54, 0.048, matDenim, 0.18, 0.31, -0.218, 0.01, true);
-    // Brass dungaree buttons
-    addBox(torsoGroup, 0.068, 0.068, 0.034, matBrass, -0.20, 0.375, 0.246, 0.012);
-    addBox(torsoGroup, 0.068, 0.068, 0.034, matBrass, 0.20, 0.375, 0.246, 0.012);
-
-    // Mini preschool backpack (sky blue + mustard flap + coral zipper tab)
-    const bag = new THREE.Group();
-    bag.name = 'MiniBackpack';
-    bag.position.set(0, 0.29, -0.32);
-    torsoGroup.add(bag);
-    addBox(bag, 0.50, 0.44, 0.20, matBag, 0, 0, 0, 0.04, true);
-    addBox(bag, 0.52, 0.14, 0.22, matTee, 0, 0.15, -0.008, 0.032, true);
-    addBox(bag, 0.36, 0.16, 0.06, matCream, 0, -0.08, -0.115, 0.02, true);
-    addBox(bag, 0.08, 0.06, 0.035, matCoral, 0, 0.075, -0.12, 0.01);
-    addBox(bag, 0.08, 0.20, 0.13, matDenimDark, 0.265, -0.06, 0, 0.02, true);
-    addBox(bag, 0.065, 0.08, 0.065, matCoral, 0.265, 0.06, 0, 0.015);
-
-    // --- Neck & Scaled Child Head (proportionally bigger head = classic 5-year-old!) ---
-    const neckGroup = new THREE.Group();
-    neckGroup.position.set(0, 0.60, 0);
-    spineGroup.add(neckGroup);
-    addBox(neckGroup, 0.26, 0.16, 0.26, matSkinDark, 0, 0.06, 0, 0.025, true);
-
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 0.08, 0);
-    headGroup.scale.setScalar(0.88);
-    neckGroup.add(headGroup);
-    addBox(headGroup, 0.96, 0.94, 0.90, matSkin, 0, 0.47, 0, 0.09, true);
-    addBox(headGroup, 0.12, 0.22, 0.14, matSkin, 0.50, 0.43, -0.02, 0.03, true);
-    addBox(headGroup, 0.045, 0.11, 0.065, matSkinDark, 0.535, 0.43, -0.01, 0.01);
-    addBox(headGroup, 0.12, 0.22, 0.14, matSkin, -0.50, 0.43, -0.02, 0.03, true);
-    addBox(headGroup, 0.045, 0.11, 0.065, matSkinDark, -0.535, 0.43, -0.01, 0.01);
-
-    // Hair peeking cleanly beneath backwards cap
-    addBox(headGroup, 1.03, 0.20, 0.96, matHair, 0, 0.89, -0.02, 0.04, true);
-    addBox(headGroup, 0.40, 0.11, 0.15, matHair, -0.18, 0.83, 0.425, 0.024);
-    addBox(headGroup, 0.30, 0.10, 0.15, matHairHi, 0.20, 0.845, 0.425, 0.022);
-    addBox(headGroup, 0.14, 0.10, 0.13, matHairHi, -0.43, 0.77, 0.40, 0.02);
-    addBox(headGroup, 0.98, 0.50, 0.18, matHair, 0, 0.56, -0.42, 0.03, true);
-    addBox(headGroup, 0.11, 0.34, 0.50, matHair, 0.47, 0.62, -0.16, 0.02);
-    addBox(headGroup, 0.11, 0.34, 0.50, matHair, -0.47, 0.62, -0.16, 0.02);
-
-    // Playful backwards navy & coral baseball cap
-    addBox(headGroup, 1.06, 0.24, 1.00, matCap, 0, 0.98, -0.02, 0.065, true);
-    addBox(headGroup, 0.16, 0.075, 0.16, matCoral, 0, 1.11, -0.02, 0.022);
-    addBox(headGroup, 0.98, 0.07, 0.12, matCoral, 0, 0.895, 0.455, 0.018);
-    addBox(headGroup, 0.32, 0.05, 0.04, matCream, 0, 0.895, 0.515, 0.01);
-    const brim = addBox(headGroup, 0.78, 0.06, 0.42, matCoral, 0, 0.86, -0.62, 0.02, true);
-    brim.rotation.x = 0.09;
-
-    const face = buildFace(headGroup, matSkin, matSkinDark, matIris, matBrow, matBlush);
-
-    // Sweet clean toddler face proportions (soft dark almond eyes, fine brows, cute button nose, normal smooth cheeks)
-    face.leftEye.eyeGroup.scale.set(1.06, 0.72, 1);
-    face.rightEye.eyeGroup.scale.set(1.06, 0.72, 1);
-    face.leftEye.eyeGroup.position.y = 0.44;
-    face.rightEye.eyeGroup.position.y = 0.44;
-    face.leftEye.browGroup.scale.set(0.86, 0.52, 0.8);
-    face.rightEye.browGroup.scale.set(0.86, 0.52, 0.8);
-    face.leftEye.browGroup.position.y = 0.58;
-    face.rightEye.browGroup.position.y = 0.58;
-    face.mouthGroup.position.y = 0.215;
-    addBox(headGroup, 0.145, 0.088, 0.078, matSkin, 0, 0.34, 0.472, 0.03, false);
-
-    // Short energetic kid arms (short sleeves + forearms + small hands)
-    const buildArm = (side: 1 | -1): ArmRig => {
-      const shoulderGroup = new THREE.Group();
-      shoulderGroup.position.set(side * 0.52, 0.50, 0);
-      spineGroup.add(shoulderGroup);
-      addBox(shoulderGroup, 0.26, 0.22, 0.28, matTee, 0, -0.09, 0, 0.038, true);
-      addBox(shoulderGroup, 0.28, 0.05, 0.30, matCoral, 0, -0.18, 0, 0.012, true);
-      addBox(shoulderGroup, 0.21, 0.10, 0.21, matSkin, 0, -0.22, 0, 0.025, true);
-      const elbowGroup = new THREE.Group();
-      elbowGroup.position.set(0, -0.24, 0);
-      shoulderGroup.add(elbowGroup);
-      addBox(elbowGroup, 0.20, 0.22, 0.20, matSkin, 0, -0.11, 0, 0.028, true);
-      addBox(elbowGroup, 0.19, 0.04, 0.19, matSkinDark, 0, -0.20, 0, 0.01);
-      addBox(elbowGroup, 0.22, 0.18, 0.22, matSkin, 0, -0.27, 0, 0.034, true);
-      addBox(elbowGroup, 0.075, 0.10, 0.08, matSkinDark, -side * 0.112, -0.245, 0.07, 0.016, true);
-      addBox(elbowGroup, 0.16, 0.024, 0.03, matSkinDark, 0, -0.32, 0.105, 0.006);
-      return { shoulderGroup, elbowGroup, shoulderY: 0.50 };
-    };
-
-    // Short legs: denim shorts + bare knees + white socks w/ coral stripe + velcro sneakers
-    // Exact grounding: 0.72 - 0.02 - 0.30 - 0.26 - 0.112 - 0.028 = 0.000
-    const buildLeg = (side: 1 | -1): LegRig => {
-      const hipJoint = new THREE.Group();
-      hipJoint.position.set(side * 0.19, -0.02, 0);
-      hipsGroup.add(hipJoint);
-      addBox(hipJoint, 0.30, 0.24, 0.32, matDenim, 0, -0.12, 0, 0.034, true);
-      addBox(hipJoint, 0.32, 0.055, 0.34, matDenimDark, 0, -0.22, 0, 0.012, true);
-      addBox(hipJoint, 0.245, 0.11, 0.255, matSkin, 0, -0.275, 0, 0.026, true);
-      const kneeJoint = new THREE.Group();
-      kneeJoint.position.set(0, -0.30, 0);
-      hipJoint.add(kneeJoint);
-      addBox(kneeJoint, 0.235, 0.14, 0.245, matSkin, 0, -0.07, 0, 0.026, true);
-      addBox(kneeJoint, 0.26, 0.14, 0.27, matSock, 0, -0.19, 0, 0.022, true);
-      addBox(kneeJoint, 0.272, 0.034, 0.282, matCoral, 0, -0.145, 0, 0.008);
-      const ankleJoint = new THREE.Group();
-      ankleJoint.position.set(0, -0.26, 0);
-      kneeJoint.add(ankleJoint);
-      addBox(ankleJoint, 0.28, 0.105, 0.39, matCap, 0, -0.042, 0.04, 0.024, true);
-      // Crisp double velcro sneaker straps
-      addBox(ankleJoint, 0.298, 0.032, 0.065, matCoral, 0, -0.014, 0.095, 0.008);
-      addBox(ankleJoint, 0.298, 0.032, 0.065, matCream, 0, -0.014, 0.015, 0.008);
-      addBox(ankleJoint, 0.285, 0.065, 0.13, matShoeSole, 0, -0.06, 0.205, 0.018);
-      addBox(ankleJoint, 0.31, 0.056, 0.44, matShoeSole, 0, -0.112, 0.055, 0.016, true);
-      return { hipJoint, kneeJoint, ankleJoint };
-    };
+    const smoothParts = buildSmoothZezenRigParts({
+      root,
+      trackGeo,
+      trackMat,
+      surfaceMaps,
+      blushOpacity: EXPRESSION_PRESETS.normal.blushOpacity,
+      sharedFaceMats: {
+        eyeWhite: matEyeWhite,
+        pupil: matPupil,
+        catchlight: matCatchlight,
+        mouthDark: matMouthDark,
+        mouthLip: matMouthLip,
+        teeth: matTeeth,
+        tongue: matTongue,
+      },
+    });
 
     return {
       id: 'zezen',
       root,
       contactShadow,
-      hipsGroup,
-      spineGroup,
-      torsoGroup,
-      neckGroup,
-      headGroup,
-      ...face,
-      matBlush,
-      leftArm: buildArm(1),
-      rightArm: buildArm(-1),
-      leftLeg: buildLeg(1),
-      rightLeg: buildLeg(-1),
+      ...smoothParts,
       faceState: { ...EXPRESSION_PRESETS.normal },
       nextBlinkTimer: THREE.MathUtils.randFloat(2.4, 4.2),
       blinkElapsed: -1,

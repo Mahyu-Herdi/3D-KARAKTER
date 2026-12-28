@@ -1422,11 +1422,16 @@ export function buildArmadaHtml(
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.textBaseline = 'middle';
       if (style === 'rocket') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(6, 6, 500, 212, 34);
+        ctx.clip();
         ctx.fillStyle = '#252b34'; ctx.fillRect(0, 0, 512, 224);
-        ctx.strokeStyle = '#9aa5b4'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 496, 208);
-        ctx.fillStyle = '#eab308'; ctx.fillRect(28, 124, 456, 10);
+        ctx.strokeStyle = '#9aa5b4'; ctx.lineWidth = 10; ctx.beginPath(); ctx.roundRect(10, 10, 492, 204, 30); ctx.stroke();
+        ctx.fillStyle = '#eab308'; ctx.fillRect(32, 124, 448, 9);
         ctx.fillStyle = '#eef2f6'; ctx.font = '900 88px "Arial Black", "Helvetica Neue", Arial, sans-serif'; drawSpacedText(ctx, 'ERBEA', 256, 78, 10);
         ctx.fillStyle = '#cbd5e1'; ctx.font = '700 40px "Helvetica Neue", Arial, sans-serif'; drawSpacedText(ctx, 'INDUSTRI', 256, 174, 14);
+        ctx.restore();
       } else if (style === 'astronaut') {
         ctx.fillStyle = '#101c31'; ctx.fillRect(0, 0, 512, 224);
         ctx.strokeStyle = '#e5b94c'; ctx.lineWidth = 10; ctx.strokeRect(10, 10, 492, 204);
@@ -1449,7 +1454,7 @@ export function buildArmadaHtml(
       const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = aniso; return tex;
     }
 
-    const matRocketLogo = new THREE.MeshStandardMaterial({ map: makeErbeaIndustriTexture('rocket', maxAniso), transparent: true, alphaTest: 0.05, roughness: 0.45 });
+    const matRocketLogo = new THREE.MeshStandardMaterial({ map: makeErbeaIndustriTexture('rocket', maxAniso), transparent: true, alphaTest: 0.15, roughness: 0.42, metalness: 0.18, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const matSuitLogo = new THREE.MeshStandardMaterial({ map: makeErbeaIndustriTexture('astronaut', maxAniso), roughness: 0.46 });
     const matRobotLogo = new THREE.MeshStandardMaterial({ map: makeErbeaIndustriTexture('robot', maxAniso), roughness: 0.34, metalness: 0.25 });
     const matUfoLogo = new THREE.MeshStandardMaterial({ map: makeErbeaIndustriTexture('ufo', maxAniso), emissive: 0x168062, emissiveIntensity: 0.42, transparent: true, roughness: 0.24, metalness: 0.3 });
@@ -1532,65 +1537,185 @@ export function buildArmadaHtml(
         addBox(gearGroup, 0.32, 0.07, 0.48, matDarkCore, gx, 0.035, gz + tiltX * 0.2, 0.025);
       }
 
-      const bellyShape = new THREE.Shape();
-      bellyShape.moveTo(0, -3.72); bellyShape.quadraticCurveTo(0.86, -3.20, 0.96, -1.65);
-      bellyShape.lineTo(0.98, 0.85); bellyShape.lineTo(0.62, 1.95); bellyShape.lineTo(0, 2.55);
-      bellyShape.lineTo(-0.62, 1.95); bellyShape.lineTo(-0.98, 0.85); bellyShape.lineTo(-0.96, -1.65);
-      bellyShape.quadraticCurveTo(-0.86, -3.20, 0, -3.72);
-      const bellyMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(bellyShape, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.06, bevelSegments: 3, curveSegments: 16 }), matGunmetal);
-      bellyMesh.rotation.x = -Math.PI * 0.5; bellyMesh.position.y = 0.46; bellyMesh.castShadow = true; bellyMesh.receiveShadow = true; shipPivot.add(bellyMesh);
-      addBox(shipPivot, 1.38, 0.04, 2.68, matDarkCore, 0, 0.66, -0.02, 0.015);
+      const noseStations = [
+        { z: 3.96, yc: 0.86, rx: 0.02, ryTop: 0.02, ryBot: 0.02, innerRx: 0 },
+        { z: 3.84, yc: 0.86, rx: 0.14, ryTop: 0.11, ryBot: 0.12, innerRx: 0 },
+        { z: 3.6, yc: 0.865, rx: 0.3, ryTop: 0.19, ryBot: 0.22, innerRx: 0 },
+        { z: 3.22, yc: 0.87, rx: 0.48, ryTop: 0.24, ryBot: 0.29, innerRx: 0 },
+        { z: 2.72, yc: 0.875, rx: 0.66, ryTop: 0.285, ryBot: 0.345, innerRx: 0 },
+        { z: 2.44, yc: 0.878, rx: 0.74, ryTop: 0.3, ryBot: 0.368, innerRx: 0 },
+        { z: 2.15, yc: 0.88, rx: 0.81, ryTop: 0.31, ryBot: 0.385, innerRx: 0 },
+        { z: 1.62, yc: 0.885, rx: 0.9, ryTop: 0.31, ryBot: 0.405, innerRx: 0 },
+        { z: 1.26, yc: 0.89, rx: 0.93, ryTop: 0.29, ryBot: 0.415, innerRx: 0.66 },
+      ];
+      const cockpitStations = [
+        { z: 1.26, yc: 0.89, rx: 0.93, ryTop: 0.29, ryBot: 0.415, innerRx: 0.66 },
+        { z: 0.92, yc: 0.885, rx: 0.955, ryTop: 0.295, ryBot: 0.425, innerRx: 0.66 },
+        { z: 0.48, yc: 0.88, rx: 0.96, ryTop: 0.3, ryBot: 0.43, innerRx: 0.66 },
+        { z: -0.16, yc: 0.88, rx: 0.91, ryTop: 0.29, ryBot: 0.415, innerRx: 0.62 },
+        { z: -0.78, yc: 0.885, rx: 0.82, ryTop: 0.275, ryBot: 0.395, innerRx: 0.56 },
+        { z: -1.36, yc: 0.89, rx: 0.72, ryTop: 0.27, ryBot: 0.37, innerRx: 0.52 },
+      ];
+      const tailStations = [
+        { z: -1.36, yc: 0.89, rx: 0.72, ryTop: 0.27, ryBot: 0.37, innerRx: 0.52 },
+        { z: -1.78, yc: 0.895, rx: 0.62, ryTop: 0.265, ryBot: 0.34, innerRx: 0 },
+        { z: -2.4, yc: 0.905, rx: 0.46, ryTop: 0.24, ryBot: 0.285, innerRx: 0 },
+        { z: -3.2, yc: 0.92, rx: 0.29, ryTop: 0.195, ryBot: 0.21, innerRx: 0 },
+        { z: -4.15, yc: 0.935, rx: 0.145, ryTop: 0.12, ryBot: 0.125, innerRx: 0 },
+        { z: -4.85, yc: 0.945, rx: 0.06, ryTop: 0.055, ryBot: 0.055, innerRx: 0 },
+        { z: -5.2, yc: 0.95, rx: 0.015, ryTop: 0.015, ryBot: 0.015, innerRx: 0 },
+      ];
+      const createClosedOvalLoft = (stations, segs = 36, capFront = true, capBack = true) => {
+        const positions = [], uvs = [], indices = [], rows = stations.length;
+        for (let r = 0; r < rows; r++) {
+          const st = stations[r], v = r / Math.max(1, rows - 1);
+          for (let s = 0; s <= segs; s++) {
+            const u = s / segs, ang = u * Math.PI * 2, ca = Math.cos(ang), sa = Math.sin(ang);
+            positions.push(ca * st.rx, st.yc + sa * (sa >= 0 ? st.ryTop : st.ryBot), st.z);
+            uvs.push(u, v);
+          }
+        }
+        for (let r = 0; r < rows - 1; r++) for (let s = 0; s < segs; s++) {
+          const a = r * (segs + 1) + s, b = a + 1, c = a + segs + 1, d = c + 1;
+          indices.push(a, d, b, a, c, d);
+        }
+        if (capFront) {
+          const cIdx = positions.length / 3;
+          positions.push(0, stations[0].yc, stations[0].z); uvs.push(0.5, 0);
+          for (let s = 0; s < segs; s++) indices.push(cIdx, s + 1, s);
+        }
+        if (capBack) {
+          const last = (rows - 1) * (segs + 1), cIdx = positions.length / 3;
+          positions.push(0, stations[rows - 1].yc, stations[rows - 1].z); uvs.push(0.5, 1);
+          for (let s = 0; s < segs; s++) indices.push(cIdx, last + s, last + s + 1);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices); geo.computeVertexNormals(); return geo;
+      };
+      const createCockpitCradleGeometry = (stations) => {
+        const positions = [], uvs = [], indices = [], rows = stations.length, floorY = 0.64;
+        const buildProfile = (st) => {
+          const pts = [], rimY = st.yc + st.ryTop, innerX = st.innerRx, outerX = st.rx, midRimX = (innerX + outerX) * 0.52;
+          pts.push([innerX, floorY], [innerX, rimY - 0.08], [innerX + 0.03, rimY], [midRimX, rimY + 0.012]);
+          for (let i = 0; i <= 22; i++) {
+            const ang = THREE.MathUtils.lerp(0.18, -Math.PI - 0.18, i / 22), sa = Math.sin(ang);
+            pts.push([Math.cos(ang) * outerX, st.yc + sa * (sa >= 0 ? st.ryTop : st.ryBot)]);
+          }
+          pts.push([-midRimX, rimY + 0.012], [-innerX - 0.03, rimY], [-innerX, rimY - 0.08], [-innerX, floorY]);
+          return pts;
+        };
+        const profLen = buildProfile(stations[0]).length;
+        for (let r = 0; r < rows; r++) {
+          const st = stations[r], prof = buildProfile(st), v = r / (rows - 1);
+          for (let s = 0; s < profLen; s++) { positions.push(prof[s][0], prof[s][1], st.z); uvs.push(s / (profLen - 1), v); }
+        }
+        for (let r = 0; r < rows - 1; r++) for (let s = 0; s < profLen - 1; s++) {
+          const a = r * profLen + s, b = a + 1, c = a + profLen, d = c + 1;
+          indices.push(a, d, b, a, c, d);
+        }
+        const fBase = positions.length / 3, fProf = buildProfile(stations[0]);
+        for (const [px, py] of fProf) { positions.push(px, py, stations[0].z); uvs.push(0.5, 0); }
+        positions.push(0, floorY, stations[0].z); uvs.push(0.5, 0);
+        for (let s = 0; s < fProf.length - 1; s++) indices.push(fBase + fProf.length, fBase + s, fBase + s + 1);
+        const bBase = positions.length / 3, bProf = buildProfile(stations[rows - 1]);
+        for (const [px, py] of bProf) { positions.push(px, py, stations[rows - 1].z); uvs.push(0.5, 1); }
+        positions.push(0, floorY, stations[rows - 1].z); uvs.push(0.5, 1);
+        for (let s = 0; s < bProf.length - 1; s++) indices.push(bBase + bProf.length, bBase + s + 1, bBase + s);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices); geo.computeVertexNormals(); return geo;
+      };
+      const noseFuseMesh = new THREE.Mesh(createClosedOvalLoft(noseStations, 38, true, true), matChrome);
+      noseFuseMesh.castShadow = true; noseFuseMesh.receiveShadow = true; shipPivot.add(noseFuseMesh);
+      const cradleHullMesh = new THREE.Mesh(createCockpitCradleGeometry(cockpitStations), matTitanium);
+      cradleHullMesh.castShadow = true; cradleHullMesh.receiveShadow = true; shipPivot.add(cradleHullMesh);
+      const bellyKeelGeo = new THREE.SphereGeometry(0.62, 24, 14);
+      bellyKeelGeo.scale(1.12, 0.225, 3.55);
+      const bellyKeelMesh = new THREE.Mesh(bellyKeelGeo, matGunmetal);
+      bellyKeelMesh.position.set(0, 0.48, 0.12); bellyKeelMesh.castShadow = true; bellyKeelMesh.receiveShadow = true; shipPivot.add(bellyKeelMesh);
+      addBox(shipPivot, 1.24, 0.04, 2.58, matDarkCore, 0, 0.65, -0.05, 0.015);
 
       for (const side of [-1, 1]) {
         const wingSide = new THREE.Shape();
-        wingSide.moveTo(side * 0.68, -1.35); wingSide.lineTo(side * 1.18, -1.85);
-        wingSide.lineTo(side * 3.28, -0.78); wingSide.lineTo(side * 3.44, -0.08);
-        wingSide.lineTo(side * 3.24, 0.55); wingSide.lineTo(side * 0.94, 1.05);
-        wingSide.lineTo(side * 0.58, 1.42); wingSide.lineTo(side * 0.58, 0.16);
-        wingSide.lineTo(side * 0.68, 0.12); wingSide.lineTo(side * 0.68, -1.35);
-        const wingMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(wingSide, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.055, bevelSize: 0.06, bevelSegments: 3, curveSegments: 14 }), matTitanium);
-        wingMesh.rotation.x = -Math.PI * 0.5; wingMesh.position.y = 0.66; wingMesh.castShadow = true; wingMesh.receiveShadow = true; shipPivot.add(wingMesh);
+        wingSide.moveTo(side * 0.72, -1.42);
+        wingSide.quadraticCurveTo(side * 1.18, -1.65, side * 1.75, -1.36);
+        wingSide.quadraticCurveTo(side * 2.75, -0.92, side * 3.32, -0.66);
+        wingSide.quadraticCurveTo(side * 3.52, -0.1, side * 3.3, 0.48);
+        wingSide.quadraticCurveTo(side * 2.35, 0.84, side * 1.1, 0.96);
+        wingSide.quadraticCurveTo(side * 0.72, 1.12, side * 0.58, 1.32);
+        wingSide.lineTo(side * 0.58, 0.16); wingSide.lineTo(side * 0.72, -1.42);
+        const wingMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(wingSide, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.065, bevelSize: 0.07, bevelSegments: 4, curveSegments: 20 }), matTitanium);
+        wingMesh.rotation.x = -Math.PI * 0.5; wingMesh.position.y = 0.72; wingMesh.castShadow = true; wingMesh.receiveShadow = true; shipPivot.add(wingMesh);
 
-        addBox(shipPivot, 0.22, 0.44, 1.48, matTitanium, side * 0.78, 0.96, 0.56, 0.05, 0, 0, side * 0.12);
-        addBox(shipPivot, 0.22, 0.42, 1.24, matTitanium, side * 0.68, 0.96, -0.76, 0.05, 0, -side * 0.06, side * 0.12);
-        addBox(shipPivot, 0.10, 0.22, 1.22, matDarkCore, side * 0.64, 0.88, 0.54, 0.02);
-        for (let li = 0; li < 6; li++) addBox(shipPivot, 0.15, 0.07, 0.62, matDarkCore, side * (1.28 + li * 0.31), 0.92, 0.96 - li * 0.14, 0.015, 0, -side * 0.28, 0);
-        addBox(shipPivot, 0.12, 0.11, 1.65, matYellow, side * 0.90, 0.94, 0.18, 0.025, 0, -side * 0.05, 0);
-        addBox(shipPivot, 1.05, 0.07, 0.13, matYellow, side * 2.02, 0.92, 1.08, 0.02, 0, -side * 0.34, 0);
+        const intakePodGeo = new THREE.CapsuleGeometry(0.16, 1.45, 8, 16);
+        intakePodGeo.rotateX(Math.PI * 0.5); intakePodGeo.scale(0.86, 0.76, 1.0);
+        const intakePod = new THREE.Mesh(intakePodGeo, matChrome);
+        intakePod.position.set(side * 0.88, 0.86, 0.08); intakePod.rotation.y = side * -0.05; intakePod.castShadow = true; shipPivot.add(intakePod);
+
+        addBox(shipPivot, 0.09, 0.2, 1.18, matDarkCore, side * 0.61, 0.88, 0.54, 0.02);
+        for (let li = 0; li < 6; li++) addBox(shipPivot, 0.14, 0.06, 0.58, matDarkCore, side * (1.32 + li * 0.3), 0.94, 0.84 - li * 0.12, 0.02, 0, -side * 0.28, 0);
+
+        const sideTrimGeo = new THREE.CapsuleGeometry(0.036, 1.48, 6, 12);
+        sideTrimGeo.rotateX(Math.PI * 0.5);
+        const sideTrim = new THREE.Mesh(sideTrimGeo, matYellow);
+        sideTrim.position.set(side * 1.005, 0.87, 0.08); sideTrim.rotation.y = side * -0.05; shipPivot.add(sideTrim);
+
+        const wingTrimGeo = new THREE.CapsuleGeometry(0.032, 1.12, 6, 12);
+        wingTrimGeo.rotateZ(Math.PI * 0.5);
+        const wingTrim = new THREE.Mesh(wingTrimGeo, matYellow);
+        wingTrim.position.set(side * 2.1, 0.91, 1.02); wingTrim.rotation.y = side * -0.36; shipPivot.add(wingTrim);
       }
 
-      const noseShape = new THREE.Shape();
-      noseShape.moveTo(0, -3.82); noseShape.quadraticCurveTo(0.82, -3.35, 0.96, -1.78);
-      noseShape.lineTo(0.88, -1.25); noseShape.lineTo(-0.88, -1.25); noseShape.lineTo(-0.96, -1.78);
-      noseShape.quadraticCurveTo(-0.82, -3.35, 0, -3.82);
-      const noseBaseMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(noseShape, { depth: 0.36, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.07, bevelSegments: 3, curveSegments: 16 }), matChrome);
-      noseBaseMesh.rotation.x = -Math.PI * 0.5; noseBaseMesh.position.y = 0.64; noseBaseMesh.castShadow = true; noseBaseMesh.receiveShadow = true; shipPivot.add(noseBaseMesh);
+      addCyl(shipPivot, 0.28, 0.33, 0.1, 18, matGunmetal, 0, 1.165, 1.98);
+      addCyl(shipPivot, 0.19, 0.19, 0.11, 16, matDarkCore, 0, 1.175, 1.98, 0, 0, 0, false);
+      for (let i = 0; i < 4; i++) addBox(shipPivot, 0.6 - i * 0.04, 0.05, 0.07, matDarkCore, 0, 1.16, 1.42 + i * 0.12, 0.02);
 
-      const hoodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.72, 2.55, 18), matChrome);
-      hoodMesh.rotation.x = Math.PI * 0.5 + 0.05; hoodMesh.scale.set(1.16, 1.0, 0.42); hoodMesh.position.set(0, 1.06, 2.38); hoodMesh.castShadow = true; shipPivot.add(hoodMesh);
-
-      addCyl(shipPivot, 0.32, 0.37, 0.11, 18, matGunmetal, 0, 1.24, 2.02);
-      addCyl(shipPivot, 0.22, 0.22, 0.12, 16, matDarkCore, 0, 1.25, 2.02, 0, 0, 0, false);
-      for (let i = 0; i < 4; i++) addBox(shipPivot, 0.66 - i * 0.03, 0.06, 0.08, matDarkCore, 0, 1.21, 1.44 + i * 0.13, 0.015);
-
-      const badgeMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.36), matRocketLogo);
-      badgeMesh.position.set(0, 1.21, 2.74); badgeMesh.rotation.x = -Math.PI * 0.5 + 0.12; shipPivot.add(badgeMesh);
+      const evalNoseSurfaceY = (targetX, targetZ) => {
+        let idx = 0;
+        while (idx < noseStations.length - 2 && noseStations[idx + 1].z > targetZ) idx++;
+        const s0 = noseStations[idx], s1 = noseStations[idx + 1];
+        const t = s0.z !== s1.z ? THREE.MathUtils.clamp((s0.z - targetZ) / (s0.z - s1.z), 0, 1) : 0;
+        const yc = THREE.MathUtils.lerp(s0.yc, s1.yc, t);
+        const rx = THREE.MathUtils.lerp(s0.rx, s1.rx, t);
+        const ryTop = THREE.MathUtils.lerp(s0.ryTop, s1.ryTop, t);
+        const ratio = Math.min(0.95, Math.abs(targetX) / Math.max(0.05, rx));
+        return yc + Math.sqrt(Math.max(0, 1 - ratio * ratio)) * ryTop;
+      };
+      const badgeCenterZ = 2.6;
+      const badgeGeo = new THREE.PlaneGeometry(0.7, 0.3, 24, 12);
+      const bPos = badgeGeo.attributes.position;
+      for (let i = 0; i < bPos.count; i++) {
+        const wx = bPos.getX(i), wz = badgeCenterZ - bPos.getY(i);
+        bPos.setXYZ(i, wx, evalNoseSurfaceY(wx, wz), wz);
+      }
+      badgeGeo.computeVertexNormals();
+      const bNrm = badgeGeo.attributes.normal;
+      for (let i = 0; i < bPos.count; i++) {
+        bPos.setXYZ(i, bPos.getX(i) + bNrm.getX(i) * 0.0045, bPos.getY(i) + bNrm.getY(i) * 0.0045, bPos.getZ(i) + bNrm.getZ(i) * 0.0045);
+      }
+      badgeGeo.computeVertexNormals();
+      shipPivot.add(new THREE.Mesh(badgeGeo, matRocketLogo));
 
       for (const side of [-1, 1]) {
-        addCyl(shipPivot, 0.075, 0.10, 0.74, 10, matGunmetal, side * 0.56, 1.12, 2.02, Math.PI * 0.5 + 0.06);
-        addCyl(shipPivot, 0.048, 0.064, 1.42, 10, matDarkCore, side * 0.56, 1.06, 2.86, Math.PI * 0.5 + 0.06);
-        addCyl(shipPivot, 0.072, 0.072, 0.15, 10, matChrome, side * 0.56, 1.04, 3.22, Math.PI * 0.5 + 0.06);
-        addCyl(shipPivot, 0.040, 0.040, 0.14, 8, matLaserGreen, side * 0.56, 1.02, 3.60, Math.PI * 0.5 + 0.06, 0, 0, false);
+        addCyl(shipPivot, 0.072, 0.095, 0.72, 12, matGunmetal, side * 0.56, 1.05, 2.04, Math.PI * 0.5 + 0.05);
+        addCyl(shipPivot, 0.046, 0.062, 1.38, 12, matDarkCore, side * 0.56, 1.0, 2.86, Math.PI * 0.5 + 0.05);
+        addCyl(shipPivot, 0.07, 0.07, 0.14, 12, matChrome, side * 0.56, 0.98, 3.22, Math.PI * 0.5 + 0.05);
+        addCyl(shipPivot, 0.038, 0.038, 0.14, 10, matLaserGreen, side * 0.56, 0.96, 3.6, Math.PI * 0.5 + 0.05, 0, 0, false);
       }
 
-      const tailPoints = [
-        new THREE.Vector2(0.015, -5.25), new THREE.Vector2(0.07, -4.75), new THREE.Vector2(0.14, -3.75),
-        new THREE.Vector2(0.28, -2.75), new THREE.Vector2(0.48, -1.75), new THREE.Vector2(0.60, -1.22),
-      ];
-      const tailMesh = new THREE.Mesh(new THREE.LatheGeometry(tailPoints, 18), matChrome);
-      tailMesh.rotation.x = Math.PI * 0.5; tailMesh.scale.set(1.0, 1.0, 0.72); tailMesh.position.set(0, 1.02, -0.20); tailMesh.castShadow = true; shipPivot.add(tailMesh);
-      addBox(shipPivot, 0.08, 0.38, 0.72, matTitanium, 0, 1.24, -4.28, 0.02, -0.18, 0, 0);
-      addBox(shipPivot, 0.12, 0.14, 0.96, matGunmetal, 0, 1.08, -3.35, 0.025, 0.03, 0, 0);
+      const tailFuseMesh = new THREE.Mesh(createClosedOvalLoft(tailStations, 36, true, true), matChrome);
+      tailFuseMesh.castShadow = true; tailFuseMesh.receiveShadow = true; shipPivot.add(tailFuseMesh);
+      const tailFinShape = new THREE.Shape();
+      tailFinShape.moveTo(0, 0);
+      tailFinShape.quadraticCurveTo(0.45, 0.12, 1.15, 0.06);
+      tailFinShape.quadraticCurveTo(1.38, 0.32, 1.46, 0.54);
+      tailFinShape.quadraticCurveTo(1.06, 0.56, 0.62, 0.32);
+      tailFinShape.quadraticCurveTo(0.24, 0.16, 0, 0);
+      const tailFinMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(tailFinShape, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 3, curveSegments: 14 }), matTitanium);
+      tailFinMesh.rotation.y = Math.PI * 0.5; tailFinMesh.position.set(-0.025, 1.02, -3.05); tailFinMesh.castShadow = true; shipPivot.add(tailFinMesh);
 
       addBox(shipPivot, 1.24, 0.44, 0.16, matGunmetal, 0, 0.92, -0.16, 0.04);
       addBox(shipPivot, 0.92, 0.12, 0.72, matSeat, 0, 0.73, 0.52, 0.04);
