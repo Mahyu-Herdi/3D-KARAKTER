@@ -43,6 +43,7 @@ export function createMiniatureVillaSet(): MiniatureVillaSet {
   const plywood = mat(0x9a7048);
   const plywoodEdge = mat(0x6e4b2e);
   const whitePaint = mat(0xf0eee7, 0.58);
+  const paintOverlay = mat(0xf0eee7, 0.58);
   const darkTrim = mat(0x252a30, 0.42);
   const glass = new THREE.MeshPhysicalMaterial({
     color: 0x9ed9e8, roughness: 0.12, metalness: 0.08, transparent: true, opacity: 0.42,
@@ -121,10 +122,10 @@ export function createMiniatureVillaSet(): MiniatureVillaSet {
 
   // White finish layers cover the plywood walls without destroying the raw-wood stage.
   const paintLayers = [
-    box('PaintFront', [3.16, wallHeight, 0.012], [0, wallY, 1.19], whitePaint),
-    box('PaintBack', [3.16, wallHeight, 0.012], [0, wallY, -1.19], whitePaint),
-    box('PaintLeft', [0.012, wallHeight, 2.12], [-1.58, wallY, 0], whitePaint),
-    box('PaintRight', [0.012, wallHeight, 2.12], [1.58, wallY, 0], whitePaint),
+    box('PaintFront', [3.16, wallHeight, 0.012], [0, wallY, 1.19], paintOverlay),
+    box('PaintBack', [3.16, wallHeight, 0.012], [0, wallY, -1.19], paintOverlay),
+    box('PaintLeft', [0.012, wallHeight, 2.12], [-1.58, wallY, 0], paintOverlay),
+    box('PaintRight', [0.012, wallHeight, 2.12], [1.58, wallY, 0], paintOverlay),
   ];
 
   // A few clean facade details make the miniature read clearly in macro shots.
@@ -137,6 +138,8 @@ export function createMiniatureVillaSet(): MiniatureVillaSet {
   wallMeshes.forEach((wall) => { wall.scale.y = 0.001; });
   roofMeshes.forEach((roof) => { roof.visible = false; });
   yard.visible = false;
+  pool.visible = false;
+  poolRim.visible = false;
   steppingStones.forEach((stone) => { stone.visible = false; });
   grassLawn.visible = false;
   paintLayers.forEach((layer) => { layer.visible = false; });
@@ -166,6 +169,7 @@ export function createMiniatureVillaSet(): MiniatureVillaSet {
     const poolT = THREE.MathUtils.clamp(state.pool, 0, 1);
     pool.scale.set(1, Math.max(0.001, poolT), 1);
     pool.visible = poolT > 0.01;
+    poolRim.visible = poolT > 0.01;
     const ledT = THREE.MathUtils.clamp(state.led, 0, 1);
     ledStripA.visible = ledT > 0.01;
     ledStripB.visible = ledT > 0.01;
