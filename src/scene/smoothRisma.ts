@@ -872,25 +872,32 @@ export function buildSmoothRismaRigParts(opts: SmoothRismaOptions) {
       normalMap: surfaceMaps.skin.normalMap,
       normalScale: new THREE.Vector2(0.018, 0.018),
       roughnessMap: surfaceMaps.skin.roughnessMap,
-      roughness: 0.62,
+      roughness: 0.68,
       metalness: 0.0,
-      sheen: 0.32,
+      sheen: 0.18,
       sheenColor: new THREE.Color(0xffd7c2),
-      sheenRoughness: 0.72,
+      sheenRoughness: 0.76,
+      clearcoat: 0.08,
+      clearcoatRoughness: 0.6,
       flatShading: false,
-      envMapIntensity: 0.42,
+      envMapIntensity: 0.4,
     }),
   );
   const matSkinDark = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xc99677,
-      roughness: 0.64,
+      normalMap: surfaceMaps.skin.normalMap,
+      normalScale: new THREE.Vector2(0.016, 0.016),
+      roughnessMap: surfaceMaps.skin.roughnessMap,
+      roughness: 0.71,
       metalness: 0.0,
-      sheen: 0.22,
+      sheen: 0.14,
       sheenColor: new THREE.Color(0xf2bfa4),
-      sheenRoughness: 0.76,
+      sheenRoughness: 0.8,
+      clearcoat: 0.05,
+      clearcoatRoughness: 0.66,
       flatShading: false,
-      envMapIntensity: 0.36,
+      envMapIntensity: 0.35,
     }),
   );
   const matHijab = trackMat(
@@ -1009,6 +1016,17 @@ export function buildSmoothRismaRigParts(opts: SmoothRismaOptions) {
       envMapIntensity: 0.36,
     }),
   );
+  // Customizer tags (ADD, DON'T BREAK: zero visual change until customized)
+  matSkin.userData.customizerSkin = 'base';
+  matSkinDark.userData.customizerSkin = 'dark';
+  matHijab.name = 'colorCore_hair';
+  matHijabFold.name = 'colorCore_hair_fold';
+  matHijabInner.name = 'colorCore_hair_root';
+  matGamis.name = 'colorCore_top';
+  matGamisDark.name = 'colorCore_top_dark';
+  matInnerLeg.name = 'colorCore_bottom';
+  matShoeUpper.name = 'colorCore_shoes';
+  matKnit.name = 'colorCore_accent';
   const matIris = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0x5c3c2e,

@@ -25,6 +25,13 @@ import {
   type ThemeMode,
   type TimeOfDay,
 } from './scene/types';
+import {
+  createEmptySnapshot,
+  type CustomizerColorCategory,
+  type CustomizerSnapshot,
+  type OptionalAssetMeta,
+  type OptionalAssetSlot,
+} from './scene/characterCustomizer';
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -57,6 +64,8 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [customizerSnapshot, setCustomizerSnapshot] = useState<CustomizerSnapshot>(createEmptySnapshot);
+  const [availableOptionalAssets, setAvailableOptionalAssets] = useState<OptionalAssetMeta[]>([]);
 
   const exploreModeRef = useRef(false);
   const exploreVehicleRef = useRef<ExploreVehicleId>('foot');
@@ -133,6 +142,12 @@ export default function App() {
         setExploreBackpedal(false);
       }
     });
+    if (controller.getCustomizerSnapshot) {
+      setCustomizerSnapshot(controller.getCustomizerSnapshot());
+    }
+    if (controller.getAvailableOptionalAssets) {
+      setAvailableOptionalAssets(controller.getAvailableOptionalAssets('bayu'));
+    }
 
     return () => {
       controller.dispose();
@@ -333,6 +348,12 @@ export default function App() {
         setHouseRoofOpen(isInteriorRoom);
         controllerRef.current?.setHouseRoofOpen?.(isInteriorRoom);
       }
+    }
+    const actorMeta = EXPLORE_ACTORS.find((a) => a.id === id);
+    if (actorMeta && controllerRef.current?.getAvailableOptionalAssets) {
+      setAvailableOptionalAssets(controllerRef.current.getAvailableOptionalAssets(actorMeta.id));
+    } else {
+      setAvailableOptionalAssets([]);
     }
   };
 
@@ -814,6 +835,39 @@ export default function App() {
         onExplorePropChange={handleExplorePropChange}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
         onDownloadCharacterHtml={handleDownloadCharacterHtml}
+        customizerSnapshot={customizerSnapshot}
+        availableOptionalAssets={availableOptionalAssets}
+        onCustomizerColorChange={(category: CustomizerColorCategory, hex: string | null) => {
+          const actorMeta = EXPLORE_ACTORS.find((a) => a.id === activeCharacter);
+          if (!actorMeta) return;
+          controllerRef.current?.updateCharacterColor?.(actorMeta.id, category, hex);
+          const next = controllerRef.current?.getCustomizerSnapshot?.();
+          if (next) setCustomizerSnapshot(next);
+        }}
+        onCustomizerSkinChange={(hex: string | null) => {
+          controllerRef.current?.updateSharedSkin?.(hex);
+          const next = controllerRef.current?.getCustomizerSnapshot?.();
+          if (next) setCustomizerSnapshot(next);
+        }}
+        onCustomizerAssetChange={(slot: OptionalAssetSlot, value: string | null) => {
+          const actorMeta = EXPLORE_ACTORS.find((a) => a.id === activeCharacter);
+          if (!actorMeta) return;
+          controllerRef.current?.setCharacterAsset?.(actorMeta.id, slot, value);
+          const next = controllerRef.current?.getCustomizerSnapshot?.();
+          if (next) setCustomizerSnapshot(next);
+        }}
+        onCustomizerRandomize={() => {
+          const actorMeta = EXPLORE_ACTORS.find((a) => a.id === activeCharacter);
+          if (!actorMeta) return;
+          const next = controllerRef.current?.randomizeCharacter?.(actorMeta.id);
+          if (next) setCustomizerSnapshot(next);
+        }}
+        onCustomizerReset={() => {
+          const actorMeta = EXPLORE_ACTORS.find((a) => a.id === activeCharacter);
+          if (!actorMeta) return;
+          const next = controllerRef.current?.resetCharacterCustomization?.(actorMeta.id);
+          if (next) setCustomizerSnapshot(next);
+        }}
       />
     </main>
   );

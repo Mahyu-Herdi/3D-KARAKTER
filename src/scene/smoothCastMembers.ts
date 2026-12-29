@@ -50,20 +50,30 @@ function createSkinMat(opts: SmoothCharOptions, hex: number, darkHex: number, bl
       normalMap: opts.surfaceMaps.skin.normalMap,
       normalScale: new THREE.Vector2(0.022, 0.022),
       roughnessMap: opts.surfaceMaps.skin.roughnessMap,
-      roughness: 0.72,
+      roughness: 0.71,
       metalness: 0.0,
-      sheen: 0.22,
+      sheen: 0.16,
       sheenColor: new THREE.Color(hex).lerp(new THREE.Color(0xffdfd0), 0.45),
       sheenRoughness: 0.78,
+      clearcoat: 0.07,
+      clearcoatRoughness: 0.62,
       flatShading: false,
-      envMapIntensity: 0.4,
+      envMapIntensity: 0.39,
     }),
   );
   const matSkinDark = opts.trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: darkHex,
+      normalMap: opts.surfaceMaps.skin.normalMap,
+      normalScale: new THREE.Vector2(0.018, 0.018),
+      roughnessMap: opts.surfaceMaps.skin.roughnessMap,
       roughness: 0.74,
       metalness: 0.0,
+      sheen: 0.12,
+      sheenColor: new THREE.Color(darkHex).lerp(new THREE.Color(0xffd6c2), 0.4),
+      sheenRoughness: 0.82,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.68,
       flatShading: false,
       envMapIntensity: 0.34,
     }),
@@ -76,21 +86,27 @@ function createSkinMat(opts: SmoothCharOptions, hex: number, darkHex: number, bl
       depthWrite: false,
     }),
   );
+  matSkin.userData.customizerSkin = 'base';
+  matSkinDark.userData.customizerSkin = 'dark';
   return { matSkin, matSkinDark, matBlush };
 }
 
-function createHairMat(opts: SmoothCharOptions, color: number, roughness = 0.46) {
+function createHairMat(opts: SmoothCharOptions, color: number, roughness = 0.84) {
+  const matteRoughness = Math.max(0.8, Math.min(0.92, roughness < 0.78 ? roughness + 0.34 : roughness));
   return opts.trackMat(
     new THREE.MeshPhysicalMaterial({
       color,
       normalMap: opts.surfaceMaps.hair.normalMap,
       normalScale: new THREE.Vector2(0.055, 0.055),
-      roughness,
-      metalness: 0.05,
-      clearcoat: 0.16,
-      clearcoatRoughness: 0.5,
+      roughness: matteRoughness,
+      metalness: 0.02,
+      sheen: 0.12,
+      sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.18),
+      sheenRoughness: 0.85,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.78,
       flatShading: false,
-      envMapIntensity: 0.65,
+      envMapIntensity: 0.42,
     }),
   );
 }
@@ -491,12 +507,15 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
       vertexColors: true,
       normalMap: opts.surfaceMaps.hair.normalMap,
       normalScale: new THREE.Vector2(0.055, 0.055),
-      roughness: 0.48,
-      metalness: 0.04,
-      clearcoat: 0.16,
-      clearcoatRoughness: 0.48,
+      roughness: 0.84,
+      metalness: 0.02,
+      sheen: 0.12,
+      sheenColor: new THREE.Color(0x4a4c52),
+      sheenRoughness: 0.85,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.78,
       flatShading: false,
-      envMapIntensity: 0.62,
+      envMapIntensity: 0.42,
     }),
   );
   const matHair = createHairMat(opts, 0x1b2027, 0.48);
@@ -513,6 +532,14 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
   const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.68 }));
   const matLash = trackMat(new THREE.MeshStandardMaterial({ color: 0x18191d, roughness: 0.58 }));
   const matLip = trackMat(new THREE.MeshStandardMaterial({ color: 0xc27b6e, roughness: 0.62 }));
+  matHair.name = 'colorCore_hair';
+  matShirt.name = 'colorCore_top';
+  matShirtDark.name = 'colorCore_top_dark';
+  matShorts.name = 'colorCore_bottom';
+  matShortsDark.name = 'colorCore_bottom_dark';
+  matSandalGreen.name = 'colorCore_shoes';
+  matSandalSole.name = 'colorCore_shoes_dark';
+  matSandalStrap.name = 'colorCore_accent';
 
   // Hips at y = 1.38 (exact ground: 1.38 - 0.04 - 0.62 - 0.60 - 0.113 - 0.007 = 0.000)
   const hipsGroup = new THREE.Group();
@@ -1170,6 +1197,16 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a1517, roughness: 0.66 }));
   const matLash = trackMat(new THREE.MeshStandardMaterial({ color: 0x171416, roughness: 0.56 }));
   const matLip = trackMat(new THREE.MeshStandardMaterial({ color: 0xb27666, roughness: 0.66 }));
+  matHair.name = 'colorCore_hair';
+  matHairHi.name = 'colorCore_hair_hi';
+  matOvershirt.name = 'colorCore_top';
+  matOvershirtDark.name = 'colorCore_top_dark';
+  matCargo.name = 'colorCore_bottom';
+  matCargoDark.name = 'colorCore_bottom_dark';
+  matShoeUpper.name = 'colorCore_shoes';
+  matShoeAccent.name = 'colorCore_shoes_dark';
+  matTote.name = 'colorCore_accent';
+  matToteTrim.name = 'colorCore_accent_dark';
 
   // Taller & broader than Bayu (hips y = 1.88 -> ground: 1.88 - 0.04 - 0.86 - 0.78 - 0.186 - 0.014 = 0.000)
   const hipsGroup = new THREE.Group();
@@ -1294,11 +1331,15 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   torsoGroup.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(chainCurve, 36, 0.006, 8, true)), matSilver));
 
   // Sunglasses tucked cleanly onto collar
+  const sunglassGroup = new THREE.Group();
+  sunglassGroup.name = 'OmYekSunglasses';
+  sunglassGroup.userData.optionalAsset = 'glasses';
+  torsoGroup.add(sunglassGroup);
   ([-1, 1] as const).forEach((s) => {
     const lens = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.036, 14, 10)), matSunglass);
     lens.scale.set(1.15, 0.85, 0.32);
     lens.position.set(s * 0.046, 0.835, 0.242);
-    torsoGroup.add(lens);
+    sunglassGroup.add(lens);
   });
 
   // Ecru canvas Jaksel tote bag + smooth diagonal strap
@@ -1311,8 +1352,11 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     new THREE.Vector3(-0.12, 0.76, -0.218),
   ];
   const toteStrap = new THREE.Mesh(trackGeo(createSmoothStrapRibbon(strapPts, 0.056, 0.016, 40)), matToteTrim);
-  toteStrap.castShadow = true;
-  torsoGroup.add(toteStrap);
+  const toteGroup = new THREE.Group();
+  toteGroup.name = 'OmYekToteBag';
+  toteGroup.userData.optionalAsset = 'bag';
+  torsoGroup.add(toteGroup);
+  toteGroup.add(toteStrap);
 
   const toteShape = new THREE.Shape();
   toteShape.moveTo(-0.16, 0.17);
@@ -1335,7 +1379,7 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   const toteBag = new THREE.Mesh(toteGeo, matTote);
   toteBag.position.set(0.46, 0.05, -0.06);
   toteBag.castShadow = true;
-  torsoGroup.add(toteBag);
+  toteGroup.add(toteBag);
 
   // Neck & Head
   const neckGroup = new THREE.Group();
@@ -1968,6 +2012,13 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x221712, roughness: 0.68 }));
   const matLash = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a120e, roughness: 0.58 }));
   const matLip = trackMat(new THREE.MeshStandardMaterial({ color: 0x965e4c, roughness: 0.68 }));
+  matHair.name = 'colorCore_hair';
+  matShirt.name = 'colorCore_top';
+  matShirtDark.name = 'colorCore_top_dark';
+  matSarung.name = 'colorCore_bottom';
+  matSandal.name = 'colorCore_shoes';
+  matSandalSole.name = 'colorCore_shoes_dark';
+  matKopiah.name = 'colorCore_accent';
 
   // Hips y = 1.72 (ground: 1.72 - 0.04 - 0.80 - 0.73 - 0.141 - 0.009 = 0.000)
   const hipsGroup = new THREE.Group();
@@ -2151,15 +2202,20 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
       36,
     ),
   );
+  const kopiahGroup = new THREE.Group();
+  kopiahGroup.name = 'BudiKopiah';
+  kopiahGroup.userData.optionalAsset = 'hat';
+  headGroup.add(kopiahGroup);
+
   const kopiah = new THREE.Mesh(kopiahGeo, matKopiah);
   kopiah.castShadow = true;
-  headGroup.add(kopiah);
+  kopiahGroup.add(kopiah);
 
   const kopiahGold = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.305, 0.01, 10, 36)), matGold);
   kopiahGold.rotation.x = Math.PI / 2;
   kopiahGold.scale.set(1.0, 1.13, 1.0);
   kopiahGold.position.set(0, 0.545, -0.012);
-  headGroup.add(kopiahGold);
+  kopiahGroup.add(kopiahGold);
 
   const face = buildSculptedFace({
     headGroup,
@@ -2224,14 +2280,18 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
     elbowGroup.add(wrist);
 
     if (side === 1) {
+      const watchGroup = new THREE.Group();
+      watchGroup.name = 'BudiWatch';
+      watchGroup.userData.optionalAsset = 'watch';
+      elbowGroup.add(watchGroup);
       const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.046, 0.008, 8, 22)), matWatch);
       strap.rotation.x = Math.PI / 2;
       strap.position.y = -0.36;
-      elbowGroup.add(strap);
+      watchGroup.add(strap);
       const wCase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.014, 18)), matWatch);
       wCase.rotation.z = Math.PI / 2;
       wCase.position.set(0.046, -0.36, 0);
-      elbowGroup.add(wCase);
+      watchGroup.add(wCase);
     }
 
     buildSculptedHand({ parent: elbowGroup, side, posY: -0.395, scale: 0.96, trackGeo, matSkin, matSkinDark });
@@ -2411,6 +2471,15 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
   const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x9ea2a6, roughness: 0.72 }));
   const matLash = trackMat(new THREE.MeshStandardMaterial({ color: 0x2b211a, roughness: 0.58 }));
   const matLip = trackMat(new THREE.MeshStandardMaterial({ color: 0x9e6a59, roughness: 0.68 }));
+  matHairGray.name = 'colorCore_hair';
+  matHairDarkGray.name = 'colorCore_hair_root';
+  matSinglet.name = 'colorCore_top';
+  matSingletTrim.name = 'colorCore_top_dark';
+  matSarung.name = 'colorCore_bottom';
+  matSarungFold.name = 'colorCore_bottom_fold';
+  matSandal.name = 'colorCore_shoes';
+  matSandalSole.name = 'colorCore_shoes_dark';
+  matGlasses.name = 'colorCore_accent';
 
   // Hips y = 1.64 (ground: 1.64 - 0.04 - 0.76 - 0.69 - 0.141 - 0.009 = 0.000)
   const hipsGroup = new THREE.Group();
@@ -2929,12 +2998,15 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
       vertexColors: true,
       normalMap: opts.surfaceMaps.hair.normalMap,
       normalScale: new THREE.Vector2(0.06, 0.06),
-      roughness: 0.48,
-      metalness: 0.04,
-      clearcoat: 0.14,
-      clearcoatRoughness: 0.5,
+      roughness: 0.84,
+      metalness: 0.02,
+      sheen: 0.12,
+      sheenColor: new THREE.Color(0x484a50),
+      sheenRoughness: 0.85,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.78,
       flatShading: false,
-      envMapIntensity: 0.62,
+      envMapIntensity: 0.42,
     }),
   );
   const matHair = createHairMat(opts, 0x1a1c22, 0.48);
@@ -2967,6 +3039,14 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x1b1c20, roughness: 0.66 }));
   const matLash = trackMat(new THREE.MeshStandardMaterial({ color: 0x18191d, roughness: 0.56 }));
   const matLip = trackMat(new THREE.MeshStandardMaterial({ color: 0xa66e5c, roughness: 0.68 }));
+  matHair.name = 'colorCore_hair';
+  matJerseyRed.name = 'colorCore_top';
+  matJerseyBlack.name = 'colorCore_top_dark';
+  matCargo.name = 'colorCore_bottom';
+  matCargoDark.name = 'colorCore_bottom_dark';
+  matShoeWhite.name = 'colorCore_shoes';
+  matShoeTrim.name = 'colorCore_shoes_dark';
+  matWatchWhite.name = 'colorCore_accent';
 
   // Exact Bayu height (hips y = 1.76 -> ground: 1.76 - 0.04 - 0.82 - 0.725 - 0.163 - 0.012 = 0.000)
   const hipsGroup = new THREE.Group();
@@ -3360,18 +3440,22 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
     elbowGroup.add(forearm);
 
     if (side === 1) {
+      const watchGroup = new THREE.Group();
+      watchGroup.name = 'CekDanWatch';
+      watchGroup.userData.optionalAsset = 'watch';
+      elbowGroup.add(watchGroup);
       const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.05, 0.011, 8, 24)), matWatchWhite);
       strap.rotation.x = Math.PI / 2;
       strap.position.y = -0.345;
-      elbowGroup.add(strap);
+      watchGroup.add(strap);
       const wCase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.015, 20)), matWatchWhite);
       wCase.rotation.z = Math.PI / 2;
       wCase.position.set(0.052, -0.345, 0);
-      elbowGroup.add(wCase);
+      watchGroup.add(wCase);
       const wDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.017, 18)), matWatchDial);
       wDial.rotation.z = Math.PI / 2;
       wDial.position.set(0.054, -0.345, 0);
-      elbowGroup.add(wDial);
+      watchGroup.add(wDial);
     }
 
     buildSculptedHand({ parent: elbowGroup, side, posY: -0.4, scale: 1.0, trackGeo, matSkin, matSkinDark });
@@ -3628,6 +3712,15 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   const matBrow = trackMat(new THREE.MeshStandardMaterial({ color: 0x8f949a, roughness: 0.72 }));
   const matLash = trackMat(new THREE.MeshStandardMaterial({ color: 0x281c16, roughness: 0.58 }));
   const matLip = trackMat(new THREE.MeshStandardMaterial({ color: 0xa2665b, roughness: 0.66 }));
+  matHairGray.name = 'colorCore_hair';
+  matHairDarkGray.name = 'colorCore_hair_root';
+  matKebaya.name = 'colorCore_top';
+  matKebayaDark.name = 'colorCore_top_dark';
+  matBatik.name = 'colorCore_bottom';
+  matBatikDark.name = 'colorCore_bottom_dark';
+  matSandal.name = 'colorCore_shoes';
+  matSandalSole.name = 'colorCore_shoes_dark';
+  matShawl.name = 'colorCore_accent';
 
   // Hips y = 1.58 (ground: 1.58 - 0.04 - 0.73 - 0.66 - 0.141 - 0.009 = 0.000)
   const hipsGroup = new THREE.Group();
@@ -3755,6 +3848,8 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
     new THREE.Vector3(0.22, 0.2, -0.205),
   ];
   const shawl = new THREE.Mesh(trackGeo(createSmoothStrapRibbon(shawlPts, 0.14, 0.022, 32)), matShawl);
+  shawl.name = 'WaLimahShawl';
+  shawl.userData.optionalAsset = 'shawl';
   shawl.castShadow = true;
   torsoGroup.add(shawl);
 

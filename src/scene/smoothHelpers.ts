@@ -1000,6 +1000,7 @@ export function buildSmoothGlasses(opts: {
   const { faceGroup, trackGeo, matFrame, matBridge = matFrame, frameZ = 0.545 } = opts;
   const gGroup = new THREE.Group();
   gGroup.name = 'Glasses';
+  gGroup.userData.optionalAsset = 'glasses';
   faceGroup.add(gGroup);
 
   const rimGeo = trackGeo(new THREE.TorusGeometry(0.115, 0.012, 10, 28));

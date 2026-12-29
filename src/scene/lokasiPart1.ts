@@ -8,6 +8,7 @@ export interface BuiltLokasiScene {
   setRoofOpen?: (open: boolean) => void;
   setDoorOpen?: (doorId: 'front' | 'bedroom' | 'toilet', open: boolean) => void;
   setAtmosphere?: (wSiang: number, wSore: number, wMalam: number) => void;
+  dispose?: () => void;
 }
 
 const _dummy = new THREE.Object3D();
@@ -88,7 +89,147 @@ export function createRiceBladeGeo(
   return trackGeo(geo);
 }
 
-/** Sculpted distant mountain range ribbon extruded smoothly */
+/** Multi-blade curved rice clump (rumpun padi) rooted strictly at y = 0 for lush aerial & close-up density */
+export function createRiceClumpGeo(
+  bladeCount: number,
+  height: number,
+  width: number,
+  bend: number,
+  spread: number,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+): THREE.BufferGeometry {
+  const segs = 4;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const vertsPerBlade = (segs + 1) * 2;
+
+  for (let b = 0; b < bladeCount; b++) {
+    const yaw = (b / bladeCount) * Math.PI * 2 + (b % 2) * 0.24;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const hScale = 0.86 + ((b * 37) % 10) * 0.028;
+    const bBend = bend * (0.78 + ((b * 19) % 10) * 0.045);
+    const baseOffset = spread * (0.45 + (b % 2) * 0.55);
+    const vBase = b * vertsPerBlade;
+
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const y = Math.sin(t * Math.PI * 0.5) * height * hScale;
+      const out = baseOffset + t * t * bBend;
+      const w = width * (1 - t * 0.82);
+
+      // Blade faces outward along (sinY, cosY); width runs perpendicular (cosY, -sinY)
+      const cx = sinY * out;
+      const cz = cosY * out;
+      positions.push(
+        cx - cosY * w, y, cz + sinY * w,
+        cx + cosY * w, y, cz - sinY * w,
+      );
+      uvs.push(0, t, 1, t);
+    }
+
+    for (let i = 0; i < segs; i++) {
+      const a = vBase + i * 2;
+      const b1 = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, b1, c, b1, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return trackGeo(geo);
+}
+
+/** Cluster of drooping golden rice panicle heads (malai padi) crowning each ripe clump */
+export function createRicePanicleClusterGeo(
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const grains = 3;
+  const segsY = 3;
+  const sides = 5;
+  let vCursor = 0;
+
+  for (let g = 0; g < grains; g++) {
+    const yaw = (g / grains) * Math.PI * 2 + 0.3;
+    const ox = Math.sin(yaw) * 0.14;
+    const oz = Math.cos(yaw) * 0.14;
+    const droopX = Math.sin(yaw) * 0.16;
+    const droopZ = Math.cos(yaw) * 0.16;
+    const yBase = (g % 2) * 0.04;
+
+    const ringVerts = sides;
+    for (let r = 0; r <= segsY; r++) {
+      const t = r / segsY;
+      const radius = Math.sin(t * Math.PI) * 0.075 + 0.014;
+      const cx = ox + droopX * t;
+      const cy = yBase + 0.14 - t * 0.28;
+      const cz = oz + droopZ * t;
+      for (let s = 0; s < sides; s++) {
+        const a = (s / sides) * Math.PI * 2;
+        positions.push(cx + Math.cos(a) * radius, cy, cz + Math.sin(a) * radius);
+      }
+    }
+    for (let r = 0; r < segsY; r++) {
+      for (let s = 0; s < sides; s++) {
+        const sNext = (s + 1) % sides;
+        const a = vCursor + r * ringVerts + s;
+        const b = vCursor + r * ringVerts + sNext;
+        const c = vCursor + (r + 1) * ringVerts + s;
+        const d = vCursor + (r + 1) * ringVerts + sNext;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    vCursor += (segsY + 1) * ringVerts;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return trackGeo(geo);
+}
+
+/** Deterministic ridged noise helper for jagged alpine mountain displacement */
+function mtnHash(x: number, y: number): number {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+function mtnNoise(x: number, y: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = mtnHash(ix, iy);
+  const b = mtnHash(ix + 1, iy);
+  const c = mtnHash(ix, iy + 1);
+  const d = mtnHash(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function mtnRidgedFbm(x: number, y: number): number {
+  let sum = 0;
+  let amp = 0.55;
+  let freq = 1;
+  for (let i = 0; i < 4; i++) {
+    const n = mtnNoise(x * freq, y * freq);
+    const ridge = 1 - Math.abs(n * 2 - 1);
+    sum += ridge * ridge * amp;
+    freq *= 2.08;
+    amp *= 0.48;
+  }
+  return sum;
+}
+
+/** Sculpted 3D displaced mountain range ridge with sharp peaks & natural slope variation */
 export function buildMountainRange(
   parent: THREE.Object3D,
   zPos: number,
@@ -97,23 +238,52 @@ export function buildMountainRange(
   mat: THREE.Material,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
 ): THREE.Mesh {
-  const shape = new THREE.Shape();
-  shape.moveTo(-width * 0.5, -2);
-  shape.lineTo(-width * 0.5, 0.5);
-  peaks.forEach(([px, py], i) => {
-    if (i === 0) {
-      shape.quadraticCurveTo(-width * 0.42, py * 0.55, px, py);
-    } else {
-      const prev = peaks[i - 1];
-      shape.quadraticCurveTo((prev[0] + px) * 0.5, Math.min(prev[1], py) * 0.48 + 1.2, px, py);
-    }
-  });
-  shape.quadraticCurveTo(width * 0.44, peaks[peaks.length - 1][1] * 0.45, width * 0.5, 0.5);
-  shape.lineTo(width * 0.5, -2);
-  shape.closePath();
+  const segX = 112;
+  const segZ = 22;
+  const depth = Math.max(26, width * 0.16);
+  const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
+  geo.rotateX(-Math.PI / 2);
 
-  const geo = trackGeo(new THREE.ExtrudeGeometry(shape, { depth: 4.5, bevelEnabled: false, curveSegments: 16 }));
-  const mesh = addM(parent, geo, mat, 0, -0.4, zPos, 0, 0, 0, false, false);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const seed = Math.abs(zPos) * 0.13 + width * 0.017;
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+
+    // Smooth cross-section falloff front/back so range rises cleanly out of valley
+    const zn = z / (depth * 0.5); // -1 .. +1
+    const ridgeProfile = Math.max(0, 1 - zn * zn);
+    const crestEnvelope = Math.pow(ridgeProfile, 0.72);
+
+    // Soft envelope from requested artistic peaks so silhouettes remain composed
+    let baseH = 0.8;
+    for (let p = 0; p < peaks.length; p++) {
+      const [px, py] = peaks[p];
+      const distX = (x - px) / (width / Math.max(3, peaks.length) * 0.88);
+      const contrib = py * Math.exp(-distX * distX * 1.15);
+      if (contrib > baseH) baseH = contrib;
+      else baseH += contrib * 0.18;
+    }
+
+    // Taper outer left/right flanks gently
+    const xn = Math.abs(x) / (width * 0.5);
+    const sideTaper = Math.max(0, 1 - Math.pow(Math.min(1, xn), 3.2));
+
+    // Add sharp jagged ridged FBM displacement for realistic alpine cliffs & gullies
+    const ridged = mtnRidgedFbm(x * 0.055 + seed, z * 0.065 + seed * 0.7);
+    const detail = mtnNoise(x * 0.16 + seed * 1.4, z * 0.16) * 1.65 - 0.55;
+    const h = (baseH * (0.64 + ridged * 0.72) + detail * 0.65) * crestEnvelope * sideTaper;
+
+    // Slight jagged ridge warp along Z for natural rocky faces
+    const zWarp = (mtnNoise(x * 0.08 + seed, 2.3) - 0.5) * 4.5 * crestEnvelope;
+    pos.setZ(i, z + zWarp);
+    pos.setY(i, Math.max(-1.6, h - 0.8));
+  }
+  geo.computeVertexNormals();
+  trackGeo(geo);
+
+  const mesh = addM(parent, geo, mat, 0, -0.3, zPos, 0, 0, 0, false, true);
   return mesh;
 }
 
@@ -273,6 +443,81 @@ export function buildRiceFieldInstanced(
   return mesh;
 }
 
+export interface RiceRowPlot {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  spacingX: number;
+  spacingZ: number;
+  scaleRange?: [number, number];
+}
+
+/** Populate an InstancedMesh in neat grid rows across explicit sawah plots (e.g. bibit padi & padi menguning) */
+export function buildRiceRowFieldInstanced(
+  parent: THREE.Object3D,
+  bladeGeo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  plots: RiceRowPlot[],
+  baseY: number,
+  baseColors: number[],
+  exclude?: (x: number, z: number) => boolean,
+  seedOffset = 0,
+  jitterFactor = 0.16,
+  tiltMax = 0.08,
+): { mesh: THREE.InstancedMesh; coords: Array<[number, number, number, number, number]> } {
+  const validCoords: Array<[number, number, number, number, number]> = [];
+  let seq = 0;
+
+  plots.forEach((p, pi) => {
+    const padX = Math.min(0.55, p.spacingX * 0.45);
+    const padZ = Math.min(0.55, p.spacingZ * 0.45);
+    const sMin = p.scaleRange ? p.scaleRange[0] : 0.88;
+    const sMax = p.scaleRange ? p.scaleRange[1] : 1.16;
+
+    for (let z = p.z0 + padZ; z <= p.z1 - padZ; z += p.spacingZ) {
+      for (let x = p.x0 + padX; x <= p.x1 - padX; x += p.spacingX) {
+        seq++;
+        const r1 = Math.sin((seq + seedOffset + pi * 17) * 12.9898) * 43758.5453;
+        const r2 = Math.sin((seq + seedOffset + pi * 17) * 78.233) * 43758.5453;
+        const r3 = Math.sin((seq + seedOffset + pi * 17) * 39.425) * 43758.5453;
+        const u = (r1 - Math.floor(r1)) - 0.5;
+        const v = (r2 - Math.floor(r2)) - 0.5;
+        const w = r3 - Math.floor(r3);
+
+        const px = x + u * p.spacingX * jitterFactor;
+        const pz = z + v * p.spacingZ * jitterFactor;
+        if (exclude && exclude(px, pz)) continue;
+
+        const sc = sMin + w * (sMax - sMin);
+        const ry = w * Math.PI * 2;
+        validCoords.push([px, baseY, pz, ry, sc]);
+      }
+    }
+  });
+
+  const mesh = new THREE.InstancedMesh(bladeGeo, mat, validCoords.length);
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+
+  validCoords.forEach(([x, y, z, ry, sc], idx) => {
+    const rTilt = Math.sin((idx + seedOffset) * 23.17) * tiltMax;
+    _dummy.position.set(x, y, z);
+    _dummy.rotation.set(rTilt * 0.6, ry, rTilt * 0.4);
+    _dummy.scale.set(sc, sc, sc);
+    _dummy.updateMatrix();
+    mesh.setMatrixAt(idx, _dummy.matrix);
+    _color.setHex(baseColors[idx % baseColors.length]);
+    mesh.setColorAt(idx, _color);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  parent.add(mesh);
+  return { mesh, coords: validCoords };
+}
+
 // =========================================================================
 // LOCATION 1: PEMATANG SAWAH (Transisi / Hook — Natural eye-level bund)
 // =========================================================================
@@ -338,7 +583,7 @@ export function buildPematangSawah(
       const b = a + 1;
       const c = a + 5;
       const d = b + 5;
-      idx.push(a, c, b, b, c, d);
+      idx.push(a, b, c, b, d, c);
     }
   }
   const pathGeo = new THREE.BufferGeometry();

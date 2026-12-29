@@ -169,6 +169,27 @@ export interface CharacterController {
   onExploreDoorPrompt?: (cb: (prompt: ExploreDoorPrompt | null) => void) => void;
   onExploreVehiclePrompt?: (cb: (prompt: ExploreVehiclePrompt | null) => void) => void;
   onExploreVehicleChange?: (cb: (vehicle: ExploreVehicleId) => void) => void;
+  getCustomizerSnapshot?: () => import('./characterCustomizer').CustomizerSnapshot;
+  getAvailableOptionalAssets?: (
+    actorId: ExploreActorId,
+  ) => import('./characterCustomizer').OptionalAssetMeta[];
+  updateCharacterColor?: (
+    actorId: ExploreActorId,
+    category: import('./characterCustomizer').CustomizerColorCategory,
+    hex: string | null,
+  ) => void;
+  updateSharedSkin?: (hex: string | null) => void;
+  setCharacterAsset?: (
+    actorId: ExploreActorId,
+    slot: import('./characterCustomizer').OptionalAssetSlot,
+    value: string | null,
+  ) => void;
+  randomizeCharacter?: (
+    actorId: ExploreActorId,
+  ) => import('./characterCustomizer').CustomizerSnapshot;
+  resetCharacterCustomization?: (
+    actorId: ExploreActorId,
+  ) => import('./characterCustomizer').CustomizerSnapshot;
   resetCamera: () => void;
   dispose: () => void;
 }

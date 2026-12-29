@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { LokasiMaterialSet } from './lokasiMaterials';
 
 export type TerrainSampler = (x: number, z: number) => number;
 
 export interface FloraFaunaAnimator {
   update: (dt: number, elapsed: number) => void;
+  dispose?: () => void;
 }
 
 const _obj = new THREE.Object3D();
@@ -36,8 +38,10 @@ function isClearForFlora(x: number, z: number, allowYardEdge = false): boolean {
 /** Keep open farmable valley plots mostly free of tall trees (allow bushes/flowers near borders) */
 function isTallTreeAllowed(x: number, z: number): boolean {
   if (!isClearForFlora(x, z, false)) return false;
-  // Keep center green & north golden rice paddies open for clear sightlines
-  if (x > -31 && x < 33 && z > -43 && z < 26) return false;
+  // Keep expansive sawah plots open for clear sightlines
+  if (x > -61 && x < 36 && z > -60 && z < 26) return false;
+  // Keep all 6 kebun pertanian & animal kandang zones open
+  if (x > 35 && x < 67 && z > -41 && z < 30) return false;
   return true;
 }
 
@@ -70,10 +74,10 @@ export function buildMixedFlora(
   parent.add(root);
 
   const zones: Array<{ x0: number; x1: number; z0: number; z1: number; seed: number }> = [
-    { x0: -68, x1: 68, z0: -62, z1: -43, seed: 11 }, // North foothills
-    { x0: -68, x1: -31, z0: -43, z1: 28, seed: 29 }, // West ridge
-    { x0: 33, x1: 68, z0: -43, z1: 26, seed: 47 },   // East ridge
-    { x0: -56, x1: 52, z0: 27, z1: 50, seed: 71 },   // South hills & tree belt
+    { x0: -92, x1: 92, z0: -94, z1: -63, seed: 11 }, // North foothills
+    { x0: -96, x1: -63, z0: -60, z1: 36, seed: 29 }, // West ridge
+    { x0: 68, x1: 102, z0: -58, z1: 36, seed: 47 },  // East ridge
+    { x0: -62, x1: 58, z0: 33, z1: 56, seed: 71 },   // South hills & tree belt
   ];
 
   // -----------------------------------------------------------------------
@@ -198,12 +202,19 @@ export function buildMixedFlora(
   // 4. BAMBOO GROVES (Rumpun Bambu — stalks + feathery leaf crowns!)
   // -----------------------------------------------------------------------
   const bambooCulmMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, envMapIntensity: 0.16 }));
-  const bambooLeafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, envMapIntensity: 0.14 }));
+  const bambooLeafMat = trackMat(
+    m.attachSubsurface(
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, envMapIntensity: 0.14 }),
+      0x9fd856,
+      0.34,
+    ),
+  );
   const bambooCulmGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.082, 5.4, 7));
   bambooCulmGeo.translate(0, 2.65, 0);
-  const bambooLeafGeo = trackGeo(new THREE.ConeGeometry(0.85, 2.3, 7));
-  bambooLeafGeo.scale(1.0, 1.0, 0.65);
-  bambooLeafGeo.translate(0, 5.2, 0);
+  // Soft airy organic bamboo leaf crown instead of sharp primitive cones
+  const bambooLeafGeo = trackGeo(new THREE.IcosahedronGeometry(0.76, 1));
+  bambooLeafGeo.scale(1.18, 1.38, 0.86);
+  bambooLeafGeo.translate(0, 5.15, 0);
 
   const groveCenters: Array<[number, number, number]> = [
     [-16.5, 4.5, 11],
@@ -260,7 +271,13 @@ export function buildMixedFlora(
   // -----------------------------------------------------------------------
   // 5. SEMAK-SEMAK (Multi-lobe Leafy Shrubs & Bushes — 2 draw calls)
   // -----------------------------------------------------------------------
-  const shrubMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, envMapIntensity: 0.1 }));
+  const shrubMat = trackMat(
+    m.attachSubsurface(
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, envMapIntensity: 0.1 }),
+      0x9ed95a,
+      0.28,
+    ),
+  );
   const shrubMainGeo = trackGeo(new THREE.DodecahedronGeometry(0.68, 1));
   shrubMainGeo.scale(1.22, 0.78, 1.12);
   shrubMainGeo.translate(0, 0.36, 0);
@@ -317,15 +334,34 @@ export function buildMixedFlora(
   finalizeInstanced(imShrubB, root, false);
 
   // -----------------------------------------------------------------------
-  // 6. BUNGA-BUNGA (Colorful Wildflower Clusters — 2 draw calls)
+  // 6. BUNGA-BUNGA (Wildflower Daisies + Layered Lupine Spikes with SSS!)
   // -----------------------------------------------------------------------
   const stemGeo = trackGeo(new THREE.CylinderGeometry(0.014, 0.018, 0.28, 5));
   stemGeo.translate(0, 0.14, 0);
-  const petalGeo = trackGeo(new THREE.IcosahedronGeometry(0.085, 0));
+  const petalGeo = trackGeo(new THREE.IcosahedronGeometry(0.088, 0));
   petalGeo.scale(1.18, 0.52, 1.18);
   petalGeo.translate(0, 0.29, 0);
   const stemMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3f7b2d, roughness: 0.9, envMapIntensity: 0.08 }));
-  const petalMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, envMapIntensity: 0.12 }));
+  const petalMat = trackMat(
+    m.attachSubsurface(
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, envMapIntensity: 0.14 }),
+      0xffd0e6,
+      0.56,
+    ),
+  );
+
+  // Tall layered lupine-style flower spike geometry (3 stacked tapered floret clusters)
+  const lupineSpikeGeo = trackGeo(new THREE.ConeGeometry(0.085, 0.44, 7, 3));
+  lupineSpikeGeo.translate(0, 0.36, 0);
+  const lupineStemGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.018, 0.22, 5));
+  lupineStemGeo.translate(0, 0.11, 0);
+  const lupineMat = trackMat(
+    m.attachSubsurface(
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, envMapIntensity: 0.12 }),
+      0xf6b8ff,
+      0.62,
+    ),
+  );
 
   const flowerSpots: Array<[number, number, number, number, number]> = [];
   const flowerColors = [
@@ -337,29 +373,39 @@ export function buildMixedFlora(
     0xc084fc, // lavender
     0xfb923c, // orange zinnia
   ];
+  const lupineColors = [
+    0xd946ef, // magenta-violet
+    0xf472b6, // blush pink
+    0x9333ea, // deep purple
+    0x6366f1, // indigo-lavender
+    0xfbbf24, // golden spike
+    0xf8fafc, // cream white
+  ];
 
   // Hand-curated scenic flower patches along pematang edges, Saung, yard borders, and meadows
   const flowerBeds: Array<[number, number, number, number]> = [
-    [-1.4, 8.5, 1.1, 22],
-    [1.4, 7.2, 1.1, 22],
-    [-1.5, -2.5, 0.9, 18],
-    [1.5, -4.5, 0.9, 18],
-    [-7.5, 2.8, 2.2, 28],
-    [-11.8, -0.5, 2.0, 24],
-    [36.8, 14.5, 2.4, 30],
-    [36.8, 24.0, 2.4, 30],
-    [18.2, 29.6, 2.5, 32],
-    [12.5, -7.8, 2.4, 24],
-    [24.0, -7.8, 2.4, 24],
-    [-26.0, 6.0, 6.5, 50],
-    [-34.0, -14.0, 7.5, 55],
-    [36.0, 4.0, 6.5, 48],
-    [35.0, -20.0, 7.5, 50],
-    [-18.0, 32.0, 7.5, 48],
-    [16.0, 32.0, 7.5, 48],
-    [-4.0, -45.0, 9.0, 60],
-    [22.0, -44.0, 8.5, 52],
+    [-1.4, 8.5, 1.1, 28],
+    [1.4, 7.2, 1.1, 28],
+    [-1.5, -2.5, 0.9, 22],
+    [1.5, -4.5, 0.9, 22],
+    [-7.5, 2.8, 2.2, 34],
+    [-11.8, -0.5, 2.0, 30],
+    [36.8, 14.5, 2.4, 36],
+    [36.8, 24.0, 2.4, 36],
+    [18.2, 29.6, 2.5, 38],
+    [12.5, -7.8, 2.4, 28],
+    [24.0, -7.8, 2.4, 28],
+    [-26.0, 6.0, 6.5, 64],
+    [-34.0, -14.0, 7.5, 68],
+    [-28.0, -14.0, 5.5, 44], // Banks of Telaga Minum Satwa
+    [36.0, 4.0, 6.5, 58],
+    [35.0, -20.0, 7.5, 60],
+    [-18.0, 32.0, 7.5, 60],
+    [16.0, 32.0, 7.5, 60],
+    [-4.0, -45.0, 9.0, 70],
+    [22.0, -44.0, 8.5, 62],
   ];
+  const lupineSpots: Array<[number, number, number, number, number]> = [];
   flowerBeds.forEach(([bx, bz, rad, cnt], bi) => {
     const bedHue = bi % flowerColors.length;
     for (let k = 0; k < cnt; k++) {
@@ -369,10 +415,20 @@ export function buildMixedFlora(
       const x = bx + Math.cos(a) * r;
       const z = bz + Math.sin(a) * r;
       if (Math.abs(x) < 1.05 && z > -40 && z < 16) continue;
-      if (x > 4.0 && x < 34.0 && z > -10.0 && z < 14.0) continue;
+      // Keep bamboo bridge & drainage ditch corridor clear of flowers
+      if (x > 1.7 && x < 6.1 && z > -9.2 && z < 15.8) continue;
+      // Keep north irrigation canal clear of flowers
+      if (x > -5.8 && x < -1.4 && z > -43.0 && z < -7.5) continue;
+      if (x > 10.4 && x < 25.8 && z > -7.8 && z < 5.6) continue;
+      // Skip center of Telaga Minum Satwa pond
+      if (Math.hypot(x + 28, z + 8) < 5.1) continue;
       const sc = 0.72 + hash01(s + 4.1) * 0.85;
       const cIdx = k % 3 === 0 ? bedHue : (bedHue + (k % 3)) % flowerColors.length;
-      flowerSpots.push([x, z, sc, a, cIdx]);
+      if (k % 3 === 0) {
+        lupineSpots.push([x, z, 0.78 + hash01(s + 6.2) * 0.78, a, (bi + k) % lupineColors.length]);
+      } else {
+        flowerSpots.push([x, z, sc, a, cIdx]);
+      }
     }
   });
 
@@ -391,6 +447,106 @@ export function buildMixedFlora(
   });
   finalizeInstanced(imFStem, root, false);
   finalizeInstanced(imFPetal, root, false);
+
+  const imLStem = new THREE.InstancedMesh(lupineStemGeo, stemMat, lupineSpots.length);
+  const imLSpike = new THREE.InstancedMesh(lupineSpikeGeo, lupineMat, lupineSpots.length);
+  lupineSpots.forEach(([x, z, sc, ry, cIdx], i) => {
+    const y = getTerrainY(x, z) - 0.02;
+    _obj.position.set(x, y, z);
+    _obj.rotation.set((hash01(i + 12) - 0.5) * 0.14, ry, (hash01(i + 19) - 0.5) * 0.14);
+    _obj.scale.set(sc * 0.92, sc * 1.15, sc * 0.92);
+    _obj.updateMatrix();
+    imLStem.setMatrixAt(i, _obj.matrix);
+    imLSpike.setMatrixAt(i, _obj.matrix);
+    _color.setHex(lupineColors[cIdx]);
+    imLSpike.setColorAt(i, _color);
+  });
+  finalizeInstanced(imLStem, root, false);
+  finalizeInstanced(imLSpike, root, false);
+
+  // -----------------------------------------------------------------------
+  // 7. DENSE INSTANCED MEADOW GRASS TUFTS (3 crossed curved blades per clump!)
+  // -----------------------------------------------------------------------
+  const meadowPositions: number[] = [];
+  const meadowIndices: number[] = [];
+  const bladeCount = 3;
+  for (let b = 0; b < bladeCount; b++) {
+    const yaw = (b / bladeCount) * Math.PI * 2 + 0.25;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const baseIdx = b * 6;
+    for (let seg = 0; seg <= 2; seg++) {
+      const t = seg / 2;
+      const y = t * 0.36;
+      const bend = t * t * 0.12;
+      const w = 0.048 * (1 - t * 0.85);
+      // Left & right vertices rotated around Y
+      const lx = -w * cosY + bend * sinY;
+      const lz = w * sinY + bend * cosY;
+      const rx = w * cosY + bend * sinY;
+      const rz = -w * sinY + bend * cosY;
+      meadowPositions.push(lx, y, lz, rx, y, rz);
+    }
+    meadowIndices.push(
+      baseIdx, baseIdx + 1, baseIdx + 2,
+      baseIdx + 1, baseIdx + 3, baseIdx + 2,
+      baseIdx + 2, baseIdx + 3, baseIdx + 4,
+      baseIdx + 3, baseIdx + 5, baseIdx + 4,
+    );
+  }
+  const meadowGeo = new THREE.BufferGeometry();
+  meadowGeo.setAttribute('position', new THREE.Float32BufferAttribute(meadowPositions, 3));
+  meadowGeo.setIndex(meadowIndices);
+  meadowGeo.computeVertexNormals();
+  trackGeo(meadowGeo);
+
+  const meadowSpots: Array<[number, number, number, number]> = [];
+  for (let i = 0; i < 1800; i++) {
+    const s = 4100 + i * 11.7;
+    let x: number;
+    let z: number;
+    if (i < 420) {
+      // Dense grass around Saung embankment & Telaga pond bank
+      const bank = i % 2 === 0;
+      const a = hash01(s) * Math.PI * 2;
+      const rad = bank ? 4.8 + hash01(s + 2.1) * 5.2 : 3.4 + hash01(s + 2.1) * 5.0;
+      x = (bank ? -28.0 : -8.4) + Math.cos(a) * rad;
+      z = (bank ? -8.0 : -1.2) + Math.sin(a) * rad;
+    } else if (i < 1100) {
+      // Sweeping lush meadow ring around village borders & hill bases
+      const a = hash01(s) * Math.PI * 2;
+      const r = 24 + hash01(s + 3.2) * 34;
+      x = Math.cos(a) * r;
+      z = -6 + Math.sin(a) * r * 0.85;
+    } else {
+      // North foothills & south slopes
+      const zone = zones[i % zones.length];
+      x = zone.x0 + hash01(s) * (zone.x1 - zone.x0);
+      z = zone.z0 + hash01(s + 4.9) * (zone.z1 - zone.z0);
+    }
+    if (!isClearForFlora(x, z, true)) continue;
+    if (Math.hypot(x + 28, z + 8) < 4.9) continue; // Keep Telaga water clear
+    if (x > 1.8 && x < 6.0 && z > -9.2 && z < 15.8) continue; // Keep bridge & ditch clear
+    if (x > -5.8 && x < -1.4 && z > -43.0 && z < -7.5) continue; // Keep north canal clear
+    if (x > 5.8 && x < 36.2 && z > -8.6 && z < 28.5) continue; // Keep smooth front yard clean
+    // Skip flooded rice paddy interiors to avoid floating grass in mud plots
+    if (x > -24 && x < -2 && z > -8 && z < 24 && Math.hypot(x + 8.4, z + 1.2) > 5.4) continue;
+    if (x > -32 && x < 34 && z > -42 && z < -8.6 && Math.hypot(x + 28, z + 8) > 9.5) continue;
+    meadowSpots.push([x, z, 0.72 + hash01(s + 6.4) * 1.15, hash01(s + 8.1) * Math.PI * 2]);
+  }
+  const grassPalette = [0x4c8a2c, 0x5ea034, 0x6eaf3c, 0x3f7827, 0x7cb544];
+  const imMeadow = new THREE.InstancedMesh(meadowGeo, m.grassBlade, meadowSpots.length);
+  meadowSpots.forEach(([x, z, sc, ry], i) => {
+    const y = getTerrainY(x, z) - 0.04;
+    _obj.position.set(x, y, z);
+    _obj.rotation.set((hash01(i + 2) - 0.5) * 0.14, ry, (hash01(i + 7) - 0.5) * 0.14);
+    _obj.scale.set(sc * 1.15, sc, sc * 1.15);
+    _obj.updateMatrix();
+    imMeadow.setMatrixAt(i, _obj.matrix);
+    _color.setHex(grassPalette[i % grassPalette.length]);
+    imMeadow.setColorAt(i, _color);
+  });
+  finalizeInstanced(imMeadow, root, false);
 
   return {
     update: () => {
@@ -1197,7 +1353,8 @@ function buildKandangDanAreaSatwa(
   m: LokasiMaterialSet,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   _trackMat?: <T extends THREE.Material>(mat: T) => T,
-) {
+  isSoftwareGl = false,
+): { dispose: () => void } {
   const g = new THREE.Group();
   g.name = 'KandangDanAreaSatwa';
   parent.add(g);
@@ -1356,34 +1513,59 @@ function buildKandangDanAreaSatwa(
   goatPen.add(gRoof);
 
   // 3. TELAGA MINUM SATWA & KUBANGAN AIR KERBAU (Watering Hole at x = -28.0, z = -8.0)
+  //    Upgraded with dual-scrolling animated ripple normals + guarded planar Reflector!
   const poolGroup = new THREE.Group();
   poolGroup.position.set(-28.0, 0.0, -8.0);
   g.add(poolGroup);
 
-  const poolBasinGeo = trackGeo(new THREE.CylinderGeometry(4.4, 5.6, 0.22, 16));
+  const poolBasinGeo = trackGeo(new THREE.CylinderGeometry(4.4, 5.6, 0.22, 24));
   const poolBasin = new THREE.Mesh(poolBasinGeo, m.mudBank);
-  poolBasin.position.set(0, -0.11, 0);
+  poolBasin.position.set(0, -0.14, 0);
   poolBasin.receiveShadow = true;
   poolGroup.add(poolBasin);
 
-  const poolWaterGeo = trackGeo(new THREE.CircleGeometry(4.7, 16));
+  let poolReflector: Reflector | null = null;
+  if (!isSoftwareGl) {
+    const reflGeo = trackGeo(new THREE.CircleGeometry(4.65, 28));
+    poolReflector = new Reflector(reflGeo, {
+      clipBias: 0.004,
+      textureWidth: 512,
+      textureHeight: 512,
+      color: 0x6f8490,
+    });
+    poolReflector.rotation.x = -Math.PI / 2;
+    poolReflector.position.set(0, -0.068, 0);
+    poolGroup.add(poolReflector);
+  }
+
+  const poolWaterGeo = trackGeo(new THREE.CircleGeometry(4.72, 28));
   poolWaterGeo.rotateX(-Math.PI / 2);
-  const poolWater = new THREE.Mesh(poolWaterGeo, m.paddyWaterDay);
-  poolWater.position.set(0, -0.06, 0);
+  const poolWater = new THREE.Mesh(poolWaterGeo, m.pondWater);
+  poolWater.position.set(0, -0.055, 0);
   poolWater.receiveShadow = true;
   poolGroup.add(poolWater);
 
-  const stoneGeo = trackGeo(new THREE.SphereGeometry(0.38, 10, 8));
-  for (let s = 0; s < 10; s++) {
-    const ang = (s / 10) * Math.PI * 2 + 0.3;
-    const rad = 4.4 + ((s * 7) % 5) * 0.22;
+  const stoneGeo = trackGeo(new THREE.SphereGeometry(0.38, 12, 9));
+  for (let s = 0; s < 14; s++) {
+    const ang = (s / 14) * Math.PI * 2 + 0.3;
+    const rad = 4.5 + ((s * 7) % 5) * 0.18;
     const st = new THREE.Mesh(stoneGeo, m.riverStone);
     st.position.set(Math.cos(ang) * rad, 0.02, Math.sin(ang) * rad);
-    st.scale.set(1.2, 0.65, 1.0);
-    st.rotation.y = s * 0.7;
+    st.scale.set(1.25 + (s % 2) * 0.28, 0.58 + (s % 3) * 0.16, 1.05);
+    st.rotation.set((s % 3) * 0.12, s * 0.7, 0);
     st.castShadow = true;
+    st.receiveShadow = true;
     poolGroup.add(st);
   }
+
+  return {
+    dispose() {
+      if (poolReflector) {
+        poolReflector.dispose();
+        poolReflector = null;
+      }
+    },
+  };
 }
 
 /**
@@ -1397,13 +1579,14 @@ export function buildDiverseFauna(
   getTerrainY: TerrainSampler,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   trackMat: <T extends THREE.Material>(mat: T) => T,
+  isSoftwareGl = false,
 ): FloraFaunaAnimator {
   const root = new THREE.Group();
   root.name = 'SatwaLiarDanTernak';
   parent.add(root);
 
-  // Construct animal barns (kandang sapi & kandang kambing) and watering hole
-  buildKandangDanAreaSatwa(root, m, trackGeo, trackMat);
+  // Construct animal barns (kandang sapi & kandang kambing) and reflective watering hole
+  const kandangRes = buildKandangDanAreaSatwa(root, m, trackGeo, trackMat, isSoftwareGl);
 
   const placements: Array<{
     species: SpeciesId;
@@ -1562,6 +1745,9 @@ export function buildDiverseFauna(
           r.tailPivot.rotation.z = Math.sin(elapsed * 2.6 + r.phase) * 0.22;
         }
       }
+    },
+    dispose: () => {
+      kandangRes.dispose();
     },
   };
 }

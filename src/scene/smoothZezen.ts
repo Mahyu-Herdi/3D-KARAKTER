@@ -764,20 +764,30 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
       normalMap: surfaceMaps.skin.normalMap,
       normalScale: new THREE.Vector2(0.02, 0.02),
       roughnessMap: surfaceMaps.skin.roughnessMap,
-      roughness: 0.72,
+      roughness: 0.7,
       metalness: 0.0,
-      sheen: 0.24,
+      sheen: 0.16,
       sheenColor: new THREE.Color(0xffd7bd),
       sheenRoughness: 0.78,
+      clearcoat: 0.07,
+      clearcoatRoughness: 0.62,
       flatShading: false,
-      envMapIntensity: 0.4,
+      envMapIntensity: 0.38,
     }),
   );
   const matSkinDark = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xc9936d,
-      roughness: 0.72,
+      normalMap: surfaceMaps.skin.normalMap,
+      normalScale: new THREE.Vector2(0.018, 0.018),
+      roughnessMap: surfaceMaps.skin.roughnessMap,
+      roughness: 0.73,
       metalness: 0.0,
+      sheen: 0.12,
+      sheenColor: new THREE.Color(0xf0c2a4),
+      sheenRoughness: 0.82,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.68,
       envMapIntensity: 0.34,
     }),
   );
@@ -786,11 +796,14 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
       color: 0x1e1917,
       normalMap: surfaceMaps.hair.normalMap,
       normalScale: new THREE.Vector2(0.055, 0.055),
-      roughness: 0.46,
-      metalness: 0.05,
-      clearcoat: 0.16,
-      clearcoatRoughness: 0.52,
-      envMapIntensity: 0.65,
+      roughness: 0.85,
+      metalness: 0.02,
+      sheen: 0.12,
+      sheenColor: new THREE.Color(0x4a3f3a),
+      sheenRoughness: 0.85,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.78,
+      envMapIntensity: 0.42,
     }),
   );
   const matHairHi = trackMat(
@@ -798,11 +811,14 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
       color: 0x352b26,
       normalMap: surfaceMaps.hair.normalMap,
       normalScale: new THREE.Vector2(0.055, 0.055),
-      roughness: 0.38,
-      metalness: 0.07,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.44,
-      envMapIntensity: 0.76,
+      roughness: 0.82,
+      metalness: 0.02,
+      sheen: 0.14,
+      sheenColor: new THREE.Color(0x63534b),
+      sheenRoughness: 0.84,
+      clearcoat: 0.05,
+      clearcoatRoughness: 0.75,
+      envMapIntensity: 0.46,
     }),
   );
   const matCap = trackMat(
@@ -914,6 +930,17 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
       envMapIntensity: 1.35,
     }),
   );
+  // Customizer tags (ADD, DON'T BREAK: zero visual change until customized)
+  matSkin.userData.customizerSkin = 'base';
+  matSkinDark.userData.customizerSkin = 'dark';
+  matHair.name = 'colorCore_hair';
+  matHairHi.name = 'colorCore_hair_hi';
+  matTee.name = 'colorCore_top';
+  matDenim.name = 'colorCore_bottom';
+  matDenimDark.name = 'colorCore_bottom_dark';
+  matCap.name = 'colorCore_shoes';
+  matBag.name = 'colorCore_accent';
+  matCoral.name = 'colorCore_accent_dark';
   const matNose = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xdca47d,
@@ -1129,6 +1156,7 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
   // Rounded sky-blue Mini Preschool Backpack (mustard flap + cream pocket + coral tab)
   const bag = new THREE.Group();
   bag.name = 'MiniBackpack';
+  bag.userData.optionalAsset = 'bag';
   bag.position.set(0, 0.285, -0.255);
   torsoGroup.add(bag);
 
@@ -1332,6 +1360,7 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
   // ---- PLAYFUL BACKWARDS NAVY & CORAL BASEBALL CAP ----
   const capGroup = new THREE.Group();
   capGroup.name = 'BackwardsCap';
+  capGroup.userData.optionalAsset = 'hat';
   capGroup.position.set(0, 0.14, -0.018);
   capGroup.rotation.x = -0.14;
   hairGroup.add(capGroup);

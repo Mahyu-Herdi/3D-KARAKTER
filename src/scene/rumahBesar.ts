@@ -495,7 +495,29 @@ export function buildRumahBesar(
   const matPorcelain = trackMat(new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.14, clearcoat: 0.72, clearcoatRoughness: 0.12 }));
   const matBathTileFloor = trackMat(new THREE.MeshStandardMaterial({ map: createBathTileTexture(maxAniso, trackTex, 3, 3), roughness: 0.55 }));
   const matBathTileWall = trackMat(new THREE.MeshStandardMaterial({ map: createBathTileTexture(maxAniso, trackTex, 4, 2), roughness: 0.42 }));
-  const matFrostedGlass = trackMat(new THREE.MeshPhysicalMaterial({ color: 0xd9edf2, roughness: 0.45, transparent: true, opacity: 0.65 }));
+  const matFrostedGlass = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd9edf2,
+      emissive: 0xffb34d,
+      emissiveIntensity: 0.15,
+      roughness: 0.45,
+      transparent: true,
+      opacity: 0.72,
+    }),
+  );
+  // Subtle translucent warm glass sheet inside open shutter windows for dusk/night bloom without blocking daytime sightlines
+  const matWindowSheer = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffe4b5,
+      emissive: 0xffae3d,
+      emissiveIntensity: 0.0,
+      transparent: true,
+      opacity: 0.06,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      roughness: 0.35,
+    }),
+  );
   const matClockHand = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.35, metalness: 0.4 }));
   const matClockSec = trackMat(new THREE.MeshStandardMaterial({ color: 0xc83728, roughness: 0.38 }));
 
@@ -566,6 +588,11 @@ export function buildRumahBesar(
     ([-winW * 0.5, winW * 0.5] as const).forEach((ox) => {
       addM(group, trackGeo(new THREE.CylinderGeometry(0.048, 0.048, winH + 0.08, 8)), m.woodDark, cx + ox, midY, z);
     });
+    // Cross muntin bars + warm translucent bloom pane (crystal clear in daytime, glowing warm at Sore/Malam!)
+    const sheer = addM(group, trackGeo(new THREE.PlaneGeometry(winW - 0.08, winH - 0.08)), matWindowSheer, cx, midY, z, 0, 0, 0, false, false);
+    sheer.renderOrder = 2;
+    addM(group, trackGeo(new THREE.CylinderGeometry(0.018, 0.018, winH - 0.04, 6)), m.woodDark, cx, midY, z);
+    addM(group, trackGeo(new THREE.CylinderGeometry(0.018, 0.018, winW - 0.04, 6)), m.woodDark, cx, midY, z, 0, 0, Math.PI / 2);
     ([-1, 1] as const).forEach((side) => {
       const leaf = new THREE.Group();
       leaf.position.set(cx + side * winW * 0.5, midY, z + (swingOut ? -0.1 : 0.1));
@@ -1106,8 +1133,11 @@ export function buildRumahBesar(
       doorTargetOpen[doorId] = open;
     },
     setAtmosphere(wSiang: number, wSore: number, wMalam: number) {
-      atmoFactor = wSiang * 0.35 + wSore * 1.35 + wMalam * 2.45;
+      atmoFactor = wSiang * 0.28 + wSore * 0.90 + wMalam * 1.45;
       beamAtmoFactor = wSiang * 1.0 + wSore * 1.25 + wMalam * 0.0;
+      matFrostedGlass.emissiveIntensity = wSiang * 0.06 + wSore * 0.85 + wMalam * 1.55;
+      matWindowSheer.emissiveIntensity = wSiang * 0.0 + wSore * 0.75 + wMalam * 1.45;
+      matWindowSheer.opacity = wSiang * 0.02 + wSore * 0.14 + wMalam * 0.24;
     },
     animate(dt: number, elapsed: number) {
       const k = 1 - Math.exp(-8.5 * Math.min(0.05, dt));

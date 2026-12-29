@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 export interface ColorGradingPipeline {
   render: () => void;
@@ -74,8 +75,8 @@ const FilmicColorGradingShader = {
 };
 
 /**
- * Pure filmic color grading pipeline (NO bloom / NO glare) so characters
- * keep crisp colors and natural highlights under siang, sore, and malam.
+ * Filmic color grading + subtle HDR bloom pipeline (high threshold) so only
+ * bright lamps, specular highlights, and eye catchlights glow softly without glare.
  */
 export function createColorGradingPipeline(
   renderer: THREE.WebGLRenderer,
@@ -109,6 +110,15 @@ export function createColorGradingPipeline(
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
 
+  // High threshold in linear HDR space so ONLY genuinely bright bulbs/fireflies bloom softly (zero skin/prop glare!)
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(width, height),
+    0.055, // strength
+    0.20, // radius
+    1.55, // threshold
+  );
+  composer.addPass(bloomPass);
+
   const outputPass = new OutputPass();
   composer.addPass(outputPass);
 
@@ -120,9 +130,9 @@ export function createColorGradingPipeline(
   const shadowSore = new THREE.Vector3(0.016, -0.010, 0.036);
   const shadowNight = new THREE.Vector3(-0.026, -0.004, 0.048);
 
-  const hiDay = new THREE.Vector3(0.012, 0.006, -0.004);
-  const hiSore = new THREE.Vector3(0.072, 0.026, -0.032);
-  const hiNight = new THREE.Vector3(-0.010, 0.008, 0.034);
+  const hiDay = new THREE.Vector3(0.004, 0.002, -0.002);
+  const hiSore = new THREE.Vector3(0.018, 0.006, -0.010);
+  const hiNight = new THREE.Vector3(-0.006, 0.004, 0.018);
 
   const _tmpShadow = new THREE.Vector3();
   const _tmpHi = new THREE.Vector3();
@@ -133,12 +143,16 @@ export function createColorGradingPipeline(
     },
     setSize(w: number, h: number) {
       composer.setSize(w, h);
+      bloomPass.resolution.set(w, h);
     },
     updateAtmosphere(wSiang: number, wSore: number, wMalam: number) {
       const u = gradingPass.uniforms;
-      u.uContrast.value = wSiang * 1.07 + wSore * 1.13 + wMalam * 1.15;
-      u.uSaturation.value = wSiang * 1.09 + wSore * 1.18 + wMalam * 0.92;
-      u.uVignette.value = wSiang * 0.11 + wSore * 0.20 + wMalam * 0.28;
+      u.uContrast.value = wSiang * 1.04 + wSore * 1.08 + wMalam * 1.12;
+      u.uSaturation.value = wSiang * 1.06 + wSore * 1.12 + wMalam * 0.92;
+      u.uVignette.value = wSiang * 0.10 + wSore * 0.16 + wMalam * 0.24;
+      // Keep bloom ultra-restrained so characters and props stay crisp with zero milky glow
+      bloomPass.strength = wSiang * 0.035 + wSore * 0.075 + wMalam * 0.13;
+      bloomPass.threshold = wSiang * 1.65 + wSore * 1.45 + wMalam * 1.25;
 
       _tmpShadow
         .set(0, 0, 0)
@@ -155,6 +169,7 @@ export function createColorGradingPipeline(
       u.uHighlightTint.value.copy(_tmpHi);
     },
     dispose() {
+      bloomPass.dispose();
       outputPass.dispose();
       composer.dispose();
     },

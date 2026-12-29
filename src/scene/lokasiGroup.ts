@@ -24,6 +24,7 @@ export interface LokasiGroupController {
 export function buildLokasiGroup(
   scene: THREE.Scene,
   maxAniso: number,
+  isSoftwareGl = false,
 ): LokasiGroupController {
   const disposablesGeo: THREE.BufferGeometry[] = [];
   const disposablesMat: THREE.Material[] = [];
@@ -43,7 +44,7 @@ export function buildLokasiGroup(
   };
 
   const mats = createLokasiMaterials(maxAniso);
-  const built = buildUnifiedLokasiStudio(mats, maxAniso, trackGeo, trackMat, trackTex);
+  const built = buildUnifiedLokasiStudio(mats, maxAniso, trackGeo, trackMat, trackTex, isSoftwareGl);
   built.root.visible = false;
   scene.add(built.root);
 
@@ -68,6 +69,7 @@ export function buildLokasiGroup(
     studio,
     dispose() {
       scene.remove(built.root);
+      built.dispose?.();
       disposablesGeo.forEach((g) => g.dispose());
       disposablesMat.forEach((m) => m.dispose());
       disposablesTex.forEach((t) => t.dispose());

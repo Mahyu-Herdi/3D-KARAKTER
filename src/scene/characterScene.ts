@@ -70,6 +70,11 @@ import {
   buildSmoothOmYekRigParts,
   buildSmoothWaLimahRigParts,
 } from './smoothCastMembers';
+import {
+  createCharacterCustomizerStore,
+  type CustomizerColorCategory,
+  type OptionalAssetSlot,
+} from './characterCustomizer';
 
 interface ExpressionParams {
   browY: number;
@@ -215,14 +220,14 @@ const TIME_PALETTES = {
     hemiSky: 0xd8ecff,
     hemiGround: 0x7c7262,
     hemiIntensity: 0.48,
-    envIntensity: 0.52,
-    exposure: 1.06,
+    envIntensity: 0.34,
+    exposure: 0.96,
     keyColor: 0xfff6e0,
-    keyIntensity: 3.45,
+    keyIntensity: 2.35,
     fillColor: 0xa8ccf2,
     fillIntensity: 0.28,
     rimColor: 0xffffff,
-    rimIntensity: 0.95,
+    rimIntensity: 0.55,
     shadowOpacity: 0.52,
     starOpacity: 0.0,
     sunColor: 0xfff1a8,
@@ -230,20 +235,20 @@ const TIME_PALETTES = {
   },
   sore: {
     bg: 0xd86b42,
-    fog: 0xde7a4b,
+    fog: 0xde8459,
     floor: 0xa6745b,
-    hemiSky: 0xc26e68,
+    hemiSky: 0xc87f74,
     hemiGround: 0x3b242c,
-    hemiIntensity: 0.34,
+    hemiIntensity: 0.42,
     envIntensity: 0.22,
-    exposure: 1.0,
-    keyColor: 0xff8d3a,
-    keyIntensity: 3.75,
-    fillColor: 0x5c4775,
-    fillIntensity: 0.22,
-    rimColor: 0xffc67d,
-    rimIntensity: 1.65,
-    shadowOpacity: 0.62,
+    exposure: 0.96,
+    keyColor: 0xffddb3,
+    keyIntensity: 1.95,
+    fillColor: 0x7689b8,
+    fillIntensity: 0.32,
+    rimColor: 0xd8ebff,
+    rimIntensity: 0.72,
+    shadowOpacity: 0.58,
     starOpacity: 0.16,
     sunColor: 0xffb454,
     sunCorona: 0xff5a1f,
@@ -256,13 +261,13 @@ const TIME_PALETTES = {
     hemiGround: 0x04070d,
     hemiIntensity: 0.19,
     envIntensity: 0.06,
-    exposure: 0.94,
+    exposure: 0.92,
     keyColor: 0xa8caff,
-    keyIntensity: 1.55,
+    keyIntensity: 1.35,
     fillColor: 0x162642,
     fillIntensity: 0.09,
     rimColor: 0x8bb6f2,
-    rimIntensity: 0.95,
+    rimIntensity: 0.62,
     shadowOpacity: 0.72,
     starOpacity: 0.98,
     sunColor: 0x33190c,
@@ -415,7 +420,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.05;
   renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = !isSoftwareGl;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -441,7 +446,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const timePalette0 = TIME_PALETTES[initialTimeOfDay];
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(timePalette0.bg);
-  scene.fog = new THREE.Fog(timePalette0.fog, 110, 380);
+  scene.fog = new THREE.FogExp2(timePalette0.fog, 0.0022);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -698,7 +703,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   keyLight.shadow.camera.bottom = -8.0;
   keyLight.shadow.bias = -0.00035;
   keyLight.shadow.normalBias = 0.032;
-  keyLight.shadow.radius = 1.4;
+  keyLight.shadow.radius = 3.5;
   scene.add(keyLight);
   scene.add(keyLight.target);
 
@@ -1132,7 +1137,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
   const matEyeWhite = trackMat(new THREE.MeshStandardMaterial({ color: 0xfafaf8, roughness: 0.2, metalness: 0.0 }));
   const matPupil = trackMat(new THREE.MeshStandardMaterial({ color: 0x11151b, roughness: 0.1, metalness: 0.14 }));
-  const matCatchlight = trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const matCatchlight = trackMat(
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.99, 0.97), fog: false }),
+  );
   const matMouthDark = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b1d22, roughness: 0.9, metalness: 0.0 }));
   const matMouthLip = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c2c2c, roughness: 0.72, metalness: 0.0 }));
   const matTeeth = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.28, metalness: 0.0 }));
@@ -2121,6 +2128,32 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const nekdin = buildNekDin();
   const cekdan = buildCekDan();
   const walimah = buildWaLimah();
+
+  const customizer = createCharacterCustomizerStore(surfaceMaps);
+  const customizableActors: Array<{ id: ExploreActorId; root: THREE.Object3D }> = [
+    { id: 'bayu', root: bayu.root },
+    { id: 'risma', root: risma.root },
+    { id: 'zezen', root: zezen.root },
+    { id: 'dekdun', root: dekdun.root },
+    { id: 'omyek', root: omyek.root },
+    { id: 'budi', root: budi.root },
+    { id: 'nekdin', root: nekdin.root },
+    { id: 'cekdan', root: cekdan.root },
+    { id: 'walimah', root: walimah.root },
+  ];
+  const actorRootMap: Record<ExploreActorId, THREE.Object3D> = {
+    bayu: bayu.root,
+    risma: risma.root,
+    zezen: zezen.root,
+    dekdun: dekdun.root,
+    omyek: omyek.root,
+    budi: budi.root,
+    nekdin: nekdin.root,
+    cekdan: cekdan.root,
+    walimah: walimah.root,
+  };
+  customizer.applySkinToAll(customizableActors);
+
   const scoopy = buildScoopyProp(scene, contactTex, maxAniso, palette0.shadowOpacity);
   const sepeda = buildSepedaProp(scene);
   const horrorGroup = buildHorrorGroup(scene, contactTex, maxAniso, palette0.shadowOpacity, surfaceMaps);
@@ -2279,7 +2312,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     });
   };
   hideAllTani();
-  const lokasiGroup = buildLokasiGroup(scene, maxAniso);
+  const lokasiGroup = buildLokasiGroup(scene, maxAniso, isSoftwareGl);
   const hideAllLokasi = () => {
     lokasiGroup.studio.root.visible = false;
   };
@@ -3660,7 +3693,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const k = 1 - Math.exp(-6.5 * dt);
     (scene.background as THREE.Color).lerp(_targetBg, k);
-    (scene.fog as THREE.Fog).color.lerp(_targetFog, k);
+    (scene.fog as THREE.FogExp2).color.lerp(_targetFog, k);
     floorMat.color.lerp(_targetFloor, k);
     hemiLight.color.lerp(_targetHemiSky, k);
     hemiLight.groundColor.lerp(_targetHemiGround, k);
@@ -3963,7 +3996,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     scoopy.beamMat.opacity = damp(scoopy.beamMat.opacity, lampOn ? 0.14 : 0.035, 6.0, dt);
     scoopy.headSpot.intensity = damp(scoopy.headSpot.intensity, lampOn ? 2.4 : 0.55, 6.0, dt);
 
-    const fog = scene.fog as THREE.Fog;
+    const fog = scene.fog as THREE.FogExp2;
     const camDist = camera.position.distanceTo(controls.target);
     const groupView =
       activeCharacter === 'all' ||
@@ -3971,12 +4004,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       activeCharacter === 'armada' ||
       activeCharacter === 'senjata' ||
       activeCharacter === 'tani';
-    const baseNear = isLokasi || groupView ? 120 : 85;
-    const baseFar = isLokasi || groupView ? 420 : 300;
-    const targetFogNear = Math.max(baseNear, camDist + 95);
-    const targetFogFar = Math.max(baseFar, camDist + 380);
-    fog.near = damp(fog.near, targetFogNear, 6.0, dt);
-    fog.far = damp(fog.far, targetFogFar, 6.0, dt);
+    const baseDensity = isLokasi
+      ? 0.0028 + wSore * 0.0008 + wMalam * 0.0014
+      : groupView
+        ? 0.002 + wSore * 0.0006
+        : 0.0014 + wSore * 0.0005;
+    // Keep hero subjects razor sharp while softening deep horizons across long zoom-outs
+    const targetDensity = camDist > 40 ? baseDensity * 0.82 : baseDensity;
+    fog.density = damp(fog.density, targetDensity, 5.5, dt);
   };
 
   const rebuildGridForTheme = (theme: ThemeMode) => {
@@ -4981,7 +5016,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       latestWSore,
       latestWMalam,
       _celDir,
-      (scene.fog as THREE.Fog).color,
+      (scene.fog as THREE.FogExp2).color,
     );
 
     scaleRing.visible = activeCharacter !== 'all' && !isLokasiView(activeCharacter);
@@ -6188,6 +6223,38 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       transitionGoalTarget.copy(goalTarget);
       camTransitioning = true;
     },
+    getCustomizerSnapshot() {
+      return customizer.getSnapshot();
+    },
+    getAvailableOptionalAssets(actorId: ExploreActorId) {
+      return customizer.getAvailableAssets(actorRootMap[actorId]);
+    },
+    updateCharacterColor(
+      actorId: ExploreActorId,
+      category: CustomizerColorCategory,
+      hex: string | null,
+    ) {
+      customizer.updateColor(actorId, category, hex);
+      customizer.applyToRig(actorId, actorRootMap[actorId]);
+    },
+    updateSharedSkin(hex: string | null) {
+      customizer.updateSkin(hex);
+      customizer.applySkinToAll(customizableActors);
+    },
+    setCharacterAsset(actorId: ExploreActorId, slot: OptionalAssetSlot, value: string | null) {
+      customizer.setAsset(actorId, slot, value);
+      customizer.applyToRig(actorId, actorRootMap[actorId]);
+    },
+    randomizeCharacter(actorId: ExploreActorId) {
+      const next = customizer.randomize(actorId, actorRootMap[actorId]);
+      customizer.applySkinToAll(customizableActors);
+      return next;
+    },
+    resetCharacterCustomization(actorId: ExploreActorId) {
+      const next = customizer.resetCharacter(actorId);
+      customizer.applySkinToAll(customizableActors);
+      return next;
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frameId);
@@ -6216,6 +6283,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       senjataGroup.dispose();
       taniGroup.dispose();
       lokasiGroup.dispose();
+      customizer.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());

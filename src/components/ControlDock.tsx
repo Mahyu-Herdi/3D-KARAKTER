@@ -11,6 +11,7 @@ import {
   LogOut,
   MessageSquare,
   Moon,
+  Palette,
   RefreshCw,
   Shield,
   SlidersHorizontal,
@@ -20,6 +21,13 @@ import {
   Swords,
   X,
 } from 'lucide-react';
+import { CustomizerPanel } from './CustomizerPanel';
+import type {
+  CustomizerColorCategory,
+  CustomizerSnapshot,
+  OptionalAssetMeta,
+  OptionalAssetSlot,
+} from '../scene/characterCustomizer';
 import {
   ARMADA_ITEMS,
   CHARACTERS,
@@ -88,6 +96,13 @@ interface ControlDockProps {
   onExplorePropChange: (prop: ExplorePropId) => void;
   onToggleCollapse: () => void;
   onDownloadCharacterHtml: (target: DownloadableHtmlId) => void;
+  customizerSnapshot: CustomizerSnapshot;
+  availableOptionalAssets: OptionalAssetMeta[];
+  onCustomizerColorChange: (category: CustomizerColorCategory, hex: string | null) => void;
+  onCustomizerSkinChange: (hex: string | null) => void;
+  onCustomizerAssetChange: (slot: OptionalAssetSlot, value: string | null) => void;
+  onCustomizerRandomize: () => void;
+  onCustomizerReset: () => void;
 }
 
 export function ControlDock({
@@ -126,8 +141,16 @@ export function ControlDock({
   onExplorePropChange,
   onToggleCollapse,
   onDownloadCharacterHtml,
+  customizerSnapshot,
+  availableOptionalAssets,
+  onCustomizerColorChange,
+  onCustomizerSkinChange,
+  onCustomizerAssetChange,
+  onCustomizerRandomize,
+  onCustomizerReset,
 }: ControlDockProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [customizerOpen, setCustomizerOpen] = useState(false);
   const [taniCategory, setTaniCategory] = useState<TaniCategory>('semua');
   const showHorrorBar = isHorrorView(activeCharacter);
   const showArmadaBar = isArmadaView(activeCharacter);
@@ -135,6 +158,7 @@ export function ControlDock({
   const showTaniBar = isTaniView(activeCharacter);
   const showLokasiBar = isLokasiView(activeCharacter);
   const isEnvOnly = showTaniBar || showLokasiBar;
+  const customizableActor = EXPLORE_ACTORS.find((a) => a.id === activeCharacter) ?? null;
   const filteredTaniItems =
     taniCategory === 'semua'
       ? TANI_ITEMS
@@ -152,10 +176,41 @@ export function ControlDock({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileOpen]);
 
+  useEffect(() => {
+    if (!customizableActor && customizerOpen) {
+      setCustomizerOpen(false);
+    }
+  }, [customizableActor, customizerOpen]);
+
+  useEffect(() => {
+    if (!customizerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCustomizerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [customizerOpen]);
+
   return (
     <>
       {/* Mobile (< md): slim bottom nav + expandable sheet */}
       <div className="fixed inset-x-0 bottom-0 z-20 md:hidden">
+        {customizerOpen && customizableActor && (
+          <div className="mx-3 mb-2 flex justify-center">
+            <CustomizerPanel
+              actorId={customizableActor.id}
+              actorLabel={customizableActor.label}
+              snapshot={customizerSnapshot}
+              availableAssets={availableOptionalAssets}
+              onColorChange={onCustomizerColorChange}
+              onSkinChange={onCustomizerSkinChange}
+              onAssetChange={onCustomizerAssetChange}
+              onRandomize={onCustomizerRandomize}
+              onReset={onCustomizerReset}
+              onClose={() => setCustomizerOpen(false)}
+            />
+          </div>
+        )}
         {mobileOpen && (
           <div
             role="region"
@@ -748,6 +803,26 @@ export function ControlDock({
 
             {/* Quick actions */}
             <div className="flex shrink-0 items-center gap-1.5">
+              {customizableActor && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setCustomizerOpen((prev) => !prev);
+                  }}
+                  aria-pressed={customizerOpen}
+                  aria-label="Kustomisasi gaya karakter"
+                  title="Gaya & Warna"
+                  className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                    customizerOpen
+                      ? 'border-[#d96b43] bg-[#d96b43] text-white'
+                      : 'border-slate-900/10 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                  }`}
+                >
+                  <Palette className="h-4 w-4" strokeWidth={2} />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onTalkingToggle}
@@ -1237,6 +1312,21 @@ export function ControlDock({
           </div>
         )}
 
+        {customizerOpen && customizableActor && !collapsed && (
+          <CustomizerPanel
+            actorId={customizableActor.id}
+            actorLabel={customizableActor.label}
+            snapshot={customizerSnapshot}
+            availableAssets={availableOptionalAssets}
+            onColorChange={onCustomizerColorChange}
+            onSkinChange={onCustomizerSkinChange}
+            onAssetChange={onCustomizerAssetChange}
+            onRandomize={onCustomizerRandomize}
+            onReset={onCustomizerReset}
+            onClose={() => setCustomizerOpen(false)}
+          />
+        )}
+
         {collapsed ? (
           <button
             type="button"
@@ -1311,6 +1401,26 @@ export function ControlDock({
                   })}
                 </div>
 
+                <div className="h-6 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
+              </>
+            )}
+
+            {customizableActor && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setCustomizerOpen((prev) => !prev)}
+                  aria-pressed={customizerOpen}
+                  title="Kustomisasi warna, kulit bersama, dan aksesori"
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                    customizerOpen
+                      ? 'bg-[#d96b43] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+                  }`}
+                >
+                  <Palette className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                  <span>Gaya</span>
+                </button>
                 <div className="h-6 w-px shrink-0 bg-slate-200 dark:bg-white/10" aria-hidden="true" />
               </>
             )}

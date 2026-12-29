@@ -717,35 +717,47 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
       normalMap: surfaceMaps.skin.normalMap,
       normalScale: new THREE.Vector2(0.024, 0.024),
       roughnessMap: surfaceMaps.skin.roughnessMap,
-      roughness: 0.88,
+      roughness: 0.72,
       metalness: 0.0,
-      sheen: 0.06,
-      sheenColor: new THREE.Color(0xf0c2a0),
-      sheenRoughness: 0.85,
-      clearcoat: 0.0,
-      envMapIntensity: 0.36,
+      sheen: 0.14,
+      sheenColor: new THREE.Color(0xf6ccb0),
+      sheenRoughness: 0.78,
+      clearcoat: 0.08,
+      clearcoatRoughness: 0.62,
+      envMapIntensity: 0.38,
     }),
   );
   const matSkinDark = trackMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xc2855e,
-      roughness: 0.78,
+      normalMap: surfaceMaps.skin.normalMap,
+      normalScale: new THREE.Vector2(0.02, 0.02),
+      roughnessMap: surfaceMaps.skin.roughnessMap,
+      roughness: 0.74,
       metalness: 0.0,
-      envMapIntensity: 0.32,
+      sheen: 0.1,
+      sheenColor: new THREE.Color(0xe8b594),
+      sheenRoughness: 0.82,
+      clearcoat: 0.05,
+      clearcoatRoughness: 0.68,
+      envMapIntensity: 0.34,
     }),
   );
-  // Multi-tone espresso hair materials for rich layered depth under studio lights
+  // Multi-tone espresso hair materials tuned matte (0.80-0.86) for natural soft light roll-off
   const matHairCap = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       vertexColors: true,
       normalMap: surfaceMaps.hair.normalMap,
       normalScale: new THREE.Vector2(0.055, 0.055),
-      roughness: 0.48,
-      metalness: 0.06,
-      clearcoat: 0.14,
-      clearcoatRoughness: 0.56,
-      envMapIntensity: 0.65,
+      roughness: 0.84,
+      metalness: 0.02,
+      sheen: 0.12,
+      sheenColor: new THREE.Color(0x524036),
+      sheenRoughness: 0.85,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.78,
+      envMapIntensity: 0.42,
     }),
   );
   const matHairLockDark = trackMat(
@@ -753,11 +765,14 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
       color: 0x1a110d,
       normalMap: surfaceMaps.hair.normalMap,
       normalScale: new THREE.Vector2(0.065, 0.065),
-      roughness: 0.46,
-      metalness: 0.05,
-      clearcoat: 0.16,
-      clearcoatRoughness: 0.52,
-      envMapIntensity: 0.62,
+      roughness: 0.86,
+      metalness: 0.02,
+      sheen: 0.1,
+      sheenColor: new THREE.Color(0x463228),
+      sheenRoughness: 0.86,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.8,
+      envMapIntensity: 0.4,
     }),
   );
   const matHairLock = trackMat(
@@ -765,11 +780,14 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
       color: 0x261913,
       normalMap: surfaceMaps.hair.normalMap,
       normalScale: new THREE.Vector2(0.065, 0.065),
-      roughness: 0.4,
-      metalness: 0.07,
-      clearcoat: 0.2,
-      clearcoatRoughness: 0.46,
-      envMapIntensity: 0.74,
+      roughness: 0.82,
+      metalness: 0.02,
+      sheen: 0.14,
+      sheenColor: new THREE.Color(0x5c4336),
+      sheenRoughness: 0.84,
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.75,
+      envMapIntensity: 0.44,
     }),
   );
   const matHairLockHi = trackMat(
@@ -777,11 +795,14 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
       color: 0x35241b,
       normalMap: surfaceMaps.hair.normalMap,
       normalScale: new THREE.Vector2(0.065, 0.065),
-      roughness: 0.36,
-      metalness: 0.08,
-      clearcoat: 0.24,
-      clearcoatRoughness: 0.42,
-      envMapIntensity: 0.82,
+      roughness: 0.8,
+      metalness: 0.03,
+      sheen: 0.16,
+      sheenColor: new THREE.Color(0x6e5141),
+      sheenRoughness: 0.82,
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.72,
+      envMapIntensity: 0.48,
     }),
   );
   const matTee = trackMat(
@@ -946,6 +967,19 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
       envMapIntensity: 0.34,
     }),
   );
+  // Customizer tags (ADD, DON'T BREAK: zero visual change until customized)
+  matSkin.userData.customizerSkin = 'base';
+  matSkinDark.userData.customizerSkin = 'dark';
+  matHairLockDark.name = 'colorCore_hair_root';
+  matHairLock.name = 'colorCore_hair';
+  matHairLockHi.name = 'colorCore_hair_hi';
+  matTee.name = 'colorCore_top';
+  matTeeDark.name = 'colorCore_top_dark';
+  matPants.name = 'colorCore_bottom';
+  matPantsDark.name = 'colorCore_bottom_dark';
+  matShoeUpper.name = 'colorCore_shoes';
+  matWatchGreen.name = 'colorCore_accent';
+  matNecklaceBrown.name = 'colorCore_accent_dark';
   const matIris = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0x3b2618,
@@ -1120,6 +1154,7 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   // Brown leather cord necklace + wooden pendant sitting cleanly outside torso above ERBEA logo
   const necklaceGroup = new THREE.Group();
   necklaceGroup.name = 'BrownNecklace';
+  necklaceGroup.userData.optionalAsset = 'necklace';
   const neckCordCurve = new THREE.CatmullRomCurve3(
     [
       new THREE.Vector3(0, 0.832, -0.155),
@@ -1514,6 +1549,7 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   // Groomed thin mustache hugging smoothly onto upper-lip philtrum skin
   const mustacheGroup = new THREE.Group();
   mustacheGroup.name = 'PencilMustache';
+  mustacheGroup.userData.optionalAsset = 'mustache';
   faceGroup.add(mustacheGroup);
   ([1, -1] as const).forEach((side) => {
     const curve = new THREE.CatmullRomCurve3([
@@ -1646,6 +1682,7 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
     if (side === 1) {
       const watchGroup = new THREE.Group();
       watchGroup.name = 'GreenWristwatch';
+      watchGroup.userData.optionalAsset = 'watch';
       watchGroup.position.set(0, -0.345, 0);
       const strap = new THREE.Mesh(watchStrapGeo, matWatchGreen);
       strap.castShadow = true;
