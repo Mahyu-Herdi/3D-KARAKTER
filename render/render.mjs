@@ -27,8 +27,10 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'applic
 const server = createServer((req, res) => {
   const p = normalize(decodeURIComponent(req.url.split('?')[0])).replace(/^([.][.][/\\])+/, '');
   const file = p.replace(/\\/g, '/').startsWith('/assets/') ? join(root, 'public', p) : join(root, p);
-  try { res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' }); res.end(readFileSync(file)); }
-  catch { res.writeHead(404); res.end(); }
+  let body;
+  try { body = readFileSync(file); } catch { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' });
+  res.end(body);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 
