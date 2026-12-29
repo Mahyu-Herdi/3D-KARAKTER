@@ -44,13 +44,13 @@ export function buildUnifiedLokasiStudio(
   addM(root, trackGeo(new THREE.PlaneGeometry(420, 420)), m.grassField, 0, -0.22, -16, -Math.PI / 2, 0, 0, false, true);
 
   // Dark wet mud soil bed clearly visible beneath calm translucent water
-  addM(root, trackGeo(new THREE.PlaneGeometry(184, 132)), m.mudBank, -2, -0.11, -18, -Math.PI / 2, 0, 0, false, true);
+  addM(root, trackGeo(new THREE.PlaneGeometry(320, 260)), m.mudBank, -2, -0.11, -18, -Math.PI / 2, 0, 0, false, true);
 
-  // Green paddy water (south/west/center plots, z = -8 .. +32)
-  addM(root, trackGeo(new THREE.PlaneGeometry(156, 40)), m.paddyWaterDay, -18, -0.05, 12, -Math.PI / 2, 0, 0, false, true);
+  // Green paddy water (south/west/center plots)
+  addM(root, trackGeo(new THREE.PlaneGeometry(280, 110)), m.paddyWaterDay, -12, -0.05, 8, -Math.PI / 2, 0, 0, false, true);
 
-  // Golden harvest paddy water (north wide plots, z = -64 .. -8, no overlap with green!)
-  addM(root, trackGeo(new THREE.PlaneGeometry(184, 56)), m.paddyWaterGold, -2, -0.05, -36, -Math.PI / 2, 0, 0, false, true);
+  // Golden harvest paddy water (north wide plots)
+  addM(root, trackGeo(new THREE.PlaneGeometry(320, 120)), m.paddyWaterGold, -2, -0.05, -52, -Math.PI / 2, 0, 0, false, true);
 
   // Reusable sculpted raised earthen dike (tanggul sawah)
   const buildBundBar = (x: number, z: number, len: number, rotY: number) => {
