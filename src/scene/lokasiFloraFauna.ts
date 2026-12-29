@@ -369,7 +369,7 @@ export function buildMixedFlora(
       const x = bx + Math.cos(a) * r;
       const z = bz + Math.sin(a) * r;
       if (Math.abs(x) < 1.05 && z > -40 && z < 16) continue;
-      if (x > 10.4 && x < 25.8 && z > -7.8 && z < 5.6) continue;
+      if (x > 4.0 && x < 34.0 && z > -10.0 && z < 14.0) continue;
       const sc = 0.72 + hash01(s + 4.1) * 0.85;
       const cIdx = k % 3 === 0 ? bedHue : (bedHue + (k % 3)) % flowerColors.length;
       flowerSpots.push([x, z, sc, a, cIdx]);

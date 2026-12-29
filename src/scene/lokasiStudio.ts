@@ -106,12 +106,12 @@ export function buildUnifiedLokasiStudio(
     const cx = (p.x0 + p.x1) * 0.5;
     const cz = (p.z0 + p.z1) * 0.5;
 
-    // Sunken wet mud soil bed
-    addM(root, trackGeo(new THREE.PlaneGeometry(w, d)), m.mudBank, cx, -0.10, cz, -Math.PI / 2, 0, 0, false, true);
+    // Sunken wet mud soil bed (deeper and smoother)
+    addM(root, trackGeo(new THREE.PlaneGeometry(w, d)), m.mudBank, cx, -0.15, cz, -Math.PI / 2, 0, 0, false, true);
 
     // Thin shallow murky matte water
     const waterMat = p.isGold ? m.paddyWaterGold : m.paddyWaterDay;
-    addM(root, trackGeo(new THREE.PlaneGeometry(w - 0.35, d - 0.35)), waterMat, cx, -0.078, cz, -Math.PI / 2, 0, 0, false, true);
+    addM(root, trackGeo(new THREE.PlaneGeometry(w - 0.35, d - 0.35)), waterMat, cx, -0.07, cz, -Math.PI / 2, 0, 0, false, true);
   });
 
   // Raised tanggul dikes strictly outlining and structuring all expansive rice plots:
@@ -896,8 +896,8 @@ export function buildUnifiedLokasiStudio(
 
   // Ground + hill elevation sampler — front yard of house & Jalan Keluar Desa pass are kept completely smooth and level
   const getTerrainOrHillY = (x: number, z: number): number => {
-    // Keep front of house & future expansion area completely flat & smooth
-    if (x > 5.5 && x < 36.5 && z > -8.5 && z < 29.0) {
+    // Keep front of house & spacious expanded front yard completely flat & smooth
+    if (x > 3.0 && x < 40.0 && z > -11.5 && z < 36.0) {
       return -0.01;
     }
     // Jalan Keluar Desa pass: smooth gentle grade exiting the valley through the southern hill saddle

@@ -321,8 +321,8 @@ export function buildSawahSunset(
 
   // Vast earthy ground & dark wet paddy mud soil bed under calm golden water
   addM(root, trackGeo(new THREE.PlaneGeometry(380, 380)), m.mudBank, 0, -0.22, -16, -Math.PI / 2, 0, 0, false, true);
-  addM(root, trackGeo(new THREE.PlaneGeometry(140, 110)), m.mudBank, 0, -0.11, -20, -Math.PI / 2, 0, 0, false, true);
-  addM(root, trackGeo(new THREE.PlaneGeometry(140, 110)), m.paddyWaterGold, 0, -0.05, -20, -Math.PI / 2, 0, 0, false, true);
+  addM(root, trackGeo(new THREE.PlaneGeometry(140, 110)), m.mudBank, 0, -0.15, -20, -Math.PI / 2, 0, 0, false, true);
+  addM(root, trackGeo(new THREE.PlaneGeometry(140, 110)), m.paddyWaterGold, 0, -0.07, -20, -Math.PI / 2, 0, 0, false, true);
 
   // Winding calm irrigation stream through the golden paddies
   const streamPts = [

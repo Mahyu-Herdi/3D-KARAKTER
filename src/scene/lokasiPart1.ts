@@ -289,10 +289,10 @@ export function buildPematangSawah(
   addM(root, trackGeo(new THREE.PlaneGeometry(360, 360)), m.grassField, 0, -0.22, -18, -Math.PI / 2, 0, 0, false, true);
 
   // Dark wet paddy mud soil bed clearly visible beneath calm shallow water
-  addM(root, trackGeo(new THREE.PlaneGeometry(110, 82)), m.mudBank, 0, -0.11, -16, -Math.PI / 2, 0, 0, false, true);
+  addM(root, trackGeo(new THREE.PlaneGeometry(110, 82)), m.mudBank, 0, -0.15, -16, -Math.PI / 2, 0, 0, false, true);
 
   // Calm translucent olive-brown flooded paddy water (no mirror glare!)
-  addM(root, trackGeo(new THREE.PlaneGeometry(110, 82)), m.paddyWaterDay, 0, -0.05, -16, -Math.PI / 2, 0, 0, false, true);
+  addM(root, trackGeo(new THREE.PlaneGeometry(110, 82)), m.paddyWaterDay, 0, -0.07, -16, -Math.PI / 2, 0, 0, false, true);
 
   // Gentle organic winding muddy footpath (pematang) raised clearly above the water at y = +0.16
   const pathWidth = 1.75;
@@ -571,8 +571,8 @@ export function buildSaungEksterior(
 
   // Continuous earth + dark paddy soil bed + calm translucent rice field vista behind saung
   addM(root, trackGeo(new THREE.PlaneGeometry(360, 360)), m.grassField, 0, -0.22, -14, -Math.PI / 2, 0, 0, false, true);
-  addM(root, trackGeo(new THREE.PlaneGeometry(120, 90)), m.mudBank, 0, -0.11, -24, -Math.PI / 2, 0, 0, false, true);
-  addM(root, trackGeo(new THREE.PlaneGeometry(120, 90)), m.paddyWaterDay, 0, -0.05, -24, -Math.PI / 2, 0, 0, false, true);
+  addM(root, trackGeo(new THREE.PlaneGeometry(120, 90)), m.mudBank, 0, -0.15, -24, -Math.PI / 2, 0, 0, false, true);
+  addM(root, trackGeo(new THREE.PlaneGeometry(120, 90)), m.paddyWaterDay, 0, -0.07, -24, -Math.PI / 2, 0, 0, false, true);
 
   // Raised visible rice paddy dikes (tanggul sawah) dividing the plots behind the saung
   const buildSaungBund = (x: number, z: number, len: number, rotY: number) => {
