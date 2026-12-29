@@ -8,6 +8,19 @@ export interface ZezenVillaRenderer {
   dispose(): void;
 }
 
+interface PoseArm {
+  shoulderGroup: THREE.Group;
+  elbowGroup: THREE.Group;
+  hand?: { wristGroup: THREE.Group };
+}
+interface CharacterPoseParts {
+  leftArm?: PoseArm;
+  rightArm?: PoseArm;
+  headGroup?: THREE.Group;
+  hipsGroup?: THREE.Group;
+}
+interface EulerBase { x: number; y: number; z: number }
+
 function createDuck(): THREE.Group {
   const duck = new THREE.Group();
   duck.name = 'FinalRevealDuck';
@@ -107,10 +120,41 @@ export async function createZezenVillaRenderer(canvas: HTMLCanvasElement): Promi
   const cameraTo = new THREE.Vector3(5.7, 5.2, 9.5);
   const temp = new THREE.Vector3();
   const basePositions = Object.values(cast.characters).map((character) => ({
+    id: character.id,
     root: character.root,
     x: character.root.position.x,
     z: character.root.position.z,
+    parts: character.parts as CharacterPoseParts,
   }));
+  const armBases = new Map<THREE.Group, EulerBase>();
+  for (const character of basePositions) {
+    for (const arm of [character.parts.leftArm, character.parts.rightArm]) {
+      if (!arm) continue;
+      armBases.set(arm.shoulderGroup, { x: arm.shoulderGroup.rotation.x, y: arm.shoulderGroup.rotation.y, z: arm.shoulderGroup.rotation.z });
+      armBases.set(arm.elbowGroup, { x: arm.elbowGroup.rotation.x, y: arm.elbowGroup.rotation.y, z: arm.elbowGroup.rotation.z });
+      if (arm.hand) armBases.set(arm.hand.wristGroup, { x: arm.hand.wristGroup.rotation.x, y: arm.hand.wristGroup.rotation.y, z: arm.hand.wristGroup.rotation.z });
+    }
+  }
+  const pulse = (time: number, start: number, end: number): number => {
+    const fadeIn = THREE.MathUtils.smoothstep(time, start, start + 0.65);
+    const fadeOut = 1 - THREE.MathUtils.smoothstep(time, end - 0.65, end);
+    return Math.min(fadeIn, fadeOut);
+  };
+  const poseArm = (arm: PoseArm | undefined, weight: number, lift: number, bend: number): void => {
+    if (!arm) return;
+    const shoulder = armBases.get(arm.shoulderGroup);
+    const elbow = armBases.get(arm.elbowGroup);
+    if (shoulder) {
+      arm.shoulderGroup.rotation.x = shoulder.x - lift * weight;
+      arm.shoulderGroup.rotation.y = shoulder.y;
+      arm.shoulderGroup.rotation.z = shoulder.z + bend * weight;
+    }
+    if (elbow) {
+      arm.elbowGroup.rotation.x = elbow.x - 0.24 * weight;
+      arm.elbowGroup.rotation.y = elbow.y;
+      arm.elbowGroup.rotation.z = elbow.z - bend * 0.45 * weight;
+    }
+  };
 
   const renderFrame = (frame: number, fps = 30): void => {
     const state = sampleVillaState(frame, fps);
@@ -121,7 +165,26 @@ export async function createZezenVillaRenderer(canvas: HTMLCanvasElement): Promi
       const item = basePositions[i];
       const phase = state.t * 2.2 + i * 1.7;
       item.root.position.y = 0.012 + Math.sin(phase) * 0.012;
-      item.root.rotation.y += 0; // preserve authored facing direction
+      item.root.position.x = item.x;
+      item.root.position.z = item.z;
+      const p = item.parts;
+      const bayuWork = Math.max(pulse(state.t, 1.4, 3.2), pulse(state.t, 5.1, 8.8), pulse(state.t, 18.1, 22.6), pulse(state.t, 49.8, 52.2), pulse(state.t, 63.4, 64.8));
+      const budiWork = Math.max(pulse(state.t, 2.5, 5.0), pulse(state.t, 12.8, 15.8), pulse(state.t, 31.8, 36.8));
+      const zezenCurious = Math.max(pulse(state.t, 15.8, 18.1), pulse(state.t, 35.8, 38.5), pulse(state.t, 52.5, 55.0));
+      const dekWork = Math.max(pulse(state.t, 27.8, 30.8), pulse(state.t, 44.1, 49.2), pulse(state.t, 59.4, 62.8));
+      if (item.id === 'bayu') {
+        poseArm(p.leftArm, bayuWork, 0.82, -0.2);
+        poseArm(p.rightArm, bayuWork, 0.62, 0.18);
+      } else if (item.id === 'budi') {
+        poseArm(p.leftArm, budiWork, 0.58, -0.18);
+        poseArm(p.rightArm, budiWork, 0.72, 0.2);
+      } else if (item.id === 'zezen') {
+        poseArm(p.rightArm, zezenCurious, 0.88, -0.28);
+        poseArm(p.leftArm, zezenCurious * 0.55, 0.48, 0.16);
+      } else {
+        poseArm(p.leftArm, dekWork, 0.74, -0.18);
+        poseArm(p.rightArm, dekWork, 0.58, 0.2);
+      }
     }
 
     const reveal = THREE.MathUtils.smoothstep(state.pullBack, 0, 1);
