@@ -7,7 +7,7 @@ import {
   type CustomizerSnapshot,
   type OptionalAssetMeta,
   type OptionalAssetSlot,
-} from '../scene/characterCustomizer';
+} from '../scene/characters/shared/characterCustomizer';
 import type { ExploreActorId } from '../scene/types';
 
 interface CustomizerPanelProps {

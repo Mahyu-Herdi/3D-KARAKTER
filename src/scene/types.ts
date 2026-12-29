@@ -214,27 +214,27 @@ export interface CharacterController {
   onExploreFishingStatus?: (cb: (status: ExploreFishingStatus | null) => void) => void;
   onExploreLadderStatus?: (cb: (status: ExploreLadderStatus | null) => void) => void;
   onExploreStuntChange?: (cb: (stunt: ExploreStuntId) => void) => void;
-  getCustomizerSnapshot?: () => import('./characterCustomizer').CustomizerSnapshot;
+  getCustomizerSnapshot?: () => import('./characters/shared/characterCustomizer').CustomizerSnapshot;
   getAvailableOptionalAssets?: (
     actorId: ExploreActorId,
-  ) => import('./characterCustomizer').OptionalAssetMeta[];
+  ) => import('./characters/shared/characterCustomizer').OptionalAssetMeta[];
   updateCharacterColor?: (
     actorId: ExploreActorId,
-    category: import('./characterCustomizer').CustomizerColorCategory,
+    category: import('./characters/shared/characterCustomizer').CustomizerColorCategory,
     hex: string | null,
   ) => void;
   updateSharedSkin?: (hex: string | null) => void;
   setCharacterAsset?: (
     actorId: ExploreActorId,
-    slot: import('./characterCustomizer').OptionalAssetSlot,
+    slot: import('./characters/shared/characterCustomizer').OptionalAssetSlot,
     value: string | null,
   ) => void;
   randomizeCharacter?: (
     actorId: ExploreActorId,
-  ) => import('./characterCustomizer').CustomizerSnapshot;
+  ) => import('./characters/shared/characterCustomizer').CustomizerSnapshot;
   resetCharacterCustomization?: (
     actorId: ExploreActorId,
-  ) => import('./characterCustomizer').CustomizerSnapshot;
+  ) => import('./characters/shared/characterCustomizer').CustomizerSnapshot;
   resetCamera: () => void;
   dispose: () => void;
 }

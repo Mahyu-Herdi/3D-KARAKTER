@@ -3,7 +3,7 @@ import { ControlDock } from './components/ControlDock';
 import { ExploreHud } from './components/ExploreHud';
 import { TopNav } from './components/TopNav';
 import { createCharacterScene } from './scene/characterScene';
-import { downloadCharacterHtml } from './scene/standaloneHtml';
+import { downloadCharacterHtml } from './scene/export/standaloneHtml';
 import {
   EXPLORE_ACTORS,
   LOKASI_ITEMS,
@@ -34,7 +34,7 @@ import {
   type CustomizerSnapshot,
   type OptionalAssetMeta,
   type OptionalAssetSlot,
-} from './scene/characterCustomizer';
+} from './scene/characters/shared/characterCustomizer';
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -69,6 +69,10 @@ export default function App() {
   const [doorPrompt, setDoorPrompt] = useState<ExploreDoorPrompt | null>(null);
   const [vehiclePrompt, setVehiclePrompt] = useState<ExploreVehiclePrompt | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [cleanMode] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('clean') === '1';
+  });
   const [contextLost, setContextLost] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [customizerSnapshot, setCustomizerSnapshot] = useState<CustomizerSnapshot>(createEmptySnapshot);
@@ -751,7 +755,7 @@ export default function App() {
     <main className="relative h-full w-full overflow-hidden bg-[#eaeff2] transition-colors duration-300 dark:bg-[#14181f]">
       <div ref={mountRef} className="h-full w-full" />
 
-      {reelsFrame && isLokasiView(activeCharacter) && (
+      {!cleanMode && reelsFrame && isLokasiView(activeCharacter) && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center"
@@ -776,38 +780,42 @@ export default function App() {
         </div>
       )}
 
-      <TopNav
-        title={titleText}
-        activeCharacter={activeCharacter}
-        theme={theme}
-        onCharacterChange={handleCharacterChange}
-        onThemeToggle={handleThemeToggle}
-        onResetCamera={handleResetCamera}
-        onDownloadCharacterHtml={handleDownloadCharacterHtml}
-      />
+      {!cleanMode && (
+        <TopNav
+          title={titleText}
+          activeCharacter={activeCharacter}
+          theme={theme}
+          onCharacterChange={handleCharacterChange}
+          onThemeToggle={handleThemeToggle}
+          onResetCamera={handleResetCamera}
+          onDownloadCharacterHtml={handleDownloadCharacterHtml}
+        />
+      )}
 
-      <p className="pointer-events-none fixed left-5 top-[calc(3.5rem+0.75rem+env(safe-area-inset-top))] z-10 hidden select-none text-[11px] text-slate-600/85 dark:text-slate-400/80 md:block">
-        {exploreMode
-          ? exploreVehicle === 'roket' || exploreVehicle === 'ufo' || exploreVehicle === 'drone'
-            ? 'Analog / WASD terbang · Space naik · C turun · G kerja alat · F turun kendaraan · gulir untuk zoom'
-            : exploreVehicle === 'foot'
-              ? 'Analog / WASD jalan · Space loncat · C jongkok · Z tiarap · G pukul/alat · V ambil · F naik · gulir zoom'
-              : exploreVehicle === 'traktor' ||
-                  exploreVehicle === 'transplanter' ||
-                  exploreVehicle === 'harvester'
-                ? 'Analog / WASD kemudi · Shift cepat · G aktifkan alat · F turun kendaraan · gulir zoom'
-                : 'Analog / WASD kemudi · Shift gas cepat · F turun kendaraan · gulir untuk zoom'
-          : activeCharacter === 'all' ||
-              activeCharacter === 'seram' ||
-              activeCharacter === 'armada' ||
-              activeCharacter === 'senjata' ||
-              activeCharacter === 'tani' ||
-              isLokasiView(activeCharacter)
-            ? 'Klik kiri putar · klik kanan geser · gulir untuk zoom · tekan H untuk kontrol'
-            : 'Geser untuk putar · gulir untuk zoom · tekan H untuk kontrol'}
-      </p>
+      {!cleanMode && (
+        <p className="pointer-events-none fixed left-5 top-[calc(3.5rem+0.75rem+env(safe-area-inset-top))] z-10 hidden select-none text-[11px] text-slate-600/85 dark:text-slate-400/80 md:block">
+          {exploreMode
+            ? exploreVehicle === 'roket' || exploreVehicle === 'ufo' || exploreVehicle === 'drone'
+              ? 'Analog / WASD terbang · Space naik · C turun · G kerja alat · F turun kendaraan · gulir untuk zoom'
+              : exploreVehicle === 'foot'
+                ? 'Analog / WASD jalan · Space loncat · C jongkok · Z tiarap · G pukul/alat · V ambil · F naik · gulir zoom'
+                : exploreVehicle === 'traktor' ||
+                    exploreVehicle === 'transplanter' ||
+                    exploreVehicle === 'harvester'
+                  ? 'Analog / WASD kemudi · Shift cepat · G aktifkan alat · F turun kendaraan · gulir zoom'
+                  : 'Analog / WASD kemudi · Shift gas cepat · F turun kendaraan · gulir untuk zoom'
+            : activeCharacter === 'all' ||
+                activeCharacter === 'seram' ||
+                activeCharacter === 'armada' ||
+                activeCharacter === 'senjata' ||
+                activeCharacter === 'tani' ||
+                isLokasiView(activeCharacter)
+              ? 'Klik kiri putar · klik kanan geser · gulir untuk zoom · tekan H untuk kontrol'
+              : 'Geser untuk putar · gulir untuk zoom · tekan H untuk kontrol'}
+        </p>
+      )}
 
-      {exploreMode && (
+      {!cleanMode && exploreMode && (
         <ExploreHud
           vehicle={exploreVehicle}
           prop={exploreProp}
@@ -843,7 +851,7 @@ export default function App() {
         />
       )}
 
-      {downloadNotice && (
+      {!cleanMode && downloadNotice && (
         <div
           role="status"
           className="pointer-events-none fixed right-3 top-[calc(3.5rem+0.75rem+env(safe-area-inset-top))] z-40 rounded-xl border border-slate-900/10 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 shadow-sm dark:border-white/10 dark:bg-[#1c222c] dark:text-slate-100 sm:right-5"
@@ -865,6 +873,7 @@ export default function App() {
         </div>
       )}
 
+      {!cleanMode && (
       <ControlDock
         activeCharacter={activeCharacter}
         expression={expression}
@@ -943,6 +952,7 @@ export default function App() {
           if (next) setCustomizerSnapshot(next);
         }}
       />
+      )}
     </main>
   );
 }

@@ -34,8 +34,8 @@ import {
   isLokasiId,
   isLokasiView,
 } from './types';
-import { buildScoopyProp } from './scoopyProp';
-import { buildSepedaProp } from './sepedaProp';
+import { buildScoopyProp } from './props/scoopy/scoopyProp';
+import { buildSepedaProp } from './props/sepeda/sepedaProp';
 import {
   buildCampingBackpackProp,
   buildFishingBucketProp,
@@ -43,12 +43,15 @@ import {
   buildRealisticExploreTool,
   type BuiltBucketProp,
   type BuiltLadderProp,
-} from './exploreTools';
-import { RIVER_FISH_SPECIES } from './riverFish';
+} from './props/explore-tools/exploreTools';
+import { RIVER_FISH_SPECIES } from './world/riverFish';
 import {
+  clearCharacterObstacles,
   clearStudioExplorerObstacle,
   findNearestClimbableTarget,
   findNearestDoor,
+  getCharacterCollisionHeight,
+  getCharacterCollisionRadius,
   getNearestWaterPointForFishing,
   getPematangCenterX,
   getRiverSignedDist,
@@ -57,11 +60,14 @@ import {
   isInsideRumahBesar,
   isOnWalkableGround,
   isPointBlockedByStudio,
+  resolveCharacterPairOverlaps,
   resolveStudioMove,
   setStudioExplorerObstacle,
+  syncCharacterObstacles,
+  type CharacterObstacle,
   type DoorId,
-} from './studioCollision';
-import { buildHorrorGroup, type HorrorRig } from './horrorCharacters';
+} from './world/studioCollision';
+import { buildHorrorGroup, type HorrorRig } from './characters/horror/horrorCharacters';
 import {
   ASTRONOT_SCALE,
   ROBOT_SCALE,
@@ -69,30 +75,28 @@ import {
   UFO_SCALE,
   buildArmadaGroup,
   type ArmadaRig,
-} from './armadaGroup';
-import { buildSenjataGroup, type SenjataRig } from './senjataGroup';
-import { buildTaniGroup, type TaniRig } from './taniGroup';
-import { buildLokasiGroup } from './lokasiGroup';
-import { createProceduralSurfaceMaps } from './proceduralMaps';
-import { createSkyAtmosphere } from './skyAtmosphere';
-import { createColorGradingPipeline } from './colorGrading';
-import { buildSmoothBayuRigParts } from './smoothBayu';
-import { buildSmoothRismaRigParts } from './smoothRisma';
-import { buildSmoothZezenRigParts } from './smoothZezen';
-import { normalizeCharacterRig } from './rigContract';
-import {
-  buildSmoothBudiRigParts,
-  buildSmoothCekDanRigParts,
-  buildSmoothDekDunRigParts,
-  buildSmoothNekDinRigParts,
-  buildSmoothOmYekRigParts,
-  buildSmoothWaLimahRigParts,
-} from './smoothCastMembers';
+} from './props/armada/armadaGroup';
+import { buildSenjataGroup, type SenjataRig } from './props/senjata/senjataGroup';
+import { buildTaniGroup, type TaniRig } from './props/tani/taniGroup';
+import { buildLokasiGroup } from './world/lokasiGroup';
+import { createProceduralSurfaceMaps } from './rendering/proceduralMaps';
+import { createSkyAtmosphere } from './rendering/skyAtmosphere';
+import { createColorGradingPipeline } from './rendering/colorGrading';
+import { buildSmoothBayuRigParts } from './characters/bayu/buildBayu';
+import { buildSmoothRismaRigParts } from './characters/risma/buildRisma';
+import { buildSmoothZezenRigParts } from './characters/zezen/buildZezen';
+import { normalizeCharacterRig } from './characters/shared/rigContract';
+import { buildSmoothBudiRigParts } from './characters/budi/buildBudi';
+import { buildSmoothCekDanRigParts } from './characters/cekdan/buildCekDan';
+import { buildSmoothDekDunRigParts } from './characters/dekdun/buildDekDun';
+import { buildSmoothNekDinRigParts } from './characters/nekdin/buildNekDin';
+import { buildSmoothOmYekRigParts } from './characters/omyek/buildOmYek';
+import { buildSmoothWaLimahRigParts } from './characters/walimah/buildWaLimah';
 import {
   createCharacterCustomizerStore,
   type CustomizerColorCategory,
   type OptionalAssetSlot,
-} from './characterCustomizer';
+} from './characters/shared/characterCustomizer';
 import {
   createSecondarySpringState,
   poseHandAndWrist,
@@ -102,7 +106,7 @@ import {
   type HandRig,
   type SecondarySpringState,
   type SkirtLegPose,
-} from './smoothHelpers';
+} from './characters/shared/smoothHelpers';
 import {
   PAIN_EXPRESSION,
   STEALTH_EXPRESSION,
@@ -113,7 +117,7 @@ import {
   stepLandingSquash,
   type HumanMotionState,
   type StuntKinematicsResult,
-} from './humanMotion';
+} from './characters/shared/humanMotion';
 
 interface ExpressionParams {
   browY: number;
@@ -2413,6 +2417,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     return true;
   };
   const rigs: CharacterRig[] = [bayu, risma, zezen, dekdun, omyek, budi, nekdin, cekdan, walimah];
+  const activeCharObstacles: CharacterObstacle[] = [];
+  const activeCharRigRefs: CharacterRig[] = [];
   rigs.forEach((rig) => {
     rig.spring = createSecondarySpringState();
     normalizeCharacterRig(rig);
@@ -3572,7 +3578,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         const cz = vz + Math.cos(ang) * dist;
         if (Math.hypot(cx - vx, cz - vz) < minAway) continue;
         if (!isOnWalkableGround(cx, cz)) continue;
-        if (isPointBlockedByStudio(cx, cz, actorRadius, doorOpenState)) continue;
+        if (isPointBlockedByStudio(cx, cz, actorRadius, doorOpenState, exploreActorId, getStudioGroundY(cx, cz))) continue;
         if (isSpotBlockedByParkedVehicles(cx, cz, actorRadius)) continue;
         return { x: cx, y: getStudioGroundY(cx, cz), z: cz };
       }
@@ -3585,7 +3591,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const px = getPematangCenterX(safeZ);
       if (Math.hypot(px - vx, safeZ - vz) < minAway) continue;
       if (!isOnWalkableGround(px, safeZ)) continue;
-      if (isPointBlockedByStudio(px, safeZ, actorRadius, doorOpenState)) continue;
+      if (isPointBlockedByStudio(px, safeZ, actorRadius, doorOpenState, exploreActorId, getStudioGroundY(px, safeZ))) continue;
       if (isSpotBlockedByParkedVehicles(px, safeZ, actorRadius)) continue;
       return { x: px, y: getStudioGroundY(px, safeZ), z: safeZ };
     }
@@ -6497,11 +6503,16 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     }
   };
 
-  const tick = () => {
+  let capturePaused = false;
+  let captureCamActive = false;
+  const captureCamPos = new THREE.Vector3();
+  const captureCamTarget = new THREE.Vector3();
+  let captureCamFov: number | null = null;
+  let captureCamRollRad = 0;
+  const defaultCameraFov = camera.fov;
+
+  const advanceFrame = (dt: number, scheduleNext: boolean) => {
     if (disposed) return;
-    const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-    lastTs = now;
     elapsedTime += dt;
 
     updateThemeColors(dt);
@@ -6919,6 +6930,21 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           const tryX = explorePos.x + _moveVec.x * moveSpeed * dt;
           const tryZ = explorePos.z + _moveVec.z * moveSpeed * dt;
 
+          const explorerCharScale = actorRigById(exploreActorId).root.scale.x || EXPLORE_HUMAN_SCALE;
+          const explorerCharBaseH = getCharacterCollisionHeight(exploreActorId, explorerCharScale);
+          const explorerCharHeight =
+            exploreVehicle === 'foot'
+              ? exploreStance === 'prone'
+                ? explorerCharBaseH * 0.34
+                : exploreStance === 'crouch' || exploreStunt === 'sembunyi'
+                  ? explorerCharBaseH * 0.66
+                  : explorerCharBaseH
+              : explorerCharBaseH;
+          const explorerCharPairRadius =
+            exploreVehicle === 'foot'
+              ? getCharacterCollisionRadius(exploreActorId, explorerCharScale)
+              : explorerRadius;
+
           const res = resolveStudioMove(
             explorePos.x,
             explorePos.z,
@@ -6929,6 +6955,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
             isFlying,
             isFarmGround,
             explorePos.y,
+            exploreActorId,
+            explorerCharHeight,
+            explorerCharPairRadius,
           );
           explorePos.x = res.x;
           explorePos.z = res.z;
@@ -6952,6 +6981,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
                   false,
                   isFarmGround,
                   explorePos.y,
+                  exploreActorId,
+                  explorerCharHeight,
+                  explorerCharPairRadius,
                 );
                 explorePos.x = pushed.x;
                 explorePos.z = pushed.z;
@@ -7649,70 +7681,179 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
     }
 
+    // Sync all visible human characters into zero-GC collision pool & prevent pairwise clipping
+    {
+      let activeCount = 0;
+      for (let i = 0; i < rigs.length; i++) {
+        const rig = rigs[i];
+        if (!rig.root.visible) continue;
+        if (exploreMode && rig.id === exploreActorId) {
+          const isFlyingExplore = exploreVehicle === 'roket' || exploreVehicle === 'ufo';
+          if (isFlyingExplore || ladderClimbing) continue;
+        }
+        const scale = rig.root.scale.x || 1;
+        const baseH = getCharacterCollisionHeight(rig.id, scale);
+        const h =
+          exploreMode && rig.id === exploreActorId && exploreVehicle === 'foot'
+            ? exploreStance === 'prone'
+              ? baseH * 0.34
+              : exploreStance === 'crouch' || exploreStunt === 'sembunyi'
+                ? baseH * 0.66
+                : baseH
+            : baseH;
+        const r =
+          exploreMode && rig.id === exploreActorId && exploreVehicle !== 'foot'
+            ? exploreVehicle === 'sepeda' || exploreVehicle === 'scoopy'
+              ? 0.42
+              : exploreVehicle === 'traktor'
+                ? 0.68
+                : exploreVehicle === 'transplanter'
+                  ? 0.85
+                  : exploreVehicle === 'harvester'
+                    ? 1.45
+                    : exploreVehicle === 'robot'
+                      ? 0.92
+                      : getCharacterCollisionRadius(rig.id, scale)
+            : getCharacterCollisionRadius(rig.id, scale);
+        const cx =
+          exploreMode && rig.id === exploreActorId && exploreVehicle !== 'drone'
+            ? explorePos.x
+            : rig.root.position.x;
+        const cz =
+          exploreMode && rig.id === exploreActorId && exploreVehicle !== 'drone'
+            ? explorePos.z
+            : rig.root.position.z;
+        const cy =
+          exploreMode && rig.id === exploreActorId && exploreVehicle !== 'drone'
+            ? explorePos.y
+            : rig.root.position.y;
+        while (activeCharObstacles.length <= activeCount) {
+          activeCharObstacles.push({ id: '', x: 0, y: 0, z: 0, r: 0.32, height: 1.75 });
+        }
+        const slot = activeCharObstacles[activeCount];
+        slot.id = rig.id;
+        slot.x = cx;
+        slot.y = cy;
+        slot.z = cz;
+        slot.r = r;
+        slot.height = h;
+        activeCharRigRefs[activeCount] = rig;
+        activeCount++;
+      }
+      if (!exploreMode && activeCount > 1) {
+        resolveCharacterPairOverlaps(activeCharObstacles, 2, activeCount);
+        for (let i = 0; i < activeCount; i++) {
+          const rig = activeCharRigRefs[i];
+          const slot = activeCharObstacles[i];
+          rig.root.position.x = slot.x;
+          rig.root.position.z = slot.z;
+          rig.contactShadow.position.x = slot.x;
+          rig.contactShadow.position.z = slot.z;
+        }
+      }
+
+      if (activeCount > 0) {
+        syncCharacterObstacles(activeCount, (idx, out) => {
+          const src = activeCharObstacles[idx];
+          out.id = src.id;
+          out.x = src.x;
+          out.y = src.y;
+          out.z = src.z;
+          out.r = src.r;
+          out.height = src.height;
+        });
+      } else {
+        clearCharacterObstacles();
+      }
+    }
+
     if (lokasiGroup.studio.root.visible) {
       lokasiGroup.studio.update(dt, elapsedTime);
     }
 
-    controls.update();
+    if (captureCamActive) {
+      camera.position.copy(captureCamPos);
+      controls.target.copy(captureCamTarget);
+      if (captureCamFov !== null && Math.abs(camera.fov - captureCamFov) > 0.01) {
+        camera.fov = captureCamFov;
+        camera.updateProjectionMatrix();
+      }
+      camera.lookAt(captureCamTarget);
+      if (captureCamRollRad !== 0) {
+        camera.rotateZ(captureCamRollRad);
+      }
+    } else {
+      controls.update();
 
-    if (exploreMode) {
-      if (!camTransitioning) {
-        // GTA-style solid wall/obstacle raycast occlusion pull-in (skip when zoomed out high in aerial view)
-        _rayDir.copy(camera.position).sub(controls.target);
-        const desiredDist = Math.max(0.45, _rayDir.length());
-        _rayDir.divideScalar(desiredDist);
+      if (exploreMode) {
+        if (!camTransitioning) {
+          // GTA-style solid wall/obstacle raycast occlusion pull-in (skip when zoomed out high in aerial view)
+          _rayDir.copy(camera.position).sub(controls.target);
+          const desiredDist = Math.max(0.45, _rayDir.length());
+          _rayDir.divideScalar(desiredDist);
 
-        let firstBlockingHit: THREE.Intersection | null = null;
-        if (desiredDist < 14.0) {
-          exploreRaycaster.set(controls.target, _rayDir);
-          exploreRaycaster.near = 0.08;
-          exploreRaycaster.far = desiredDist + 0.14;
-          const hits = exploreRaycaster.intersectObjects(studioCameraOccluders, false);
+          let firstBlockingHit: THREE.Intersection | null = null;
+          if (desiredDist < 14.0) {
+            exploreRaycaster.set(controls.target, _rayDir);
+            exploreRaycaster.near = 0.08;
+            exploreRaycaster.far = desiredDist + 0.14;
+            const hits = exploreRaycaster.intersectObjects(studioCameraOccluders, false);
 
-          for (let i = 0; i < hits.length; i++) {
-            if (isMeshHierarchyVisible(hits[i].object)) {
-              firstBlockingHit = hits[i];
-              break;
+            for (let i = 0; i < hits.length; i++) {
+              if (isMeshHierarchyVisible(hits[i].object)) {
+                firstBlockingHit = hits[i];
+                break;
+              }
             }
           }
-        }
 
-        const allowedDist = firstBlockingHit
-          ? Math.max(0.32, Math.min(firstBlockingHit.distance - 0.34, firstBlockingHit.distance * 0.84))
-          : desiredDist;
+          const allowedDist = firstBlockingHit
+            ? Math.max(0.32, Math.min(firstBlockingHit.distance - 0.34, firstBlockingHit.distance * 0.84))
+            : desiredDist;
 
-        if (allowedDist < exploreCurrentDist) {
-          exploreCurrentDist = damp(exploreCurrentDist, allowedDist, 28.0, dt);
-          if (firstBlockingHit && exploreCurrentDist > firstBlockingHit.distance - 0.14) {
-            exploreCurrentDist = Math.max(0.3, firstBlockingHit.distance - 0.2);
+          if (allowedDist < exploreCurrentDist) {
+            exploreCurrentDist = damp(exploreCurrentDist, allowedDist, 28.0, dt);
+            if (firstBlockingHit && exploreCurrentDist > firstBlockingHit.distance - 0.14) {
+              exploreCurrentDist = Math.max(0.3, firstBlockingHit.distance - 0.2);
+            }
+          } else if (!firstBlockingHit && didUserZoom) {
+            exploreCurrentDist = allowedDist;
+          } else {
+            exploreCurrentDist = damp(exploreCurrentDist, allowedDist, 16.0, dt);
           }
-        } else if (!firstBlockingHit && didUserZoom) {
-          exploreCurrentDist = allowedDist;
-        } else {
-          exploreCurrentDist = damp(exploreCurrentDist, allowedDist, 16.0, dt);
+
+          camera.position
+            .copy(controls.target)
+            .addScaledVector(_rayDir, Math.min(desiredDist, exploreCurrentDist));
+
+          const camGroundY = getStudioGroundY(camera.position.x, camera.position.z, camera.position.y - 0.5);
+          if (camera.position.y < camGroundY + 0.32) {
+            camera.position.y = camGroundY + 0.32;
+          }
         }
 
-        camera.position
-          .copy(controls.target)
-          .addScaledVector(_rayDir, Math.min(desiredDist, exploreCurrentDist));
-
-        const camGroundY = getStudioGroundY(camera.position.x, camera.position.z, camera.position.y - 0.5);
-        if (camera.position.y < camGroundY + 0.32) {
-          camera.position.y = camGroundY + 0.32;
-        }
+        exploreLastAppliedDist = camera.position.distanceTo(controls.target);
       }
-
-      exploreLastAppliedDist = camera.position.distanceTo(controls.target);
     }
 
     colorGrading.render();
 
-    if (isSoftwareGl) {
-      afterDraw(tick);
-    } else {
-      frameId = requestAnimationFrame(tick);
+    if (scheduleNext && !capturePaused) {
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = requestAnimationFrame(tick);
+      }
     }
   };
+
+  function tick() {
+    if (disposed || capturePaused) return;
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+    lastTs = now;
+    advanceFrame(dt, true);
+  }
 
   tick();
 
@@ -7729,7 +7870,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const resizeObserver = new ResizeObserver(handleResize);
   resizeObserver.observe(container);
 
-  return {
+  const controller: CharacterController = {
     setActiveCharacter: applyActiveCharacter,
     setExpression(expr: Expression) {
       currentExpression = expr;
@@ -8327,6 +8468,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      const captureHost = window as unknown as { __studioCapture?: unknown };
+      if (captureHost.__studioCapture === studioCaptureApi) {
+        delete captureHost.__studioCapture;
+      }
       window.removeEventListener('resize', handleResize);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlsStart);
@@ -8388,4 +8533,89 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
     },
   };
+
+  const studioCaptureApi = {
+    getInfo() {
+      return {
+        width: renderer.domElement.width,
+        height: renderer.domElement.height,
+        pixelRatio: renderer.getPixelRatio(),
+        isSoftwareGl,
+        activeCharacter,
+        timeOfDay: currentTimeOfDay,
+        pose: currentPose,
+        expression: currentExpression,
+        talking: isTalking,
+        paused: capturePaused,
+        cameraOverride: captureCamActive,
+        cameraPos: [camera.position.x, camera.position.y, camera.position.z] as [number, number, number],
+        cameraTarget: [controls.target.x, controls.target.y, controls.target.z] as [number, number, number],
+        fov: camera.fov,
+      };
+    },
+    setCamera(
+      pos: [number, number, number],
+      target: [number, number, number],
+      fov?: number,
+      rollDeg = 0,
+    ) {
+      captureCamActive = true;
+      camTransitioning = false;
+      captureCamPos.set(pos[0], pos[1], pos[2]);
+      captureCamTarget.set(target[0], target[1], target[2]);
+      captureCamFov = typeof fov === 'number' ? fov : null;
+      captureCamRollRad = THREE.MathUtils.degToRad(rollDeg);
+      camera.position.copy(captureCamPos);
+      controls.target.copy(captureCamTarget);
+      if (captureCamFov !== null) {
+        camera.fov = captureCamFov;
+        camera.updateProjectionMatrix();
+      }
+      camera.lookAt(captureCamTarget);
+      if (captureCamRollRad !== 0) {
+        camera.rotateZ(captureCamRollRad);
+      }
+    },
+    clearCameraOverride() {
+      captureCamActive = false;
+      captureCamFov = null;
+      captureCamRollRad = 0;
+      if (Math.abs(camera.fov - defaultCameraFov) > 0.01) {
+        camera.fov = defaultCameraFov;
+        camera.updateProjectionMatrix();
+      }
+    },
+    setPaused(paused: boolean) {
+      capturePaused = paused;
+      if (paused) {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+      } else if (!disposed) {
+        lastTs = performance.now();
+        tick();
+      }
+    },
+    stepFrame(dt = 1 / 60) {
+      const safeDt = Math.min(0.05, Math.max(0.001, dt));
+      advanceFrame(safeDt, false);
+    },
+    renderOnce() {
+      if (!disposed) colorGrading.render();
+    },
+    setActiveCharacter: (id: CharacterId) => controller.setActiveCharacter(id),
+    setTimeOfDay: (time: TimeOfDay) => controller.setTimeOfDay(time),
+    setPose: (pose: Pose) => controller.setPose(pose),
+    setExpression: (expr: Expression) => controller.setExpression(expr),
+    setTalking: (talking: boolean) => controller.setTalking(talking),
+    setHouseRoofOpen: (open: boolean) => controller.setHouseRoofOpen?.(open),
+    setExploreMode: (enabled: boolean, actorId: ExploreActorId) =>
+      controller.setExploreMode?.(enabled, actorId),
+    setExploreVehicle: (vehicle: ExploreVehicleId) => controller.setExploreVehicle?.(vehicle),
+    setExploreProp: (prop: ExplorePropId) => controller.setExploreProp?.(prop),
+    triggerExploreStunt: (stunt: Exclude<ExploreStuntId, 'none'>) =>
+      controller.triggerExploreStunt?.(stunt),
+  };
+  (window as unknown as { __studioCapture?: typeof studioCaptureApi }).__studioCapture = studioCaptureApi;
+
+  return controller;
 }

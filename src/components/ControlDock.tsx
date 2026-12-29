@@ -30,7 +30,7 @@ import type {
   CustomizerSnapshot,
   OptionalAssetMeta,
   OptionalAssetSlot,
-} from '../scene/characterCustomizer';
+} from '../scene/characters/shared/characterCustomizer';
 import {
   ARMADA_ITEMS,
   CHARACTERS,
