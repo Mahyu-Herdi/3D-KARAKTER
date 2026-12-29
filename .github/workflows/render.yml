@@ -1,0 +1,71 @@
+name: Render video Budi vs Bayu
+on:
+  push:
+    branches: [render-video]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contoh:
+    name: Gambar contoh
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install && npm install --no-save playwright@1
+      - run: npx playwright install --with-deps chromium
+      - run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: node render/render.mjs --stills --cpu
+      - uses: actions/upload-artifact@v4
+        with: { name: gambar-contoh, path: render/out/*.jpg }
+
+  adegan:
+    name: Adegan ${{ matrix.s.n }}
+    needs: contoh
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        s:
+          - { n: "01", from: 0,     to: 8.75 }
+          - { n: "02", from: 8.75,  to: 15.6 }
+          - { n: "03", from: 15.6,  to: 20.15 }
+          - { n: "04", from: 20.15, to: 29.9 }
+          - { n: "05", from: 29.9,  to: 38.75 }
+          - { n: "06", from: 38.75, to: 43.6 }
+          - { n: "07", from: 43.6,  to: 50.45 }
+          - { n: "08", from: 50.45, to: 61.85 }
+          - { n: "09", from: 61.85, to: 67.52 }
+          - { n: "10", from: 67.52, to: 77.322438 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install && npm install --no-save playwright@1
+      - run: npx playwright install --with-deps chromium
+      - run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: node render/render.mjs --cpu --from ${{ matrix.s.from }} --to ${{ matrix.s.to }}
+      - run: mv render/out/*.mp4 adegan-${{ matrix.s.n }}.mp4
+      - uses: actions/upload-artifact@v4
+        with: { name: "adegan-${{ matrix.s.n }}", path: "adegan-${{ matrix.s.n }}.mp4" }
+
+  gabung:
+    name: Video final
+    needs: adegan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: adegan-*, path: parts, merge-multiple: true }
+      - run: |
+          which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          for f in parts/adegan-*.mp4; do echo "file '$f'"; done > list.txt
+          ffmpeg -v error -f concat -safe 0 -i list.txt -i render/audio/mix_final.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -movflags +faststart budi-vs-bayu.mp4
+          ffprobe -v error -show_entries stream=width,height:format=duration -of compact budi-vs-bayu.mp4
+      - uses: actions/upload-artifact@v4
+        with: { name: video-final, path: budi-vs-bayu.mp4 }
