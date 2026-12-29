@@ -159,18 +159,18 @@ export function createRicePanicleClusterGeo(
 
   for (let g = 0; g < grains; g++) {
     const yaw = (g / grains) * Math.PI * 2 + 0.3;
-    const ox = Math.sin(yaw) * 0.14;
-    const oz = Math.cos(yaw) * 0.14;
-    const droopX = Math.sin(yaw) * 0.16;
-    const droopZ = Math.cos(yaw) * 0.16;
-    const yBase = (g % 2) * 0.04;
+    const ox = Math.sin(yaw) * 0.072;
+    const oz = Math.cos(yaw) * 0.072;
+    const droopX = Math.sin(yaw) * 0.088;
+    const droopZ = Math.cos(yaw) * 0.088;
+    const yBase = (g % 2) * 0.022;
 
     const ringVerts = sides;
     for (let r = 0; r <= segsY; r++) {
       const t = r / segsY;
-      const radius = Math.sin(t * Math.PI) * 0.075 + 0.014;
+      const radius = Math.sin(t * Math.PI) * 0.036 + 0.008;
       const cx = ox + droopX * t;
-      const cy = yBase + 0.14 - t * 0.28;
+      const cy = yBase + 0.08 - t * 0.16;
       const cz = oz + droopZ * t;
       for (let s = 0; s < sides; s++) {
         const a = (s / sides) * Math.PI * 2;
@@ -202,7 +202,7 @@ function mtnHash(x: number, y: number): number {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
   return s - Math.floor(s);
 }
-function mtnNoise(x: number, y: number): number {
+export function mtnNoise(x: number, y: number): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const fx = x - ix;
@@ -215,7 +215,7 @@ function mtnNoise(x: number, y: number): number {
   const d = mtnHash(ix + 1, iy + 1);
   return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
 }
-function mtnRidgedFbm(x: number, y: number): number {
+export function mtnRidgedFbm(x: number, y: number): number {
   let sum = 0;
   let amp = 0.55;
   let freq = 1;
@@ -375,19 +375,30 @@ export function buildTropicalTree(
   canopy.position.set(0, 3.65 * scale, 0);
   group.add(canopy);
 
-  const blobs: Array<[number, number, number, number, THREE.Material]> = [
-    [0, 0.65, 0, 1.48, m.foliageLush],
-    [-1.12, 0.08, 0.45, 1.15, m.foliageDark],
-    [1.15, 0.12, -0.32, 1.12, m.foliageWarm],
-    [0.32, 0.35, 1.05, 1.02, m.foliageLush],
-    [-0.4, 0.28, -1.02, 1.08, m.foliageDark],
-    [0.65, 0.92, 0.35, 0.95, m.foliageWarm],
-    [-0.68, 0.85, -0.2, 0.92, m.foliageLush],
+  // Layered alpha-cut broadleaf foliage card clusters perched naturally at branch tips & upper crown
+  const cardGeo = trackGeo(new THREE.PlaneGeometry(1, 1));
+  const cardSpecs: Array<[number, number, number, number, number, number, number]> = [
+    // [x, y, z, size, rx, ry, rz]
+    [0.0, 0.72, 0.0, 2.95, 0.18, 0.0, 0.0],
+    [0.0, 0.72, 0.0, 2.85, -0.15, Math.PI * 0.5, 0.08],
+    [0.0, 0.88, 0.0, 2.6, 0.25, Math.PI * 0.25, -0.06],
+    [-1.02, 0.16, 0.52, 2.35, 0.34, 0.55, 0.12],
+    [-1.02, 0.16, 0.52, 2.2, -0.22, 0.55 + Math.PI * 0.5, -0.1],
+    [1.06, 0.2, -0.34, 2.3, 0.32, -0.45, -0.1],
+    [1.06, 0.2, -0.34, 2.18, -0.2, -0.45 + Math.PI * 0.5, 0.08],
+    [0.28, 0.42, 0.96, 2.22, 0.36, 0.12, 0.05],
+    [0.28, 0.42, 0.96, 2.1, -0.22, 0.12 + Math.PI * 0.5, -0.06],
+    [-0.36, 0.34, -0.94, 2.26, 0.32, -0.2, -0.08],
+    [-0.36, 0.34, -0.94, 2.12, -0.22, -0.2 + Math.PI * 0.5, 0.06],
+    // Slightly tilted horizontal-ish top skirt cards so aerial/top-down views look lush & full
+    [0.0, 0.95, 0.0, 3.05, -1.18, 0.4, 0.0],
+    [-0.45, 0.55, 0.35, 2.45, -1.1, 1.8, 0.0],
+    [0.52, 0.52, -0.28, 2.4, -1.14, -1.2, 0.0],
   ];
-  blobs.forEach(([cx, cy, cz, r, mat]) => {
-    const sGeo = trackGeo(new THREE.SphereGeometry(r * scale, 18, 14));
-    const mesh = addM(canopy, sGeo, mat, cx * scale, cy * scale, cz * scale, 0, 0, 0, true, true);
-    mesh.scale.set(1.12, 0.82, 1.08);
+  cardSpecs.forEach(([cx, cy, cz, sz, rx, ry, rz]) => {
+    const mesh = addM(canopy, cardGeo, m.broadleafCard, cx * scale, cy * scale, cz * scale, rx, ry, rz, true, true);
+    mesh.rotation.order = 'YXZ';
+    mesh.scale.set(sz * scale, sz * 0.88 * scale, 1);
   });
 
   return { group, canopy };
@@ -634,8 +645,8 @@ export function buildPematangSawah(
     return Math.abs(x - approxCenterX) < pathWidth * 0.5 + margin;
   };
 
-  // Dense lush green swaying rice stalks in paddy plots on both sides (root-locked!)
-  const greenBladeGeo = createRiceBladeGeo(0.76, 0.052, 0.24, trackGeo);
+  // Dense lush green swaying rice stalks scaled proportionally to characters (root-locked!)
+  const greenBladeGeo = createRiceBladeGeo(0.42, 0.032, 0.13, trackGeo);
   const isNearBund = (x: number, z: number) =>
     Math.abs(z + 5.5) < 0.72 ||
     Math.abs(z + 14.5) < 0.72 ||
@@ -653,7 +664,7 @@ export function buildPematangSawah(
     -0.08,
     [0x4ba834, 0x5cbd3e, 0x3f8f2d, 0x6ec647],
     (x, z) => isNearPath(x, z, 0.78) || isNearBund(x, z),
-    [0.82, 1.24],
+    [0.84, 1.12],
     1,
   );
   buildRiceFieldInstanced(
@@ -666,12 +677,12 @@ export function buildPematangSawah(
     -0.08,
     [0x4da936, 0x61be40, 0x3d8a2c, 0x71c74a],
     (x, z) => isNearPath(x, z, 0.78) || isNearBund(x, z),
-    [0.82, 1.24],
+    [0.84, 1.12],
     17,
   );
 
   // Soft grass tufts lining the sloping edges of the pematang
-  const tuftGeo = createRiceBladeGeo(0.32, 0.036, 0.12, trackGeo);
+  const tuftGeo = createRiceBladeGeo(0.2, 0.024, 0.08, trackGeo);
   buildRiceFieldInstanced(
     root,
     tuftGeo,
@@ -682,7 +693,7 @@ export function buildPematangSawah(
     -0.02,
     [0x538c34, 0x67a340, 0x457929],
     (x, z) => isNearPath(x, z, -0.18) || !isNearPath(x, z, 0.52),
-    [0.75, 1.25],
+    [0.78, 1.15],
     33,
   );
 
@@ -962,8 +973,8 @@ export function buildSaungEksterior(
   addM(lanternPivot, lampShadeGeo, m.rattanShade, 0, -0.44, 0);
   addM(lanternPivot, trackGeo(new THREE.SphereGeometry(0.065, 12, 10)), m.lanternGlow, 0, -0.48, 0);
 
-  // Rich green rice field behind and around the saung (root-locked via GPU wind shader!)
-  const greenBladeGeo = createRiceBladeGeo(0.76, 0.052, 0.24, trackGeo);
+  // Rich green rice field behind and around the saung scaled proportionally to characters
+  const greenBladeGeo = createRiceBladeGeo(0.42, 0.032, 0.13, trackGeo);
   const isSaungBund = (x: number, z: number) =>
     Math.abs(z + 6.5) < 0.72 ||
     Math.abs(z + 15.5) < 0.72 ||
@@ -980,7 +991,7 @@ export function buildSaungEksterior(
     -0.08,
     [0x4ba834, 0x5cbd3e, 0x3f8f2d, 0x6ec647],
     isSaungBund,
-    [0.82, 1.25],
+    [0.84, 1.12],
     7,
   );
   buildRiceFieldInstanced(
@@ -993,7 +1004,7 @@ export function buildSaungEksterior(
     -0.08,
     [0x4ba834, 0x61be40, 0x3e8d2c],
     (x, z) => Math.hypot(x / 6.8, (z - 1.0) / 4.8) < 1.0 || isSaungBund(x, z),
-    [0.82, 1.2],
+    [0.84, 1.1],
     19,
   );
 

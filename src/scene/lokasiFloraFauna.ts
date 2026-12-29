@@ -80,20 +80,86 @@ export function buildMixedFlora(
     { x0: -62, x1: 58, z0: 33, z1: 56, seed: 71 },   // South hills & tree belt
   ];
 
+  // UV-preserving geometry merger (supports both alpha-cut foliage cards and solid flower/branch geometry)
+  const mergeParts = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
+    let totalVerts = 0;
+    const normParts = parts.map((g) => (g.index ? g.toNonIndexed() : g));
+    const hasAllUv = normParts.every((g) => Boolean(g.attributes.uv));
+    normParts.forEach((g) => {
+      totalVerts += g.attributes.position.count;
+    });
+    const pos = new Float32Array(totalVerts * 3);
+    const nrm = new Float32Array(totalVerts * 3);
+    const uv = hasAllUv ? new Float32Array(totalVerts * 2) : null;
+    let offset = 0;
+    normParts.forEach((g) => {
+      g.computeVertexNormals();
+      const pAttr = g.attributes.position as THREE.BufferAttribute;
+      const nAttr = g.attributes.normal as THREE.BufferAttribute;
+      pos.set(pAttr.array as Float32Array, offset * 3);
+      nrm.set(nAttr.array as Float32Array, offset * 3);
+      if (uv && g.attributes.uv) {
+        const uvAttr = g.attributes.uv as THREE.BufferAttribute;
+        uv.set(uvAttr.array as Float32Array, offset * 2);
+      }
+      offset += pAttr.count;
+      g.dispose();
+    });
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    if (uv) out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return trackGeo(out);
+  };
+
+  const makeCard = (
+    w: number,
+    h: number,
+    x: number,
+    y: number,
+    z: number,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ): THREE.BufferGeometry => {
+    const g = new THREE.PlaneGeometry(w, h);
+    g.rotateX(rx);
+    g.rotateY(ry);
+    g.rotateZ(rz);
+    g.translate(x, y, z);
+    return g;
+  };
+
+  const makeLimb = (pts: Array<[number, number, number]>, r: number, segs = 7, radSegs = 6): THREE.BufferGeometry => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)));
+    return new THREE.TubeGeometry(curve, segs, r, radSegs, false);
+  };
+
   // -----------------------------------------------------------------------
-  // 1. BROADLEAF TROPICAL TREES (Multi-lobe rounded canopy — 4 draw calls)
+  // 1. BROADLEAF TROPICAL TREES (Forked curved trunk + alpha-cut leaf cards)
   // -----------------------------------------------------------------------
-  const broadTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.3, 3.0, 8));
-  broadTrunkGeo.translate(0, 1.45, 0);
-  const broadCrownMainGeo = trackGeo(new THREE.SphereGeometry(1.75, 11, 8));
-  broadCrownMainGeo.scale(1.16, 0.78, 1.12);
-  broadCrownMainGeo.translate(0, 3.85, 0);
-  const broadCrownSideAGeo = trackGeo(new THREE.SphereGeometry(1.28, 10, 7));
-  broadCrownSideAGeo.scale(1.1, 0.82, 1.04);
-  broadCrownSideAGeo.translate(1.25, 3.35, 0.55);
-  const broadCrownSideBGeo = trackGeo(new THREE.SphereGeometry(1.22, 10, 7));
-  broadCrownSideBGeo.scale(1.08, 0.8, 1.12);
-  broadCrownSideBGeo.translate(-1.18, 3.42, -0.58);
+  const broadTrunkGeo = mergeParts([
+    makeLimb([[0, 0, 0], [0.12, 1.1, -0.06], [-0.06, 2.35, 0.05]], 0.22, 8, 7),
+    makeLimb([[-0.04, 2.1, 0.03], [-0.62, 2.85, 0.34], [-1.12, 3.45, 0.56]], 0.095, 6, 6),
+    makeLimb([[-0.02, 2.18, 0.02], [0.64, 2.92, -0.26], [1.18, 3.55, -0.42]], 0.09, 6, 6),
+    makeLimb([[-0.04, 2.25, 0.03], [0.18, 3.05, 0.58], [0.34, 3.72, 1.02]], 0.082, 6, 6),
+  ]);
+  const broadCrownMainGeo = mergeParts([
+    makeCard(3.15, 2.75, 0.0, 4.15, 0.0, 0.14, 0.0, 0.0),
+    makeCard(3.05, 2.65, 0.0, 4.18, 0.0, -0.14, Math.PI * 0.5, 0.06),
+    makeCard(2.85, 2.55, 0.0, 4.25, 0.0, 0.2, Math.PI * 0.25, -0.05),
+    makeCard(3.2, 2.95, 0.0, 4.38, 0.0, -1.16, 0.35, 0.0),
+    makeCard(2.45, 2.15, -1.08, 3.62, 0.54, 0.28, 0.52, 0.08),
+    makeCard(2.35, 2.08, -1.08, 3.62, 0.54, -0.22, 0.52 + Math.PI * 0.5, -0.08),
+  ]);
+  const broadCrownSideGeo = mergeParts([
+    makeCard(2.45, 2.15, 1.15, 3.68, -0.42, 0.26, -0.48, -0.08),
+    makeCard(2.35, 2.08, 1.15, 3.68, -0.42, -0.2, -0.48 + Math.PI * 0.5, 0.06),
+    makeCard(2.35, 2.08, 0.32, 3.85, 0.94, 0.3, 0.15, 0.04),
+    makeCard(2.25, 2.0, 0.32, 3.85, 0.94, -0.22, 0.15 + Math.PI * 0.5, -0.05),
+    makeCard(2.6, 2.35, 0.6, 4.0, -0.15, -1.14, -1.1, 0.0),
+    makeCard(2.55, 2.3, -0.58, 3.92, 0.38, -1.12, 1.6, 0.0),
+  ]);
 
   const broadSpots: Array<[number, number, number, number]> = [];
   zones.forEach((zone, zi) => {
@@ -107,12 +173,11 @@ export function buildMixedFlora(
     }
   });
 
-  const broadPalette = [0x3b7a2c, 0x4d8c34, 0x2f6829, 0x629639, 0x568330, 0x7a9638];
+  const broadPalette = [0x3b7a2c, 0x4d8c34, 0x2f6829, 0x629639, 0x568330, 0x729138];
   const bN = broadSpots.length;
   const imBTrunk = new THREE.InstancedMesh(broadTrunkGeo, m.treeTrunk, bN);
-  const imBMain = new THREE.InstancedMesh(broadCrownMainGeo, m.foliageLush, bN);
-  const imBSideA = new THREE.InstancedMesh(broadCrownSideAGeo, m.foliageWarm, bN);
-  const imBSideB = new THREE.InstancedMesh(broadCrownSideBGeo, m.foliageDark, bN);
+  const imBMain = new THREE.InstancedMesh(broadCrownMainGeo, m.broadleafTintCard, bN);
+  const imBSide = new THREE.InstancedMesh(broadCrownSideGeo, m.broadleafTintCard, bN);
 
   broadSpots.forEach(([x, z, sc, ry], i) => {
     const y = getTerrainY(x, z) - 0.18;
@@ -122,25 +187,34 @@ export function buildMixedFlora(
     _obj.updateMatrix();
     imBTrunk.setMatrixAt(i, _obj.matrix);
     imBMain.setMatrixAt(i, _obj.matrix);
-    imBSideA.setMatrixAt(i, _obj.matrix);
-    imBSideB.setMatrixAt(i, _obj.matrix);
+    imBSide.setMatrixAt(i, _obj.matrix);
     _color.setHex(broadPalette[i % broadPalette.length]);
     imBMain.setColorAt(i, _color);
     _color.setHex(broadPalette[(i + 2) % broadPalette.length]);
-    imBSideA.setColorAt(i, _color);
-    _color.setHex(broadPalette[(i + 4) % broadPalette.length]);
-    imBSideB.setColorAt(i, _color);
+    imBSide.setColorAt(i, _color);
   });
-  [imBTrunk, imBMain, imBSideA, imBSideB].forEach((im) => finalizeInstanced(im, root, false));
+  [imBTrunk, imBMain, imBSide].forEach((im) => finalizeInstanced(im, root, false));
 
   // -----------------------------------------------------------------------
-  // 2. WIDE UMBRELLA / ACACIA / BERINGIN TREES (2 draw calls)
+  // 2. WIDE UMBRELLA / ACACIA / BERINGIN TREES (Spreading limbs + flat canopy cards)
   // -----------------------------------------------------------------------
-  const acaTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.28, 3.6, 8));
-  acaTrunkGeo.translate(0, 1.75, 0);
-  const acaCapGeo = trackGeo(new THREE.SphereGeometry(2.65, 13, 8));
-  acaCapGeo.scale(1.22, 0.34, 1.15);
-  acaCapGeo.translate(0, 3.9, 0);
+  const acaTrunkGeo = mergeParts([
+    makeLimb([[0, 0, 0], [0.08, 1.4, 0.04], [-0.04, 2.75, -0.05]], 0.21, 8, 7),
+    makeLimb([[-0.03, 2.55, -0.04], [-1.1, 3.35, 0.45], [-2.05, 3.72, 0.72]], 0.09, 6, 6),
+    makeLimb([[-0.02, 2.6, -0.02], [1.18, 3.4, -0.35], [2.15, 3.78, -0.58]], 0.09, 6, 6),
+    makeLimb([[0.0, 2.65, 0.02], [0.22, 3.42, 1.15], [0.35, 3.8, 1.98]], 0.082, 6, 6),
+    makeLimb([[-0.04, 2.62, -0.04], [-0.28, 3.38, -1.08], [-0.46, 3.76, -1.88]], 0.082, 6, 6),
+  ]);
+  const acaCapGeo = mergeParts([
+    makeCard(4.3, 3.65, 0.0, 4.08, 0.0, -1.28, 0.15, 0.0),
+    makeCard(3.6, 3.05, -1.65, 3.92, 0.58, -1.24, 0.75, 0.06),
+    makeCard(3.6, 3.05, 1.72, 3.95, -0.45, -1.26, -0.6, -0.05),
+    makeCard(3.35, 2.85, 0.3, 3.98, 1.52, -1.22, 1.9, 0.04),
+    makeCard(3.35, 2.85, -0.35, 3.94, -1.46, -1.22, -1.8, -0.04),
+    // Side skirt cards so low-angle silhouettes look wide & feathery instead of wafer-thin
+    makeCard(4.1, 1.75, 0.0, 3.95, 0.0, 0.12, 0.2, 0.0),
+    makeCard(4.0, 1.75, 0.0, 3.95, 0.0, -0.1, Math.PI * 0.5 + 0.2, 0.0),
+  ]);
 
   const acaSpots: Array<[number, number, number, number]> = [];
   zones.forEach((zone, zi) => {
@@ -155,7 +229,7 @@ export function buildMixedFlora(
   });
   const acaPalette = [0x4c7a31, 0x5d8b35, 0x6f963a, 0x3f6e2d];
   const imATrunk = new THREE.InstancedMesh(acaTrunkGeo, m.treeTrunk, acaSpots.length);
-  const imACap = new THREE.InstancedMesh(acaCapGeo, m.foliageWarm, acaSpots.length);
+  const imACap = new THREE.InstancedMesh(acaCapGeo, m.broadleafTintCard, acaSpots.length);
   acaSpots.forEach(([x, z, sc, ry], i) => {
     const y = getTerrainY(x, z) - 0.18;
     _obj.position.set(x, y, z);
@@ -170,9 +244,8 @@ export function buildMixedFlora(
   [imATrunk, imACap].forEach((im) => finalizeInstanced(im, root, false));
 
   // -----------------------------------------------------------------------
-  // 3. DISTANT AUTUMN / GOLDEN-BLOSSOM ACCENT TREES (Tabebuya / Flamboyan)
+  // 3. DISTANT GOLDEN-BLOSSOM / TABEBUYA TREES (Layered alpha-cut blossom cards)
   // -----------------------------------------------------------------------
-  const blossomMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, envMapIntensity: 0.14 }));
   const blossomSpots: Array<[number, number, number, number]> = [];
   for (let i = 0; i < 24; i++) {
     const zone = zones[i % zones.length];
@@ -184,7 +257,8 @@ export function buildMixedFlora(
   }
   const blossomPalette = [0xf2b5c4, 0xf6c95b, 0xeb8d5a, 0xe8d97c];
   const imBlTrunk = new THREE.InstancedMesh(broadTrunkGeo, m.treeTrunk, blossomSpots.length);
-  const imBlCrown = new THREE.InstancedMesh(broadCrownMainGeo, blossomMat, blossomSpots.length);
+  const imBlMain = new THREE.InstancedMesh(broadCrownMainGeo, m.broadleafTintCard, blossomSpots.length);
+  const imBlSide = new THREE.InstancedMesh(broadCrownSideGeo, m.broadleafTintCard, blossomSpots.length);
   blossomSpots.forEach(([x, z, sc, ry], i) => {
     const y = getTerrainY(x, z) - 0.16;
     _obj.position.set(x, y, z);
@@ -192,29 +266,50 @@ export function buildMixedFlora(
     _obj.scale.setScalar(sc);
     _obj.updateMatrix();
     imBlTrunk.setMatrixAt(i, _obj.matrix);
-    imBlCrown.setMatrixAt(i, _obj.matrix);
+    imBlMain.setMatrixAt(i, _obj.matrix);
+    imBlSide.setMatrixAt(i, _obj.matrix);
     _color.setHex(blossomPalette[i % blossomPalette.length]);
-    imBlCrown.setColorAt(i, _color);
+    imBlMain.setColorAt(i, _color);
+    _color.setHex(blossomPalette[(i + 1) % blossomPalette.length]);
+    imBlSide.setColorAt(i, _color);
   });
-  [imBlTrunk, imBlCrown].forEach((im) => finalizeInstanced(im, root, false));
+  [imBlTrunk, imBlMain, imBlSide].forEach((im) => finalizeInstanced(im, root, false));
 
   // -----------------------------------------------------------------------
-  // 4. BAMBOO GROVES (Rumpun Bambu — stalks + feathery leaf crowns!)
+  // 4. BAMBOO GROVES (Arched segmented culms + feathery drooping leaf sprays!)
   // -----------------------------------------------------------------------
-  const bambooCulmMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, envMapIntensity: 0.16 }));
-  const bambooLeafMat = trackMat(
-    m.attachSubsurface(
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, envMapIntensity: 0.14 }),
-      0x9fd856,
-      0.34,
-    ),
-  );
-  const bambooCulmGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.082, 5.4, 7));
-  bambooCulmGeo.translate(0, 2.65, 0);
-  // Soft airy organic bamboo leaf crown instead of sharp primitive cones
-  const bambooLeafGeo = trackGeo(new THREE.IcosahedronGeometry(0.76, 1));
-  bambooLeafGeo.scale(1.18, 1.38, 0.86);
-  bambooLeafGeo.translate(0, 5.15, 0);
+  const bambooCulmCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.08, 1.8, 0.02),
+    new THREE.Vector3(0.32, 3.6, 0.05),
+    new THREE.Vector3(0.76, 5.15, 0.08),
+    new THREE.Vector3(1.18, 5.75, 0.06),
+  ]);
+  const bambooCulmGeo = trackGeo(new THREE.TubeGeometry(bambooCulmCurve, 12, 0.062, 7, false));
+  // Taper culm smoothly from grounded base to slender arching tip
+  {
+    const bp = bambooCulmGeo.attributes.position as THREE.BufferAttribute;
+    const ctr = new THREE.Vector3();
+    const vv = new THREE.Vector3();
+    for (let i = 0; i < bp.count; i++) {
+      vv.fromBufferAttribute(bp, i);
+      const t = Math.min(1, Math.max(0, vv.y / 5.75));
+      bambooCulmCurve.getPoint(t, ctr);
+      const s = 1.24 - t * 0.62;
+      vv.sub(ctr).multiplyScalar(s).add(ctr);
+      bp.setXYZ(i, vv.x, vv.y, vv.z);
+    }
+    bambooCulmGeo.computeVertexNormals();
+  }
+  // Layered feathery bamboo spray cards attached along upper arching nodes
+  const bambooLeafGeo = mergeParts([
+    makeCard(1.75, 1.75, 0.34, 3.55, 0.05, 0.18, 0.25, -0.25),
+    makeCard(1.65, 1.65, 0.42, 3.85, -0.02, -0.16, Math.PI * 0.55, 0.22),
+    makeCard(1.95, 1.9, 0.72, 4.72, 0.08, 0.24, -0.15, -0.35),
+    makeCard(1.85, 1.85, 0.78, 4.88, -0.04, -0.2, Math.PI * 0.45, 0.28),
+    makeCard(2.05, 1.95, 1.15, 5.55, 0.06, 0.38, 0.0, -0.52),
+    makeCard(1.9, 1.85, 1.2, 5.62, 0.04, -0.82, 0.65, -0.18),
+  ]);
 
   const groveCenters: Array<[number, number, number]> = [
     [-16.5, 4.5, 11],
@@ -238,25 +333,27 @@ export function buildMixedFlora(
     for (let k = 0; k < cnt; k++) {
       const s = 400 + gi * 31 + k * 7.7;
       const a = hash01(s) * Math.PI * 2;
-      const r = 0.25 + hash01(s + 2.3) * 2.15;
+      const r = 0.22 + hash01(s + 2.3) * 1.95;
       const x = gx + Math.cos(a) * r;
       const z = gz + Math.sin(a) * r;
-      const hSc = 0.72 + hash01(s + 5.1) * 0.68;
-      const tiltX = (hash01(s + 8.1) - 0.5) * 0.16;
-      const tiltZ = (hash01(s + 11.4) - 0.5) * 0.16;
-      culms.push([x, z, hSc, a, tiltX, tiltZ]);
+      const hSc = 0.78 + hash01(s + 5.1) * 0.56;
+      // Rotate arch outward from clump center for authentic swaying bamboo fountain silhouette
+      const outYaw = Math.atan2(-(z - gz), x - gx) + (hash01(s + 6.9) - 0.5) * 0.65;
+      const tiltX = (hash01(s + 8.1) - 0.5) * 0.08;
+      const tiltZ = (hash01(s + 11.4) - 0.5) * 0.08;
+      culms.push([x, z, hSc, outYaw, tiltX, tiltZ]);
     }
   });
 
   const culmPalette = [0x6f8f37, 0x809f42, 0x5d7d2e, 0x90a84a];
   const leafPalette = [0x4c8a32, 0x5ea03a, 0x3f792a, 0x70ad42];
-  const imCulm = new THREE.InstancedMesh(bambooCulmGeo, bambooCulmMat, culms.length);
-  const imBLeaf = new THREE.InstancedMesh(bambooLeafGeo, bambooLeafMat, culms.length);
+  const imCulm = new THREE.InstancedMesh(bambooCulmGeo, m.bambooCulm, culms.length);
+  const imBLeaf = new THREE.InstancedMesh(bambooLeafGeo, m.bambooLeafCard, culms.length);
   culms.forEach(([x, z, sc, ry, tx, tz], i) => {
     const y = getTerrainY(x, z) - 0.14;
     _obj.position.set(x, y, z);
     _obj.rotation.set(tx, ry, tz);
-    _obj.scale.set(0.88 + (i % 3) * 0.12, sc, 0.88 + (i % 3) * 0.12);
+    _obj.scale.set(0.88 + (i % 3) * 0.1, sc, 0.88 + (i % 3) * 0.1);
     _obj.updateMatrix();
     imCulm.setMatrixAt(i, _obj.matrix);
     imBLeaf.setMatrixAt(i, _obj.matrix);
@@ -269,21 +366,15 @@ export function buildMixedFlora(
   finalizeInstanced(imBLeaf, root, false);
 
   // -----------------------------------------------------------------------
-  // 5. SEMAK-SEMAK (Multi-lobe Leafy Shrubs & Bushes — 2 draw calls)
+  // 5. SEMAK-SEMAK (Low ragged alpha-cut twiggy bush clusters — zero spheres!)
   // -----------------------------------------------------------------------
-  const shrubMat = trackMat(
-    m.attachSubsurface(
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, envMapIntensity: 0.1 }),
-      0x9ed95a,
-      0.28,
-    ),
-  );
-  const shrubMainGeo = trackGeo(new THREE.DodecahedronGeometry(0.68, 1));
-  shrubMainGeo.scale(1.22, 0.78, 1.12);
-  shrubMainGeo.translate(0, 0.36, 0);
-  const shrubSideGeo = trackGeo(new THREE.DodecahedronGeometry(0.48, 1));
-  shrubSideGeo.scale(1.15, 0.76, 1.08);
-  shrubSideGeo.translate(0.55, 0.25, 0.24);
+  const shrubMainGeo = mergeParts([
+    makeCard(1.48, 0.92, 0.0, 0.42, 0.0, 0.12, 0.0, 0.0),
+    makeCard(1.42, 0.88, 0.0, 0.4, 0.0, -0.14, Math.PI * 0.34, 0.04),
+    makeCard(1.38, 0.86, 0.0, 0.4, 0.0, 0.16, Math.PI * 0.68, -0.04),
+    makeCard(1.22, 0.82, 0.25, 0.36, 0.16, -0.22, Math.PI * 0.18, 0.05),
+    makeCard(1.16, 0.78, -0.24, 0.34, -0.18, 0.24, -Math.PI * 0.28, -0.05),
+  ]);
 
   const shrubSpots: Array<[number, number, number, number]> = [];
   // Scattered along village edge, embankment, dikes, and around hillsides
@@ -311,75 +402,174 @@ export function buildMixedFlora(
     if (!isClearForFlora(x, z, true)) continue;
     // Don't sit in the middle of Rumah Desa house or main footpath
     if (x > 9.4 && x < 26.8 && z > -8.6 && z < 6.4) continue;
-    shrubSpots.push([x, z, 0.62 + hash01(s + 7.2) * 1.15, hash01(s + 9.9) * Math.PI * 2]);
+    shrubSpots.push([x, z, 0.65 + hash01(s + 7.2) * 1.05, hash01(s + 9.9) * Math.PI * 2]);
   }
 
   const shrubPalette = [0x3b762b, 0x4b8a34, 0x2f6324, 0x5c963b, 0x467930];
-  const imShrubA = new THREE.InstancedMesh(shrubMainGeo, shrubMat, shrubSpots.length);
-  const imShrubB = new THREE.InstancedMesh(shrubSideGeo, shrubMat, shrubSpots.length);
+  const imShrub = new THREE.InstancedMesh(shrubMainGeo, m.shrubCard, shrubSpots.length);
   shrubSpots.forEach(([x, z, sc, ry], i) => {
-    const y = getTerrainY(x, z) - 0.08;
+    const y = getTerrainY(x, z) - 0.04;
     _obj.position.set(x, y, z);
     _obj.rotation.set(0, ry, 0);
-    _obj.scale.setScalar(sc);
+    _obj.scale.set(sc * (0.92 + (i % 3) * 0.1), sc * (0.85 + (i % 2) * 0.18), sc * (0.92 + (i % 3) * 0.1));
     _obj.updateMatrix();
-    imShrubA.setMatrixAt(i, _obj.matrix);
-    imShrubB.setMatrixAt(i, _obj.matrix);
+    imShrub.setMatrixAt(i, _obj.matrix);
     _color.setHex(shrubPalette[i % shrubPalette.length]);
-    imShrubA.setColorAt(i, _color);
-    _color.setHex(shrubPalette[(i + 2) % shrubPalette.length]);
-    imShrubB.setColorAt(i, _color);
+    imShrub.setColorAt(i, _color);
   });
-  finalizeInstanced(imShrubA, root, false);
-  finalizeInstanced(imShrubB, root, false);
+  finalizeInstanced(imShrub, root, false);
 
   // -----------------------------------------------------------------------
-  // 6. BUNGA-BUNGA (Wildflower Daisies + Layered Lupine Spikes with SSS!)
+  // 6. BUNGA-BUNGA (6-petal Wildflowers + Stacked Lupine/Lavender Florets)
+  //    Logical scale vs 1.75m character: daisy ~18–26cm, lupine ~28–42cm
   // -----------------------------------------------------------------------
-  const stemGeo = trackGeo(new THREE.CylinderGeometry(0.014, 0.018, 0.28, 5));
-  stemGeo.translate(0, 0.14, 0);
-  const petalGeo = trackGeo(new THREE.IcosahedronGeometry(0.088, 0));
-  petalGeo.scale(1.18, 0.52, 1.18);
-  petalGeo.translate(0, 0.29, 0);
-  const stemMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3f7b2d, roughness: 0.9, envMapIntensity: 0.08 }));
+
+  // Daisy stem + 2 small basal leaves
+  const stemParts: THREE.BufferGeometry[] = [];
+  const mainStem = new THREE.CylinderGeometry(0.0055, 0.0085, 0.21, 5);
+  mainStem.translate(0, 0.105, 0);
+  stemParts.push(mainStem);
+  ([0.6, 3.7] as const).forEach((yaw) => {
+    const lf = new THREE.PlaneGeometry(0.028, 0.075, 1, 2);
+    const lp = lf.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < lp.count; i++) {
+      const ly = lp.getY(i) + 0.0375;
+      const t = ly / 0.075;
+      lp.setY(i, ly * 0.55);
+      lp.setZ(i, t * 0.068);
+      lp.setX(i, lp.getX(i) * (Math.sin(t * Math.PI) * 0.85 + 0.18));
+    }
+    lf.rotateY(yaw);
+    lf.translate(0, 0.025, 0);
+    stemParts.push(lf);
+  });
+  const stemGeo = mergeParts(stemParts);
+
+  // 6 slightly cupped rounded petals fanning naturally (diameter ~7.5–9 cm)
+  const petalPositions: number[] = [];
+  const petalIndices: number[] = [];
+  const petalCount = 6;
+  for (let p = 0; p < petalCount; p++) {
+    const yaw = (p / petalCount) * Math.PI * 2 + (p % 2) * 0.08;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const vBase = p * 5;
+    const pts: Array<[number, number, number]> = [
+      [0, 0, 0.008],          // inner base
+      [-0.012, 0.004, 0.024], // left mid
+      [-0.009, 0.007, 0.038], // left rounded tip
+      [0.009, 0.007, 0.038],  // right rounded tip
+      [0.012, 0.004, 0.024],  // right mid
+    ];
+    pts.forEach(([lx, ly, lz]) => {
+      petalPositions.push(lx * cosY + lz * sinY, 0.21 + ly, -lx * sinY + lz * cosY);
+    });
+    petalIndices.push(vBase, vBase + 1, vBase + 4, vBase + 1, vBase + 2, vBase + 3, vBase + 1, vBase + 3, vBase + 4);
+  }
+  const petalGeo = new THREE.BufferGeometry();
+  petalGeo.setAttribute('position', new THREE.Float32BufferAttribute(petalPositions, 3));
+  petalGeo.setIndex(petalIndices);
+  petalGeo.computeVertexNormals();
+  trackGeo(petalGeo);
+
+  // Warm golden pistil center dome
+  const centerGeo = trackGeo(new THREE.SphereGeometry(0.014, 7, 5));
+  centerGeo.scale(1.0, 0.52, 1.0);
+  centerGeo.translate(0, 0.213, 0);
+
+  // Lupine/lavender slender stem + 2 basal leaves
+  const lStemParts: THREE.BufferGeometry[] = [];
+  const lMainStem = new THREE.CylinderGeometry(0.006, 0.0095, 0.31, 5);
+  lMainStem.translate(0, 0.155, 0);
+  lStemParts.push(lMainStem);
+  ([0.2, 3.3] as const).forEach((yaw) => {
+    const lf = new THREE.PlaneGeometry(0.024, 0.095, 1, 2);
+    const lp = lf.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < lp.count; i++) {
+      const ly = lp.getY(i) + 0.0475;
+      const t = ly / 0.095;
+      lp.setY(i, ly * 0.68);
+      lp.setZ(i, t * 0.068);
+      lp.setX(i, lp.getX(i) * (Math.sin(t * Math.PI) * 0.8 + 0.2));
+    }
+    lf.rotateY(yaw);
+    lf.translate(0, 0.02, 0);
+    lStemParts.push(lf);
+  });
+  const lupineStemGeo = mergeParts(lStemParts);
+
+  // Natural spiraling cluster of rounded florets (replaces pointy ConeGeometry!)
+  const floretParts: THREE.BufferGeometry[] = [];
+  const floretCount = 14;
+  for (let f = 0; f < floretCount; f++) {
+    const t = f / (floretCount - 1);
+    const y = 0.155 + t * 0.175;
+    const ang = f * 2.39996;
+    const spread = (1 - t * 0.72) * 0.026;
+    const r = (1 - t * 0.42) * 0.021 + 0.006;
+    const fl = new THREE.SphereGeometry(r, 6, 4);
+    fl.scale(1.15, 0.85, 1.15);
+    fl.translate(Math.cos(ang) * spread, y, Math.sin(ang) * spread);
+    floretParts.push(fl);
+  }
+  const lupineSpikeGeo = mergeParts(floretParts);
+
+  const stemMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x3f782b,
+      roughness: 0.9,
+      envMapIntensity: 0.08,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const centerMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd9a226,
+      roughness: 0.88,
+      envMapIntensity: 0.08,
+    }),
+  );
   const petalMat = trackMat(
     m.attachSubsurface(
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68, envMapIntensity: 0.14 }),
-      0xffd0e6,
-      0.56,
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.84,
+        envMapIntensity: 0.08,
+        side: THREE.DoubleSide,
+      }),
+      0xffd8ea,
+      0.24,
     ),
   );
-
-  // Tall layered lupine-style flower spike geometry (3 stacked tapered floret clusters)
-  const lupineSpikeGeo = trackGeo(new THREE.ConeGeometry(0.085, 0.44, 7, 3));
-  lupineSpikeGeo.translate(0, 0.36, 0);
-  const lupineStemGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.018, 0.22, 5));
-  lupineStemGeo.translate(0, 0.11, 0);
   const lupineMat = trackMat(
     m.attachSubsurface(
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, envMapIntensity: 0.12 }),
-      0xf6b8ff,
-      0.62,
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.86,
+        envMapIntensity: 0.08,
+      }),
+      0xf2d0ff,
+      0.24,
     ),
   );
 
   const flowerSpots: Array<[number, number, number, number, number]> = [];
   const flowerColors = [
-    0xf59e0b, // marigold
-    0xef4444, // red hibiscus
-    0xf472b6, // pink cosmos
-    0xfde047, // buttercup yellow
-    0xfafaf9, // white daisy
-    0xc084fc, // lavender
-    0xfb923c, // orange zinnia
+    0xe69a28, // marigold
+    0xd14b46, // red hibiscus
+    0xe883ae, // soft pink cosmos
+    0xecd24d, // buttercup yellow
+    0xf4f1ea, // warm white daisy
+    0xb484e6, // lavender
+    0xe58640, // warm zinnia
   ];
   const lupineColors = [
-    0xd946ef, // magenta-violet
-    0xf472b6, // blush pink
-    0x9333ea, // deep purple
-    0x6366f1, // indigo-lavender
-    0xfbbf24, // golden spike
-    0xf8fafc, // cream white
+    0xb858c8, // soft violet
+    0xde84ad, // blush pink
+    0x8a52c4, // muted purple
+    0x6e73cf, // lavender blue
+    0xdcb43e, // golden spike
+    0xefeae0, // cream white
   ];
 
   // Hand-curated scenic flower patches along pematang edges, Saung, yard borders, and meadows
@@ -422,10 +612,10 @@ export function buildMixedFlora(
       if (x > 10.4 && x < 25.8 && z > -7.8 && z < 5.6) continue;
       // Skip center of Telaga Minum Satwa pond
       if (Math.hypot(x + 28, z + 8) < 5.1) continue;
-      const sc = 0.72 + hash01(s + 4.1) * 0.85;
+      const sc = 0.85 + hash01(s + 4.1) * 0.39;
       const cIdx = k % 3 === 0 ? bedHue : (bedHue + (k % 3)) % flowerColors.length;
       if (k % 3 === 0) {
-        lupineSpots.push([x, z, 0.78 + hash01(s + 6.2) * 0.78, a, (bi + k) % lupineColors.length]);
+        lupineSpots.push([x, z, 0.84 + hash01(s + 6.2) * 0.38, a, (bi + k) % lupineColors.length]);
       } else {
         flowerSpots.push([x, z, sc, a, cIdx]);
       }
@@ -434,27 +624,30 @@ export function buildMixedFlora(
 
   const imFStem = new THREE.InstancedMesh(stemGeo, stemMat, flowerSpots.length);
   const imFPetal = new THREE.InstancedMesh(petalGeo, petalMat, flowerSpots.length);
+  const imFCenter = new THREE.InstancedMesh(centerGeo, centerMat, flowerSpots.length);
   flowerSpots.forEach(([x, z, sc, ry, cIdx], i) => {
-    const y = getTerrainY(x, z) - 0.02;
+    const y = getTerrainY(x, z) - 0.01;
     _obj.position.set(x, y, z);
-    _obj.rotation.set((hash01(i + 5) - 0.5) * 0.18, ry, (hash01(i + 8) - 0.5) * 0.18);
+    _obj.rotation.set((hash01(i + 5) - 0.5) * 0.14, ry, (hash01(i + 8) - 0.5) * 0.14);
     _obj.scale.setScalar(sc);
     _obj.updateMatrix();
     imFStem.setMatrixAt(i, _obj.matrix);
     imFPetal.setMatrixAt(i, _obj.matrix);
+    imFCenter.setMatrixAt(i, _obj.matrix);
     _color.setHex(flowerColors[cIdx]);
     imFPetal.setColorAt(i, _color);
   });
   finalizeInstanced(imFStem, root, false);
   finalizeInstanced(imFPetal, root, false);
+  finalizeInstanced(imFCenter, root, false);
 
   const imLStem = new THREE.InstancedMesh(lupineStemGeo, stemMat, lupineSpots.length);
   const imLSpike = new THREE.InstancedMesh(lupineSpikeGeo, lupineMat, lupineSpots.length);
   lupineSpots.forEach(([x, z, sc, ry, cIdx], i) => {
-    const y = getTerrainY(x, z) - 0.02;
+    const y = getTerrainY(x, z) - 0.01;
     _obj.position.set(x, y, z);
-    _obj.rotation.set((hash01(i + 12) - 0.5) * 0.14, ry, (hash01(i + 19) - 0.5) * 0.14);
-    _obj.scale.set(sc * 0.92, sc * 1.15, sc * 0.92);
+    _obj.rotation.set((hash01(i + 12) - 0.5) * 0.12, ry, (hash01(i + 19) - 0.5) * 0.12);
+    _obj.scale.setScalar(sc);
     _obj.updateMatrix();
     imLStem.setMatrixAt(i, _obj.matrix);
     imLSpike.setMatrixAt(i, _obj.matrix);
@@ -465,34 +658,38 @@ export function buildMixedFlora(
   finalizeInstanced(imLSpike, root, false);
 
   // -----------------------------------------------------------------------
-  // 7. DENSE INSTANCED MEADOW GRASS TUFTS (3 crossed curved blades per clump!)
+  // 7. SLENDER MEADOW GRASS TUFTS (5 curved tapering blades per clump!)
+  //    Logical ankle-to-low-calf height: ~12–22 cm vs 1.75 m adult character
   // -----------------------------------------------------------------------
   const meadowPositions: number[] = [];
   const meadowIndices: number[] = [];
-  const bladeCount = 3;
+  const bladeCount = 5;
+  const segs = 3;
+  const vertsPerBlade = (segs + 1) * 2;
   for (let b = 0; b < bladeCount; b++) {
-    const yaw = (b / bladeCount) * Math.PI * 2 + 0.25;
+    const yaw = (b / bladeCount) * Math.PI * 2 + (b % 2) * 0.28;
     const cosY = Math.cos(yaw);
     const sinY = Math.sin(yaw);
-    const baseIdx = b * 6;
-    for (let seg = 0; seg <= 2; seg++) {
-      const t = seg / 2;
-      const y = t * 0.36;
-      const bend = t * t * 0.12;
-      const w = 0.048 * (1 - t * 0.85);
-      // Left & right vertices rotated around Y
-      const lx = -w * cosY + bend * sinY;
-      const lz = w * sinY + bend * cosY;
-      const rx = w * cosY + bend * sinY;
-      const rz = -w * sinY + bend * cosY;
-      meadowPositions.push(lx, y, lz, rx, y, rz);
+    const h = 0.14 + (b % 3) * 0.028;
+    const bend = 0.045 + (b % 2) * 0.028;
+    const baseOff = 0.014 + (b % 2) * 0.012;
+    const baseIdx = b * vertsPerBlade;
+    for (let seg = 0; seg <= segs; seg++) {
+      const t = seg / segs;
+      const y = Math.sin(t * Math.PI * 0.52) * h;
+      const out = baseOff + t * t * bend;
+      const w = 0.011 * (1 - t * 0.88);
+      const cx = sinY * out;
+      const cz = cosY * out;
+      meadowPositions.push(
+        cx - cosY * w, y, cz + sinY * w,
+        cx + cosY * w, y, cz - sinY * w,
+      );
     }
-    meadowIndices.push(
-      baseIdx, baseIdx + 1, baseIdx + 2,
-      baseIdx + 1, baseIdx + 3, baseIdx + 2,
-      baseIdx + 2, baseIdx + 3, baseIdx + 4,
-      baseIdx + 3, baseIdx + 5, baseIdx + 4,
-    );
+    for (let seg = 0; seg < segs; seg++) {
+      const a = baseIdx + seg * 2;
+      meadowIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
   }
   const meadowGeo = new THREE.BufferGeometry();
   meadowGeo.setAttribute('position', new THREE.Float32BufferAttribute(meadowPositions, 3));
@@ -506,14 +703,14 @@ export function buildMixedFlora(
     let x: number;
     let z: number;
     if (i < 420) {
-      // Dense grass around Saung embankment & Telaga pond bank
+      // Grass around Saung embankment & Telaga pond bank
       const bank = i % 2 === 0;
       const a = hash01(s) * Math.PI * 2;
       const rad = bank ? 4.8 + hash01(s + 2.1) * 5.2 : 3.4 + hash01(s + 2.1) * 5.0;
       x = (bank ? -28.0 : -8.4) + Math.cos(a) * rad;
       z = (bank ? -8.0 : -1.2) + Math.sin(a) * rad;
     } else if (i < 1100) {
-      // Sweeping lush meadow ring around village borders & hill bases
+      // Sweeping meadow ring around village borders & hill bases
       const a = hash01(s) * Math.PI * 2;
       const r = 24 + hash01(s + 3.2) * 34;
       x = Math.cos(a) * r;
@@ -532,15 +729,15 @@ export function buildMixedFlora(
     // Skip flooded rice paddy interiors to avoid floating grass in mud plots
     if (x > -24 && x < -2 && z > -8 && z < 24 && Math.hypot(x + 8.4, z + 1.2) > 5.4) continue;
     if (x > -32 && x < 34 && z > -42 && z < -8.6 && Math.hypot(x + 28, z + 8) > 9.5) continue;
-    meadowSpots.push([x, z, 0.72 + hash01(s + 6.4) * 1.15, hash01(s + 8.1) * Math.PI * 2]);
+    meadowSpots.push([x, z, 0.82 + hash01(s + 6.4) * 0.4, hash01(s + 8.1) * Math.PI * 2]);
   }
   const grassPalette = [0x4c8a2c, 0x5ea034, 0x6eaf3c, 0x3f7827, 0x7cb544];
   const imMeadow = new THREE.InstancedMesh(meadowGeo, m.grassBlade, meadowSpots.length);
   meadowSpots.forEach(([x, z, sc, ry], i) => {
-    const y = getTerrainY(x, z) - 0.04;
+    const y = getTerrainY(x, z) - 0.02;
     _obj.position.set(x, y, z);
-    _obj.rotation.set((hash01(i + 2) - 0.5) * 0.14, ry, (hash01(i + 7) - 0.5) * 0.14);
-    _obj.scale.set(sc * 1.15, sc, sc * 1.15);
+    _obj.rotation.set((hash01(i + 2) - 0.5) * 0.12, ry, (hash01(i + 7) - 0.5) * 0.12);
+    _obj.scale.set(sc * 1.08, sc, sc * 1.08);
     _obj.updateMatrix();
     imMeadow.setMatrixAt(i, _obj.matrix);
     _color.setHex(grassPalette[i % grassPalette.length]);

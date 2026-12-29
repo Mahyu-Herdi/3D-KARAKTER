@@ -10,12 +10,15 @@ import {
   createRiceBladeGeo,
   createRiceClumpGeo,
   createRicePanicleClusterGeo,
+  mtnNoise,
+  mtnRidgedFbm,
   type BuiltLokasiScene,
 } from './lokasiPart1';
 import { buildDuckFlock, buildFlyingBirdFlock } from './lokasiWildlife';
 import { buildDiverseFauna, buildMixedFlora } from './lokasiFloraFauna';
 import { buildKebunTanaman } from './kebunTanaman';
 import { buildRumahBesar } from './rumahBesar';
+import { setStudioTerrainSampler } from './studioCollision';
 
 /**
  * UNIFIED 1-STUDIO ENVIRONMENT ("Studio Desa & Sawah")
@@ -44,8 +47,92 @@ export function buildUnifiedLokasiStudio(
   // -------------------------------------------------------------------------
   // 1. CONTINUOUS TERRAIN, WET MUD BED & RIPPLED PADDY WATER
   // -------------------------------------------------------------------------
-  // Vast outer grassy horizon plane
-  addM(root, trackGeo(new THREE.PlaneGeometry(420, 420)), m.grassField, 0, -0.22, -16, -Math.PI / 2, 0, 0, false, true);
+  // Continuous sculpted valley & rolling ridge terrain helper (replaces flat ground + bowl domes)
+  const smoothstep01 = (edge0: number, edge1: number, val: number): number => {
+    const t = Math.max(0, Math.min(1, (val - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  };
+  const rectDist = (x: number, z: number, x0: number, x1: number, z0: number, z1: number): number => {
+    const dx = Math.max(0, Math.max(x0 - x, x - x1));
+    const dz = Math.max(0, Math.max(z0 - z, z - z1));
+    return Math.hypot(dx, dz);
+  };
+
+  /** Raw ground mesh elevation (strictly -0.22 inside flat valley basin so sawah/kebun/yard never clip) */
+  const sampleGroundMeshY = (x: number, z: number): number => {
+    const dSawah = rectDist(x, z, -59.5, 35.5, -59.5, 25.0);
+    const dYard = rectDist(x, z, 3.0, 40.0, -11.5, 36.0);
+    const dKebun = rectDist(x, z, 34.5, 66.5, -40.0, 29.0);
+    const dRoad = rectDist(x, z, 15.2, 27.2, 25.0, 74.0);
+    const dBasin = Math.min(dSawah, dYard, dKebun, dRoad);
+    if (dBasin <= 0.0) return -0.22;
+
+    // Gentle organic edge warp only after leaving the flat playable boundary
+    const warpNoise = (mtnNoise(x * 0.028 + 1.9, z * 0.028 - 2.7) - 0.5) * 11.0;
+    const edgeGuard = smoothstep01(0, 10, dBasin);
+    const dOrganic = Math.max(0, dBasin + warpNoise * edgeGuard);
+
+    // Progressive rise from valley floor into surrounding ridges (no abrupt cliffs or bowls!)
+    const rise = smoothstep01(0, 32, dOrganic);
+    const farRise = smoothstep01(18, 92, dOrganic);
+
+    // Multi-octave rolling hills + natural asymmetric ridges & saddles
+    const macro = mtnNoise(x * 0.017 + 3.1, z * 0.017 - 1.7);
+    const mid = mtnNoise(x * 0.038 - 5.4, z * 0.038 + 2.8);
+    const micro = mtnNoise(x * 0.092 + 11.2, z * 0.092 - 4.3);
+    const ridge = mtnRidgedFbm(x * 0.023 + 7.2, z * 0.023 + 4.9);
+
+    // Directional elevation weighting: taller north foothills stepping naturally into distant volcanoes
+    const northWeight = smoothstep01(-48, -98, z) * 6.8;
+    const flankWeight = Math.max(smoothstep01(-56, -98, x), smoothstep01(64, 104, x)) * 3.8;
+    const southWeight = smoothstep01(34, 88, z) * 2.4;
+
+    const landform = macro * 3.8 + mid * 2.2 + (micro - 0.5) * 0.65 + ridge * 6.4;
+    const h = (landform * (0.48 + farRise * 0.92) + (northWeight + flankWeight + southWeight) * (0.45 + ridge * 0.55)) * rise;
+    return -0.22 + h;
+  };
+
+  // Single 420×420m continuous terrain mesh with organic ridges & natural slope shading (1 draw call)
+  {
+    const terrainGeo = trackGeo(new THREE.PlaneGeometry(420, 420, 128, 128));
+    terrainGeo.rotateX(-Math.PI / 2);
+    const tPos = terrainGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < tPos.count; i++) {
+      const wx = tPos.getX(i);
+      const wz = tPos.getZ(i) - 16;
+      tPos.setY(i, sampleGroundMeshY(wx, wz));
+    }
+    terrainGeo.computeVertexNormals();
+
+    // Subtle vertex-color slope & elevation tint (flat meadow, earthy steep cuts, cool higher ridges)
+    const tNrm = terrainGeo.attributes.normal as THREE.BufferAttribute;
+    const colors = new Float32Array(tPos.count * 3);
+    const cMeadow = new THREE.Color(0xf4f7ef);
+    const cSlope = new THREE.Color(0xb8c59e);
+    const cEarth = new THREE.Color(0x9b9272);
+    const cRidge = new THREE.Color(0x95ad96);
+    const cTmp = new THREE.Color();
+    for (let i = 0; i < tPos.count; i++) {
+      const y = tPos.getY(i);
+      const ny = Math.max(0, Math.min(1, tNrm.getY(i)));
+      const slopeAmt = smoothstep01(0.97, 0.72, ny);
+      const elevAmt = smoothstep01(0.3, 10.5, y);
+      cTmp.copy(cMeadow).lerp(cSlope, smoothstep01(0.05, 3.2, y) * 0.65);
+      cTmp.lerp(cEarth, slopeAmt * 0.62);
+      cTmp.lerp(cRidge, elevAmt * 0.45);
+      colors[i * 3] = cTmp.r;
+      colors[i * 3 + 1] = cTmp.g;
+      colors[i * 3 + 2] = cTmp.b;
+    }
+    terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const terrainMat = trackMat(m.grassField.clone());
+    terrainMat.color.setHex(0xffffff);
+    terrainMat.vertexColors = true;
+    terrainMat.roughness = 0.94;
+    terrainMat.envMapIntensity = 0.08;
+    addM(root, terrainGeo, terrainMat, 0, 0, -16, 0, 0, 0, false, true);
+  }
 
   // Reusable sculpted raised earthen dike (tanggul sawah / pematang pemisah petak)
   const buildBundBar = (x: number, z: number, len: number, rotY: number) => {
@@ -874,73 +961,74 @@ export function buildUnifiedLokasiStudio(
 
   // --- Petak Persemaian Bibit Padi (Dedicated bright spring-green seedling nursery bed near Saung) ---
   addM(root, trackGeo(new THREE.BoxGeometry(5.6, 0.14, 3.8)), m.mudBank, -15.4, -0.05, 5.15, 0, 0, 0, true, true);
-  // Subtle bamboo border stakes framing the seedling nursery
+  // Subtle low bamboo border stakes framing the seedling nursery
   ([-18.1, -12.7] as const).forEach((bx) => {
     ([3.35, 6.95] as const).forEach((bz) => {
-      addM(root, trackGeo(new THREE.CylinderGeometry(0.036, 0.044, 0.55, 8)), m.bambooPole, bx, 0.22, bz);
+      addM(root, trackGeo(new THREE.CylinderGeometry(0.03, 0.036, 0.38, 8)), m.bambooPole, bx, 0.14, bz);
     });
   });
-  addM(root, trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 5.5, 8)), m.bambooPole, -15.4, 0.36, 3.35, 0, 0, Math.PI / 2);
-  addM(root, trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 5.5, 8)), m.bambooPole, -15.4, 0.36, 6.95, 0, 0, Math.PI / 2);
-  addM(root, trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 3.7, 8)), m.bambooPole, -18.1, 0.36, 5.15, Math.PI / 2, 0, 0);
-  addM(root, trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 3.7, 8)), m.bambooPole, -12.7, 0.36, 5.15, Math.PI / 2, 0, 0);
+  addM(root, trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 5.5, 8)), m.bambooPole, -15.4, 0.24, 3.35, 0, 0, Math.PI / 2);
+  addM(root, trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 5.5, 8)), m.bambooPole, -15.4, 0.24, 6.95, 0, 0, Math.PI / 2);
+  addM(root, trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 3.7, 8)), m.bambooPole, -18.1, 0.24, 5.15, Math.PI / 2, 0, 0);
+  addM(root, trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 3.7, 8)), m.bambooPole, -12.7, 0.24, 5.15, Math.PI / 2, 0, 0);
 
-  const seedlingClumpGeo = createRiceClumpGeo(5, 0.42, 0.058, 0.14, 0.06, trackGeo);
+  // Delicate young nursery rice sprouts (~17–22 cm tall vs 1.75 m adult character)
+  const seedlingClumpGeo = createRiceClumpGeo(5, 0.2, 0.024, 0.06, 0.03, trackGeo);
   buildRiceRowFieldInstanced(
     root,
     seedlingClumpGeo,
     m.riceStalkGreen,
-    [{ x0: -17.9, x1: -12.9, z0: 3.55, z1: 6.75, spacingX: 0.48, spacingZ: 0.48, scaleRange: [0.85, 1.15] }],
+    [{ x0: -17.9, x1: -12.9, z0: 3.55, z1: 6.75, spacingX: 0.36, spacingZ: 0.36, scaleRange: [0.86, 1.12] }],
     0.015,
     [0x6ed442, 0x7fe24b, 0x5cc538, 0x8be954],
     undefined,
     5,
     0.08,
-    0.05,
+    0.04,
   );
 
-  // --- Young Green Rice Plots (Bibit Padi Tanam Baris Rapi — 6-blade multi-clump geometry) ---
-  const greenClumpGeo = createRiceClumpGeo(6, 0.72, 0.072, 0.24, 0.08, trackGeo);
+  // --- Young Green Rice Plots (Bibit Padi Tanam Baris Rapi — ~33–43 cm, below knee height) ---
+  const greenClumpGeo = createRiceClumpGeo(6, 0.38, 0.034, 0.12, 0.045, trackGeo);
   buildRiceRowFieldInstanced(
     root,
     greenClumpGeo,
     m.riceStalkGreen,
     [
-      { x0: -23.6, x1: -2.4, z0: -7.5, z1: 7.3, spacingX: 0.96, spacingZ: 0.96, scaleRange: [0.86, 1.18] },
-      { x0: -23.6, x1: -2.4, z0: 8.6, z1: 23.5, spacingX: 0.98, spacingZ: 0.98, scaleRange: [0.84, 1.16] },
-      { x0: -53.5, x1: -25.4, z0: -7.4, z1: 23.5, spacingX: 1.32, spacingZ: 1.32, scaleRange: [0.88, 1.24] },
+      { x0: -23.6, x1: -2.4, z0: -7.5, z1: 7.3, spacingX: 0.76, spacingZ: 0.76, scaleRange: [0.86, 1.12] },
+      { x0: -23.6, x1: -2.4, z0: 8.6, z1: 23.5, spacingX: 0.76, spacingZ: 0.76, scaleRange: [0.86, 1.12] },
+      { x0: -53.5, x1: -25.4, z0: -7.4, z1: 23.5, spacingX: 1.08, spacingZ: 1.08, scaleRange: [0.88, 1.14] },
     ],
     -0.082,
     [0x46b032, 0x57c53b, 0x3b962b, 0x6ad146],
     isExcludedGreen,
     11,
     0.16,
-    0.07,
+    0.06,
   );
 
-  // --- Golden Ripe Rice Plots (Padi Menguning Lebat — 7-blade clumps across ALL 6 north plots!) ---
-  const goldClumpGeo = createRiceClumpGeo(7, 0.96, 0.078, 0.34, 0.09, trackGeo);
+  // --- Golden Ripe Rice Plots (Padi Menguning Lebat — ~49–63 cm, knee height) ---
+  const goldClumpGeo = createRiceClumpGeo(7, 0.56, 0.038, 0.18, 0.05, trackGeo);
   const goldField = buildRiceRowFieldInstanced(
     root,
     goldClumpGeo,
     m.riceStalkGold,
     [
-      { x0: -31.6, x1: -2.2, z0: -24.4, z1: -9.0, spacingX: 1.14, spacingZ: 1.14, scaleRange: [0.88, 1.22] },
-      { x0: -31.6, x1: -2.2, z0: -41.6, z1: -25.6, spacingX: 1.22, spacingZ: 1.22, scaleRange: [0.88, 1.22] },
-      { x0: 1.8, x1: 33.6, z0: -24.4, z1: -9.2, spacingX: 1.14, spacingZ: 1.14, scaleRange: [0.88, 1.24] },
-      { x0: 1.8, x1: 33.6, z0: -41.6, z1: -25.6, spacingX: 1.24, spacingZ: 1.24, scaleRange: [0.88, 1.22] },
-      { x0: -57.5, x1: -33.4, z0: -44.6, z1: -9.2, spacingX: 1.56, spacingZ: 1.56, scaleRange: [0.92, 1.28] },
-      { x0: -47.2, x1: 33.6, z0: -57.4, z1: -43.4, spacingX: 1.62, spacingZ: 1.62, scaleRange: [0.92, 1.28] },
+      { x0: -31.6, x1: -2.2, z0: -24.4, z1: -9.0, spacingX: 0.9, spacingZ: 0.9, scaleRange: [0.88, 1.12] },
+      { x0: -31.6, x1: -2.2, z0: -41.6, z1: -25.6, spacingX: 0.96, spacingZ: 0.96, scaleRange: [0.88, 1.12] },
+      { x0: 1.8, x1: 33.6, z0: -24.4, z1: -9.2, spacingX: 0.9, spacingZ: 0.9, scaleRange: [0.88, 1.12] },
+      { x0: 1.8, x1: 33.6, z0: -41.6, z1: -25.6, spacingX: 0.96, spacingZ: 0.96, scaleRange: [0.88, 1.12] },
+      { x0: -57.5, x1: -33.4, z0: -44.6, z1: -9.2, spacingX: 1.28, spacingZ: 1.28, scaleRange: [0.9, 1.14] },
+      { x0: -47.2, x1: 33.6, z0: -57.4, z1: -43.4, spacingX: 1.34, spacingZ: 1.34, scaleRange: [0.9, 1.14] },
     ],
     -0.082,
     [0xd4ad36, 0xe4c044, 0xc2962b, 0xefd054],
     isExcludedGold,
     23,
     0.18,
-    0.09,
+    0.07,
   );
 
-  // Fuller drooping golden panicle head clusters (malai padi) crowning every ripe golden clump
+  // Slender drooping golden panicle head clusters (malai padi) crowning each ripe clump
   const panClusterGeo = createRicePanicleClusterGeo(trackGeo);
   const panColors = [0xf6cc42, 0xe8b631, 0xffdb60];
   const imPanicles = new THREE.InstancedMesh(panClusterGeo, m.ricePanicleGold, goldField.coords.length);
@@ -950,9 +1038,9 @@ export function buildUnifiedLokasiStudio(
   const _pDummy = new THREE.Object3D();
   const _pColor = new THREE.Color();
   goldField.coords.forEach(([px, py, pz, ry, sc], idx) => {
-    _pDummy.position.set(px, py + 0.78 * sc, pz);
+    _pDummy.position.set(px, py + 0.44 * sc, pz);
     _pDummy.rotation.set(0, ry, 0);
-    _pDummy.scale.setScalar(sc * 1.05);
+    _pDummy.scale.setScalar(sc * 0.95);
     _pDummy.updateMatrix();
     imPanicles.setMatrixAt(idx, _pDummy.matrix);
     _pColor.setHex(panColors[idx % panColors.length]);
@@ -964,7 +1052,7 @@ export function buildUnifiedLokasiStudio(
   root.add(imPanicles);
 
   // Soft grass tufts lining the main pematang footpath edges
-  const tuftGeo = createRiceBladeGeo(0.32, 0.036, 0.12, trackGeo);
+  const tuftGeo = createRiceBladeGeo(0.2, 0.024, 0.08, trackGeo);
   buildRiceFieldInstanced(
     root,
     tuftGeo,
@@ -975,7 +1063,7 @@ export function buildUnifiedLokasiStudio(
     -0.02,
     [0x538c34, 0x67a340, 0x457929],
     (x, z) => isNearMainPath(x, z, -0.18) || !isNearMainPath(x, z, 0.52),
-    [0.75, 1.25],
+    [0.78, 1.15],
     33,
   );
 
@@ -1016,106 +1104,22 @@ export function buildUnifiedLokasiStudio(
   addTree(34, -0.22, -36, 1.35, 1.8);
 
   // -------------------------------------------------------------------------
-  // 8b. ROLLING GREEN HILLS & INSTANCED HAMPARAN POHON CEMARA (CYPRESS GROVES)
+  // 8b. UNIFIED VALLEY HEIGHTFIELD SAMPLER (matches sculpted terrain mesh 1:1)
   // -------------------------------------------------------------------------
-  const hillSpecs: Array<{ x: number; z: number; rx: number; ry: number; rz: number; far?: boolean }> = [
-    // North valley foothills stepping cleanly behind sawah utara (z = -58.5)
-    { x: -64, z: -80, rx: 26, ry: 7.4, rz: 18, far: true },
-    { x: -30, z: -80, rx: 24, ry: 6.4, rz: 17, far: true },
-    { x: 2, z: -82, rx: 26, ry: 6.8, rz: 18, far: true },
-    { x: 34, z: -80, rx: 26, ry: 7.2, rz: 18, far: true },
-    { x: 68, z: -78, rx: 26, ry: 7.6, rz: 18, far: true },
-    // West flank gentle green hills set cleanly behind far-west sawah (x = -58.5)
-    { x: -84, z: -48, rx: 22, ry: 5.8, rz: 22 },
-    { x: -84, z: -12, rx: 22, ry: 5.2, rz: 22 },
-    { x: -80, z: 24, rx: 22, ry: 5.0, rz: 20 },
-    // East flank hills set cleanly beyond all 6 kebun (x <= 64) and kandang (x <= 49)
-    { x: 90, z: -44, rx: 22, ry: 6.0, rz: 22 },
-    { x: 90, z: -6, rx: 22, ry: 5.2, rz: 22 },
-    { x: 86, z: 30, rx: 22, ry: 5.4, rz: 20 },
-    // South rolling hills framing the valley symmetrically around Jalan Keluar Desa (x ≈ 21.2)
-    { x: -46, z: 54, rx: 26, ry: 5.4, rz: 18 },
-    { x: -4, z: 56, rx: 16, ry: 4.6, rz: 17 },  // West-south hill stopping cleanly before pass
-    { x: 46, z: 56, rx: 16, ry: 4.8, rz: 17 },  // East-south hill starting cleanly after pass
-  ];
-  const hillGeo = trackGeo(new THREE.SphereGeometry(1, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.56));
-  // Procedural FBM vertex displacement so hills read like sculpted organic terrain instead of smooth bubbles
-  {
-    const hPos = hillGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < hPos.count; i++) {
-      const vx = hPos.getX(i);
-      const vy = hPos.getY(i);
-      const vz = hPos.getZ(i);
-      const crest = Math.max(0, vy);
-      const n1 = Math.sin(vx * 3.7 + vz * 2.9) * Math.cos(vz * 4.1 - vx * 2.1);
-      const n2 = Math.sin(vx * 7.3 - vz * 6.5 + vy * 5.2) * 0.45;
-      const n3 = Math.cos(vx * 11.8 + vz * 9.4) * 0.22;
-      const disp = (n1 * 0.085 + n2 * 0.055 + n3 * 0.03) * (0.25 + crest * 0.95);
-      hPos.setXYZ(i, vx * (1 + disp * 0.65), vy + disp * 1.15, vz * (1 + disp * 0.65));
-    }
-    hillGeo.computeVertexNormals();
-  }
-  hillSpecs.forEach((h, hIdx) => {
-    const mesh = addM(
-      root,
-      hillGeo,
-      h.far ? m.mountainMid : m.grassField,
-      h.x,
-      -0.38,
-      h.z,
-      0,
-      hIdx * 0.85,
-      0,
-      false,
-      true,
-    );
-    mesh.scale.set(h.rx, h.ry, h.rz);
-  });
-
-  // Ground + hill elevation sampler — house yard, sawah, kebun, kandang & Jalan Keluar Desa remain flat & level
+  // House yard, sawah, kebun, kandang & Jalan Keluar Desa stay flat and level;
+  // surrounding hills follow exact FBM/ridged terrain mesh so nothing floats or sinks.
   const getTerrainOrHillY = (x: number, z: number): number => {
     // Keep front of house & spacious expanded front yard completely flat & smooth
     if (x > 3.0 && x < 40.0 && z > -11.5 && z < 36.0) {
       return -0.01;
     }
-    // Keep expansive sawah plots flat
-    if (x > -59.5 && x < 35.5 && z > -59.5 && z < 25.0) {
-      return -0.22;
+    // Jalan Keluar Desa pass: smooth gentle grade exiting the valley through the southern hill pass
+    if (Math.abs(x - 21.2) < 5.8 && z >= 26.0 && z <= 70.0) {
+      return -0.01 + ((z - 26.0) / 44.0) * 0.08;
     }
-    // Keep all 6 kebun pertanian & animal kandang zones flat
-    if (x > 35.5 && x < 66.5 && z > -40.0 && z < 29.0) {
-      return -0.22;
-    }
-    // Jalan Keluar Desa pass: smooth gentle grade exiting the valley through the southern hill saddle
-    if (Math.abs(x - 21.2) < 5.8 && z >= 26.0 && z <= 68.0) {
-      return -0.01 + ((z - 26.0) / 42.0) * 0.08;
-    }
-    let bestY = -0.22;
-    for (let i = 0; i < hillSpecs.length; i++) {
-      const h = hillSpecs[i];
-      const dx = (x - h.x) / h.rx;
-      const dz = (z - h.z) / h.rz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < 0.92) {
-        const surfaceY = -0.38 + h.ry * Math.sqrt(Math.max(0, 1 - d2));
-        if (surfaceY > bestY) bestY = surfaceY;
-      }
-    }
-    // Smooth transition buffer around front yard boundary to prevent abrupt cliffs
-    if (x > 3.5 && x < 38.5 && z > -10.5 && z < 31.0) {
-      if (Math.abs(x - 21.2) < 5.8 && z >= 26.0) {
-        return -0.01 + ((z - 26.0) / 42.0) * 0.08;
-      }
-      const dX = Math.max(0, Math.max(5.5 - x, x - 36.5));
-      const dZ = Math.max(0, Math.max(-8.5 - z, z - 29.0));
-      const dist = Math.hypot(dX, dZ);
-      if (dist < 2.0) {
-        const factor = dist / 2.0;
-        return THREE.MathUtils.lerp(-0.01, bestY, factor);
-      }
-    }
-    return bestY;
+    return sampleGroundMeshY(x, z);
   };
+  setStudioTerrainSampler(getTerrainOrHillY);
 
   // Build lush Cemara (cypress/pine) forest with ALPHA-CUT needle branch cards (no primitive solid cones!)
   const cemaraTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.09, 0.19, 4.2, 7));
@@ -1473,6 +1477,7 @@ export function buildUnifiedLokasiStudio(
       ducks.update(dt, elapsed);
     },
     dispose: () => {
+      setStudioTerrainSampler(null);
       diverseFauna.dispose?.();
     },
   };

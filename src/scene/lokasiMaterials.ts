@@ -55,6 +55,11 @@ export interface LokasiMaterialSet {
   foliageDark: THREE.MeshStandardMaterial;
   foliageWarm: THREE.MeshStandardMaterial;
   cemaraNeedle: THREE.MeshStandardMaterial;
+  broadleafCard: THREE.MeshStandardMaterial;
+  broadleafTintCard: THREE.MeshStandardMaterial;
+  bambooLeafCard: THREE.MeshStandardMaterial;
+  bambooCulm: THREE.MeshStandardMaterial;
+  shrubCard: THREE.MeshStandardMaterial;
   pondWater: THREE.MeshPhysicalMaterial;
   ceramicCream: THREE.MeshPhysicalMaterial;
   rattanShade: THREE.MeshStandardMaterial;
@@ -481,6 +486,226 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
           }
         }
       }
+    }
+    const t = trackTex(new THREE.CanvasTexture(c));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = maxAniso;
+    return t;
+  })();
+
+  // Procedural neutral-luminance alpha-cut broadleaf cluster card (supports rich instance tinting & blossoms)
+  const broadleafCardTex = (() => {
+    const [c, ctx] = makeCanvas(256, 256);
+    ctx.clearRect(0, 0, 256, 256);
+    // Fine branching twigs from bottom center
+    ctx.strokeStyle = '#5f5a4f';
+    ctx.lineCap = 'round';
+    const twigs: Array<[number, number, number, number, number, number, number]> = [
+      [128, 232, 128, 152, 128, 64, 4.2],
+      [128, 184, 92, 146, 56, 114, 2.8],
+      [128, 174, 166, 138, 200, 108, 2.8],
+      [128, 126, 98, 92, 76, 56, 2.2],
+      [128, 122, 162, 88, 182, 52, 2.2],
+    ];
+    twigs.forEach(([x0, y0, cx, cy, x1, y1, w]) => {
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(cx, cy, x1, y1);
+      ctx.stroke();
+    });
+    // Layered oval pointed leaves with airy gaps inside an irregular rounded canopy crown
+    const shades = ['#929b8d', '#a9b3a3', '#bcc6b6', '#d0d9ca', '#e3ebe0', '#eef4ec'];
+    for (let i = 0; i < 168; i++) {
+      const s1 = Math.sin(i * 19.37 + 1.1) * 43758.5453;
+      const s2 = Math.sin(i * 41.91 + 2.7) * 43758.5453;
+      const s3 = Math.sin(i * 73.13 + 5.3) * 43758.5453;
+      const u = s1 - Math.floor(s1);
+      const v = s2 - Math.floor(s2);
+      const w = s3 - Math.floor(s3);
+      const ang = u * Math.PI * 2;
+      const rad = Math.sqrt(v) * 96;
+      const lx = 128 + Math.cos(ang) * rad * 1.04;
+      const ly = 124 + Math.sin(ang) * rad * 0.88 - (1 - v) * 8;
+      // Leave delicate edge gaps & slightly lower fill around twig base
+      if (ly > 224 || (Math.abs(lx - 128) < 12 && ly > 194)) continue;
+      const leafAng = Math.atan2(ly - 165, lx - 128) + (w - 0.5) * 1.4;
+      const rx = 10 + w * 9;
+      const ry = 5.5 + (1 - w) * 4.2;
+      const depthIdx = Math.min(shades.length - 1, Math.floor((1 - (ly / 256) * 0.55) * 3.5 + (i % 3)));
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(leafAng);
+      ctx.fillStyle = shades[depthIdx];
+      ctx.beginPath();
+      ctx.moveTo(-rx, 0);
+      ctx.quadraticCurveTo(0, -ry * 1.15, rx, 0);
+      ctx.quadraticCurveTo(0, ry * 1.15, -rx, 0);
+      ctx.closePath();
+      ctx.fill();
+      // Subtle midrib line
+      ctx.strokeStyle = 'rgba(72,78,66,0.28)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-rx * 0.78, 0);
+      ctx.lineTo(rx * 0.78, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const t = trackTex(new THREE.CanvasTexture(c));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = maxAniso;
+    return t;
+  })();
+
+  // Procedural alpha-cut feathery drooping bamboo leaf spray card
+  const bambooSprayCardTex = (() => {
+    const [c, ctx] = makeCanvas(256, 256);
+    ctx.clearRect(0, 0, 256, 256);
+    // Slender arching bamboo twig and side branchlets
+    ctx.strokeStyle = '#6c7157';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(128, 224);
+    ctx.quadraticCurveTo(122, 132, 136, 36);
+    ctx.stroke();
+
+    const branches: Array<[number, number, number, number]> = [
+      [126, 178, 48, 128],
+      [128, 166, 206, 118],
+      [126, 126, 44, 82],
+      [130, 118, 212, 74],
+      [131, 78, 76, 38],
+      [133, 74, 186, 36],
+    ];
+    const leafShades = ['#8e9c84', '#a6b59b', '#bfd0b2', '#d4e2c7', '#e7f0dd'];
+    branches.forEach(([x0, y0, x1, y1], bi) => {
+      ctx.strokeStyle = '#6d7358';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 - 12, x1, y1);
+      ctx.stroke();
+
+      // Fan of long narrow lance-shaped drooping bamboo leaves at branch mid/tip
+      const sideDir = x1 < x0 ? -1 : 1;
+      for (let k = 0; k < 10; k++) {
+        const kt = 0.25 + (k / 9) * 0.75;
+        const bx = x0 + (x1 - x0) * kt;
+        const by = y0 + (y1 - y0) * kt - Math.sin(kt * Math.PI) * 10;
+        const leafLen = 28 + ((bi + k) % 4) * 10;
+        const leafW = 4.2 + ((k % 3) * 1.1);
+        const spreadAng =
+          sideDir < 0
+            ? Math.PI * 0.62 + (k - 4.5) * 0.14
+            : Math.PI * 0.38 - (k - 4.5) * 0.14;
+        const droop = 0.35 + (k % 3) * 0.12;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(spreadAng - Math.PI * 0.5 + sideDir * droop * 0.35);
+        ctx.fillStyle = leafShades[(bi + k) % leafShades.length];
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-leafW, leafLen * 0.42, 0, leafLen);
+        ctx.quadraticCurveTo(leafW, leafLen * 0.42, 0, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(72,82,60,0.24)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(0, 3);
+        ctx.lineTo(0, leafLen * 0.86);
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+    const t = trackTex(new THREE.CanvasTexture(c));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = maxAniso;
+    return t;
+  })();
+
+  // Procedural segmented bamboo culm texture with natural fibers & pale waxy internode rings
+  const bambooCulmTex = (() => {
+    const [c, ctx] = makeCanvas(128, 256);
+    const grad = ctx.createLinearGradient(0, 0, 128, 0);
+    grad.addColorStop(0.0, '#c8d1b5');
+    grad.addColorStop(0.35, '#edf2e0');
+    grad.addColorStop(0.7, '#d8dfc6');
+    grad.addColorStop(1.0, '#b9c4a6');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 256);
+    // Fine longitudinal vascular fibers
+    for (let x = 0; x < 128; x += 2) {
+      const a = 0.04 + (Math.sin(x * 1.9) * 0.5 + 0.5) * 0.08;
+      ctx.fillStyle = x % 4 === 0 ? `rgba(60,72,42,${a})` : `rgba(255,255,240,${a * 0.7})`;
+      ctx.fillRect(x, 0, 1, 256);
+    }
+    // Crisp waxy horizontal nodes (ruas bambu)
+    const nodes = [24, 72, 120, 168, 216];
+    nodes.forEach((ny) => {
+      ctx.fillStyle = 'rgba(72, 82, 46, 0.52)';
+      ctx.fillRect(0, ny - 3, 128, 3);
+      ctx.fillStyle = 'rgba(232, 236, 206, 0.85)';
+      ctx.fillRect(0, ny, 128, 3);
+      ctx.fillStyle = 'rgba(84, 96, 54, 0.36)';
+      ctx.fillRect(0, ny + 3, 128, 3);
+    });
+    const t = trackTex(new THREE.CanvasTexture(c));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1, 1.5);
+    t.anisotropy = maxAniso;
+    return t;
+  })();
+
+  // Procedural low twiggy shrub card texture (ragged rounded organic bush sprig)
+  const shrubCardTex = (() => {
+    const [c, ctx] = makeCanvas(256, 256);
+    ctx.clearRect(0, 0, 256, 256);
+    // Small woody stems rising from ground edge (y = 248)
+    ctx.strokeStyle = '#534535';
+    ctx.lineCap = 'round';
+    [
+      [128, 250, 74, 150],
+      [128, 250, 112, 110],
+      [128, 250, 148, 112],
+      [128, 250, 186, 152],
+    ].forEach(([x0, y0, x1, y1]) => {
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    });
+    const shades = ['#828d7e', '#99a594', '#b1beaa', '#c9d5c2', '#dfe8da'];
+    for (let i = 0; i < 185; i++) {
+      const s1 = Math.sin(i * 15.7 + 3.2) * 43758.5453;
+      const s2 = Math.sin(i * 37.3 + 7.4) * 43758.5453;
+      const s3 = Math.sin(i * 61.9 + 1.8) * 43758.5453;
+      const u = s1 - Math.floor(s1);
+      const v = s2 - Math.floor(s2);
+      const w = s3 - Math.floor(s3);
+      // Fan densely along lower dome with natural ragged silhouette edges
+      const ang = Math.PI + u * Math.PI;
+      const maxR = 88 + Math.sin(u * Math.PI * 5) * 14 + Math.cos(u * Math.PI * 3) * 10;
+      const rad = Math.sqrt(v) * maxR;
+      const lx = 128 + Math.cos(ang) * rad * 1.18;
+      const ly = 240 + Math.sin(ang) * rad * 1.38;
+      if (lx < 14 || lx > 242 || ly < 22 || ly > 248) continue;
+      const rx = 8.5 + w * 7.5;
+      const ry = 5.5 + (1 - w) * 4.5;
+      const shadeIdx = Math.min(shades.length - 1, Math.floor((1 - (ly / 256) * 0.6) * 3.8 + (i % 2)));
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(ang + (w - 0.5) * 1.2);
+      ctx.fillStyle = shades[shadeIdx];
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     const t = trackTex(new THREE.CanvasTexture(c));
     t.colorSpace = THREE.SRGBColorSpace;
@@ -915,6 +1140,75 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
         }),
         0x79b84c,
         0.34,
+      ),
+    ),
+    broadleafCard: trackMat(
+      attachSubsurface(
+        new THREE.MeshStandardMaterial({
+          color: 0x458531,
+          map: broadleafCardTex,
+          alphaTest: 0.42,
+          side: THREE.DoubleSide,
+          roughness: 0.86,
+          metalness: 0.0,
+          envMapIntensity: 0.14,
+        }),
+        0x8cc94e,
+        0.26,
+      ),
+    ),
+    broadleafTintCard: trackMat(
+      attachSubsurface(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: broadleafCardTex,
+          alphaTest: 0.42,
+          side: THREE.DoubleSide,
+          roughness: 0.86,
+          metalness: 0.0,
+          envMapIntensity: 0.14,
+        }),
+        0xb8d98c,
+        0.22,
+      ),
+    ),
+    bambooLeafCard: trackMat(
+      attachSubsurface(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: bambooSprayCardTex,
+          alphaTest: 0.4,
+          side: THREE.DoubleSide,
+          roughness: 0.84,
+          metalness: 0.0,
+          envMapIntensity: 0.14,
+        }),
+        0x9fd856,
+        0.28,
+      ),
+    ),
+    bambooCulm: trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: bambooCulmTex,
+        roughness: 0.64,
+        metalness: 0.0,
+        envMapIntensity: 0.14,
+      }),
+    ),
+    shrubCard: trackMat(
+      attachSubsurface(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: shrubCardTex,
+          alphaTest: 0.42,
+          side: THREE.DoubleSide,
+          roughness: 0.89,
+          metalness: 0.0,
+          envMapIntensity: 0.1,
+        }),
+        0x94cf56,
+        0.22,
       ),
     ),
     pondWater: trackMat(

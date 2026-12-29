@@ -120,44 +120,19 @@ function THREE_LERP(a: number, b: number, t: number): number {
   return a + (b - a) * Math.max(0, Math.min(1, t));
 }
 
-/** Check whether (x, z) is on a walkable dry path, bridge, Saung deck, or village ground */
-export function isOnWalkableGround(x: number, z: number): boolean {
-  // World outer limits (expanded to cover east ranch, animal kandang, kebun, and southern Jalan Keluar Desa pass)
-  if (x < -28 || x > 56.0 || z < -39 || z > 66.5) return false;
+let terrainSampler: ((x: number, z: number) => number) | null = null;
 
-  // Village terrace plateau (yard + grand Rumah Desa Besar + porch + extended smooth front plot)
-  if (x >= 5.9 && x <= 35.8 && z >= -8.3 && z <= 28.8) return true;
-
-  // Jalan Keluar Desa (Scenic country road exiting south through gentle hill pass)
-  if (Math.abs(x - 21.2) <= 2.2 && z >= 6.0 && z <= 66.0) return true;
-
-  // East ranch, animal kandang, and kebun pertanian zone
-  if (x >= 34.0 && x <= 53.5 && z >= -4.0 && z <= 32.0) return true;
-
-  // Bamboo footbridge connecting pematang (x ≈ 0.8) to village plateau (x = 6.2)
-  if (x >= 0.4 && x <= 6.8 && z >= 2.15 && z <= 3.55) return true;
-
-  // Main winding pematang footpath (from z = +15.8 up through golden valley to -39)
-  const px = getPematangCenterX(z);
-  if (Math.abs(x - px) <= 1.25) return true;
-
-  // West stepping path to Saung Sawah
-  if (x >= -7.8 && x <= -0.3 && z >= 0.4 && z <= 2.9) return true;
-
-  // Saung Sawah raised mound & deck (local approx rotated around (-8.4, -1.2))
-  const dx = x + 8.4;
-  const dz = z + 1.2;
-  const c = Math.cos(-0.32);
-  const s = Math.sin(-0.32);
-  const lx = dx * c - dz * s;
-  const lz = dx * s + dz * c;
-  if (Math.abs(lx) <= 2.7 && Math.abs(lz) <= 2.65) return true;
-  if (Math.hypot(lx / 4.2, lz / 3.2) <= 1.0) return true;
-
-  return false;
+/** Registers unified world ground/hill elevation sampler so free-roam feet follow slopes seamlessly */
+export function setStudioTerrainSampler(fn: ((x: number, z: number) => number) | null): void {
+  terrainSampler = fn;
 }
 
-/** Returns exact floor/ground Y elevation for smooth step-climbing across bridge, porch & Saung */
+/** Allow free-roam exploration across the full 420×420m world (walls, doors & furniture remain solid) */
+export function isOnWalkableGround(x: number, z: number): boolean {
+  return Math.abs(x) <= 205 && Math.abs(z + 16) <= 205;
+}
+
+/** Returns exact floor/ground Y elevation for smooth step-climbing across bridge, porch, Saung & hills */
 export function getStudioGroundY(x: number, z: number): number {
   // Rumah Desa Besar raised dry floor (local x ∈ [-7.4, 7.4], z ∈ [-5.7, 7.4])
   const hx = x - HX;
@@ -216,6 +191,9 @@ export function getStudioGroundY(x: number, z: number): number {
     return 0.15;
   }
 
+  if (terrainSampler) {
+    return terrainSampler(x, z);
+  }
   return 0.0;
 }
 
@@ -227,7 +205,7 @@ export function isInsideRumahBesar(x: number, z: number): boolean {
 }
 
 export function isInsidePaddyFieldBounds(x: number, z: number): boolean {
-  if (x < -26.5 || x > 29.0 || z < -37.5 || z > 14.2) return false;
+  if (Math.abs(x) > 205 || Math.abs(z + 16) > 205) return false;
   // Prevent driving farming machinery up onto Saung deck/mound
   const dx = x + 8.4;
   const dz = z + 1.2;
@@ -256,8 +234,8 @@ export function resolveStudioMove(
 ): { x: number; z: number; blockedByDoor: DoorMeta | null } {
   if (isFlying) {
     return {
-      x: Math.max(-44, Math.min(44, nextX)),
-      z: Math.max(-48, Math.min(28, nextZ)),
+      x: Math.max(-205, Math.min(205, nextX)),
+      z: Math.max(-221, Math.min(189, nextZ)),
       blockedByDoor: null,
     };
   }
