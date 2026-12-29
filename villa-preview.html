@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#101820" />
+    <title>Zezen Universe — Villa Preview</title>
+    <style>
+      *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#101820;color:#f4f6f8;font-family:system-ui,sans-serif}
+      body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}
+      #stage{height:min(78vh,calc(100vw * 16 / 9));aspect-ratio:9/16;max-width:100%;background:#202a34;border-radius:14px;overflow:hidden;box-shadow:0 18px 60px #0008}
+      canvas{display:block;width:100%;height:100%}
+      #controls{width:min(100%,520px);display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center}
+      input{width:100%;accent-color:#f2bd65}button{border:1px solid #64748b;background:#253342;color:white;border-radius:9px;padding:10px 13px;font-weight:600}
+      #readout{grid-column:1/-1;color:#cbd5e1;font-size:12px;text-align:center}
+      #hint{font-size:12px;color:#94a3b8;text-align:center}
+    </style>
+  </head>
+  <body>
+    <div id="stage"><canvas id="villa-canvas" width="1080" height="1920"></canvas></div>
+    <div id="controls">
+      <input id="timeline" type="range" min="0" max="2381" value="0" step="1" aria-label="Timeline frame" />
+      <button id="play" type="button">Putar</button>
+      <button id="save" type="button">Simpan frame</button>
+      <div id="readout">Memuat adegan 3D…</div>
+    </div>
+    <div id="hint">Preview adegan 3D • 30 FPS • 9:16 • Simpan frame untuk pemeriksaan visual</div>
+    <script type="module" src="/src/villaPreview.ts"></script>
+  </body>
+</html>
