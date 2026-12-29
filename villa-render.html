@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Zezen Universe — Miniature Villa Renderer</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: #11151b; color: #f5f5f5; font-family: system-ui, sans-serif; }
+      body { display: grid; place-items: center; padding: 16px; }
+      main { width: min(100%, 540px); }
+      canvas { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; background: #222; border-radius: 12px; }
+      p { color: #c7cbd1; font-size: 13px; line-height: 1.5; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas id="villa-canvas" width="1080" height="1920"></canvas>
+      <p>Preview renderer. For exact capture, call window.zezenVilla.renderFrame(frame, 30) from browser automation.</p>
+    </main>
+    <script type="module">
+      import { createZezenVillaRenderer } from '/src/villaRender.ts';
+      const canvas = document.querySelector('#villa-canvas');
+      const renderer = await createZezenVillaRenderer(canvas);
+      window.zezenVilla = renderer;
+      const params = new URLSearchParams(location.search);
+      const frame = Number(params.get('frame'));
+      if (params.has('frame')) renderer.renderFrame(frame, Number(params.get('fps') || 30));
+      else {
+        const start = performance.now();
+        const fps = 30;
+        const duration = 79.386;
+        const tick = (now) => {
+          const t = ((now - start) / 1000) % duration;
+          renderer.renderFrame(Math.floor(t * fps), fps);
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }
+    </script>
+  </body>
+</html>
