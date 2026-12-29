@@ -1,0 +1,1367 @@
+import * as THREE from 'three';
+import type { LokasiMaterialSet } from './lokasiMaterials';
+
+export type TerrainSampler = (x: number, z: number) => number;
+
+export interface FloraFaunaAnimator {
+  update: (dt: number, elapsed: number) => void;
+}
+
+const _obj = new THREE.Object3D();
+const _wingObj = new THREE.Object3D();
+const _color = new THREE.Color();
+
+/** Deterministic pseudo-random [0, 1) */
+function hash01(seed: number): number {
+  const s = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** Shared exclusion check keeping main footpath, house footprint, saung & bridge unobstructed */
+function isClearForFlora(x: number, z: number, allowYardEdge = false): boolean {
+  // Keep main pematang walking path clear
+  if (Math.abs(x) < 2.5 && z > -42 && z < 18) return false;
+  // Keep Saung Sawah structure & stepping path clear
+  if (x > -11.8 && x < -4.2 && z > -3.8 && z < 3.4) return false;
+  // Keep bamboo bridge & east stepping stones clear
+  if (x > 0.4 && x < 13.8 && z > 1.4 && z < 4.4) return false;
+  // Keep Rumah Desa Besar interior & immediate doorway clear
+  if (x > 9.4 && x < 26.8 && z > -8.6 && z < 6.4) return false;
+  if (!allowYardEdge && x > 5.5 && x < 31.8 && z > -9.2 && z < 13.0) return false;
+  return true;
+}
+
+/** Keep open farmable valley plots mostly free of tall trees (allow bushes/flowers near borders) */
+function isTallTreeAllowed(x: number, z: number): boolean {
+  if (!isClearForFlora(x, z, false)) return false;
+  // Keep center green & north golden rice paddies open for clear sightlines
+  if (x > -31 && x < 33 && z > -43 && z < 26) return false;
+  return true;
+}
+
+function finalizeInstanced(im: THREE.InstancedMesh, parent: THREE.Object3D, castShadow = false) {
+  im.castShadow = castShadow;
+  im.receiveShadow = true;
+  im.frustumCulled = false;
+  im.instanceMatrix.needsUpdate = true;
+  if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  im.computeBoundingSphere();
+  parent.add(im);
+}
+
+/**
+ * MIXED FLORA:
+ * Replaces pure-cemara perimeter with varied broadleaf tropical trees,
+ * wide beringin/acacia shade trees, extra coconut palms, bamboo groves,
+ * layered shrubs/bushes, and abundant colorful wildflower clusters.
+ * Uses InstancedMesh so draw calls stay low and frame rate stays silky.
+ */
+export function buildMixedFlora(
+  parent: THREE.Object3D,
+  m: LokasiMaterialSet,
+  getTerrainY: TerrainSampler,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(mat: T) => T,
+): FloraFaunaAnimator {
+  const root = new THREE.Group();
+  root.name = 'FloraCampuran';
+  parent.add(root);
+
+  const zones: Array<{ x0: number; x1: number; z0: number; z1: number; seed: number }> = [
+    { x0: -68, x1: 68, z0: -62, z1: -43, seed: 11 }, // North foothills
+    { x0: -68, x1: -31, z0: -43, z1: 28, seed: 29 }, // West ridge
+    { x0: 33, x1: 68, z0: -43, z1: 26, seed: 47 },   // East ridge
+    { x0: -56, x1: 52, z0: 27, z1: 50, seed: 71 },   // South hills & tree belt
+  ];
+
+  // -----------------------------------------------------------------------
+  // 1. BROADLEAF TROPICAL TREES (Multi-lobe rounded canopy — 4 draw calls)
+  // -----------------------------------------------------------------------
+  const broadTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.3, 3.0, 8));
+  broadTrunkGeo.translate(0, 1.45, 0);
+  const broadCrownMainGeo = trackGeo(new THREE.SphereGeometry(1.75, 11, 8));
+  broadCrownMainGeo.scale(1.16, 0.78, 1.12);
+  broadCrownMainGeo.translate(0, 3.85, 0);
+  const broadCrownSideAGeo = trackGeo(new THREE.SphereGeometry(1.28, 10, 7));
+  broadCrownSideAGeo.scale(1.1, 0.82, 1.04);
+  broadCrownSideAGeo.translate(1.25, 3.35, 0.55);
+  const broadCrownSideBGeo = trackGeo(new THREE.SphereGeometry(1.22, 10, 7));
+  broadCrownSideBGeo.scale(1.08, 0.8, 1.12);
+  broadCrownSideBGeo.translate(-1.18, 3.42, -0.58);
+
+  const broadSpots: Array<[number, number, number, number]> = [];
+  zones.forEach((zone, zi) => {
+    const target = zi === 0 ? 34 : 20;
+    for (let i = 0; i < target; i++) {
+      const s = zone.seed * 100 + i * 7.13;
+      const x = zone.x0 + hash01(s) * (zone.x1 - zone.x0);
+      const z = zone.z0 + hash01(s + 3.1) * (zone.z1 - zone.z0);
+      if (!isTallTreeAllowed(x, z)) continue;
+      broadSpots.push([x, z, 0.78 + hash01(s + 6.4) * 0.72, hash01(s + 9.2) * Math.PI * 2]);
+    }
+  });
+
+  const broadPalette = [0x3b7a2c, 0x4d8c34, 0x2f6829, 0x629639, 0x568330, 0x7a9638];
+  const bN = broadSpots.length;
+  const imBTrunk = new THREE.InstancedMesh(broadTrunkGeo, m.treeTrunk, bN);
+  const imBMain = new THREE.InstancedMesh(broadCrownMainGeo, m.foliageLush, bN);
+  const imBSideA = new THREE.InstancedMesh(broadCrownSideAGeo, m.foliageWarm, bN);
+  const imBSideB = new THREE.InstancedMesh(broadCrownSideBGeo, m.foliageDark, bN);
+
+  broadSpots.forEach(([x, z, sc, ry], i) => {
+    const y = getTerrainY(x, z) - 0.18;
+    _obj.position.set(x, y, z);
+    _obj.rotation.set(0, ry, 0);
+    _obj.scale.set(sc * (0.9 + (i % 3) * 0.1), sc * (0.92 + (i % 4) * 0.08), sc * (0.9 + (i % 3) * 0.1));
+    _obj.updateMatrix();
+    imBTrunk.setMatrixAt(i, _obj.matrix);
+    imBMain.setMatrixAt(i, _obj.matrix);
+    imBSideA.setMatrixAt(i, _obj.matrix);
+    imBSideB.setMatrixAt(i, _obj.matrix);
+    _color.setHex(broadPalette[i % broadPalette.length]);
+    imBMain.setColorAt(i, _color);
+    _color.setHex(broadPalette[(i + 2) % broadPalette.length]);
+    imBSideA.setColorAt(i, _color);
+    _color.setHex(broadPalette[(i + 4) % broadPalette.length]);
+    imBSideB.setColorAt(i, _color);
+  });
+  [imBTrunk, imBMain, imBSideA, imBSideB].forEach((im) => finalizeInstanced(im, root, false));
+
+  // -----------------------------------------------------------------------
+  // 2. WIDE UMBRELLA / ACACIA / BERINGIN TREES (2 draw calls)
+  // -----------------------------------------------------------------------
+  const acaTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.28, 3.6, 8));
+  acaTrunkGeo.translate(0, 1.75, 0);
+  const acaCapGeo = trackGeo(new THREE.SphereGeometry(2.65, 13, 8));
+  acaCapGeo.scale(1.22, 0.34, 1.15);
+  acaCapGeo.translate(0, 3.9, 0);
+
+  const acaSpots: Array<[number, number, number, number]> = [];
+  zones.forEach((zone, zi) => {
+    const target = zi === 0 ? 18 : 11;
+    for (let i = 0; i < target; i++) {
+      const s = zone.seed * 170 + i * 11.3;
+      const x = zone.x0 + hash01(s) * (zone.x1 - zone.x0);
+      const z = zone.z0 + hash01(s + 2.7) * (zone.z1 - zone.z0);
+      if (!isTallTreeAllowed(x, z)) continue;
+      acaSpots.push([x, z, 0.8 + hash01(s + 5.9) * 0.65, hash01(s + 8.3) * Math.PI * 2]);
+    }
+  });
+  const acaPalette = [0x4c7a31, 0x5d8b35, 0x6f963a, 0x3f6e2d];
+  const imATrunk = new THREE.InstancedMesh(acaTrunkGeo, m.treeTrunk, acaSpots.length);
+  const imACap = new THREE.InstancedMesh(acaCapGeo, m.foliageWarm, acaSpots.length);
+  acaSpots.forEach(([x, z, sc, ry], i) => {
+    const y = getTerrainY(x, z) - 0.18;
+    _obj.position.set(x, y, z);
+    _obj.rotation.set((hash01(i + 4) - 0.5) * 0.05, ry, (hash01(i + 9) - 0.5) * 0.05);
+    _obj.scale.set(sc, sc * (0.88 + (i % 3) * 0.12), sc);
+    _obj.updateMatrix();
+    imATrunk.setMatrixAt(i, _obj.matrix);
+    imACap.setMatrixAt(i, _obj.matrix);
+    _color.setHex(acaPalette[i % acaPalette.length]);
+    imACap.setColorAt(i, _color);
+  });
+  [imATrunk, imACap].forEach((im) => finalizeInstanced(im, root, false));
+
+  // -----------------------------------------------------------------------
+  // 3. DISTANT AUTUMN / GOLDEN-BLOSSOM ACCENT TREES (Tabebuya / Flamboyan)
+  // -----------------------------------------------------------------------
+  const blossomMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, envMapIntensity: 0.14 }));
+  const blossomSpots: Array<[number, number, number, number]> = [];
+  for (let i = 0; i < 24; i++) {
+    const zone = zones[i % zones.length];
+    const s = 900 + i * 17.7;
+    const x = zone.x0 + hash01(s) * (zone.x1 - zone.x0);
+    const z = zone.z0 + hash01(s + 4.4) * (zone.z1 - zone.z0);
+    if (!isTallTreeAllowed(x, z)) continue;
+    blossomSpots.push([x, z, 0.72 + hash01(s + 7.1) * 0.45, hash01(s + 1.9) * Math.PI * 2]);
+  }
+  const blossomPalette = [0xf2b5c4, 0xf6c95b, 0xeb8d5a, 0xe8d97c];
+  const imBlTrunk = new THREE.InstancedMesh(broadTrunkGeo, m.treeTrunk, blossomSpots.length);
+  const imBlCrown = new THREE.InstancedMesh(broadCrownMainGeo, blossomMat, blossomSpots.length);
+  blossomSpots.forEach(([x, z, sc, ry], i) => {
+    const y = getTerrainY(x, z) - 0.16;
+    _obj.position.set(x, y, z);
+    _obj.rotation.set(0, ry, 0);
+    _obj.scale.setScalar(sc);
+    _obj.updateMatrix();
+    imBlTrunk.setMatrixAt(i, _obj.matrix);
+    imBlCrown.setMatrixAt(i, _obj.matrix);
+    _color.setHex(blossomPalette[i % blossomPalette.length]);
+    imBlCrown.setColorAt(i, _color);
+  });
+  [imBlTrunk, imBlCrown].forEach((im) => finalizeInstanced(im, root, false));
+
+  // -----------------------------------------------------------------------
+  // 4. BAMBOO GROVES (Rumpun Bambu — stalks + feathery leaf crowns!)
+  // -----------------------------------------------------------------------
+  const bambooCulmMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, envMapIntensity: 0.16 }));
+  const bambooLeafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, envMapIntensity: 0.14 }));
+  const bambooCulmGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.082, 5.4, 7));
+  bambooCulmGeo.translate(0, 2.65, 0);
+  const bambooLeafGeo = trackGeo(new THREE.ConeGeometry(0.85, 2.3, 7));
+  bambooLeafGeo.scale(1.0, 1.0, 0.65);
+  bambooLeafGeo.translate(0, 5.2, 0);
+
+  const groveCenters: Array<[number, number, number]> = [
+    [-16.5, 4.5, 11],
+    [-24.0, -12.0, 14],
+    [-33.5, -24.0, 15],
+    [-34.0, 10.5, 12],
+    [29.5, -14.5, 13],
+    [35.0, -2.5, 12],
+    [36.5, 14.0, 11],
+    [20.5, -39.0, 14],
+    [-12.5, -43.5, 14],
+    [6.5, -46.0, 13],
+    [-26.5, 27.5, 11],
+    [14.5, 28.0, 11],
+    [31.5, -32.0, 12],
+    [-43.0, -4.0, 13],
+  ];
+
+  const culms: Array<[number, number, number, number, number, number]> = [];
+  groveCenters.forEach(([gx, gz, cnt], gi) => {
+    for (let k = 0; k < cnt; k++) {
+      const s = 400 + gi * 31 + k * 7.7;
+      const a = hash01(s) * Math.PI * 2;
+      const r = 0.25 + hash01(s + 2.3) * 2.15;
+      const x = gx + Math.cos(a) * r;
+      const z = gz + Math.sin(a) * r;
+      const hSc = 0.72 + hash01(s + 5.1) * 0.68;
+      const tiltX = (hash01(s + 8.1) - 0.5) * 0.16;
+      const tiltZ = (hash01(s + 11.4) - 0.5) * 0.16;
+      culms.push([x, z, hSc, a, tiltX, tiltZ]);
+    }
+  });
+
+  const culmPalette = [0x6f8f37, 0x809f42, 0x5d7d2e, 0x90a84a];
+  const leafPalette = [0x4c8a32, 0x5ea03a, 0x3f792a, 0x70ad42];
+  const imCulm = new THREE.InstancedMesh(bambooCulmGeo, bambooCulmMat, culms.length);
+  const imBLeaf = new THREE.InstancedMesh(bambooLeafGeo, bambooLeafMat, culms.length);
+  culms.forEach(([x, z, sc, ry, tx, tz], i) => {
+    const y = getTerrainY(x, z) - 0.14;
+    _obj.position.set(x, y, z);
+    _obj.rotation.set(tx, ry, tz);
+    _obj.scale.set(0.88 + (i % 3) * 0.12, sc, 0.88 + (i % 3) * 0.12);
+    _obj.updateMatrix();
+    imCulm.setMatrixAt(i, _obj.matrix);
+    imBLeaf.setMatrixAt(i, _obj.matrix);
+    _color.setHex(culmPalette[i % culmPalette.length]);
+    imCulm.setColorAt(i, _color);
+    _color.setHex(leafPalette[i % leafPalette.length]);
+    imBLeaf.setColorAt(i, _color);
+  });
+  finalizeInstanced(imCulm, root, false);
+  finalizeInstanced(imBLeaf, root, false);
+
+  // -----------------------------------------------------------------------
+  // 5. SEMAK-SEMAK (Multi-lobe Leafy Shrubs & Bushes — 2 draw calls)
+  // -----------------------------------------------------------------------
+  const shrubMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, envMapIntensity: 0.1 }));
+  const shrubMainGeo = trackGeo(new THREE.DodecahedronGeometry(0.68, 1));
+  shrubMainGeo.scale(1.22, 0.78, 1.12);
+  shrubMainGeo.translate(0, 0.36, 0);
+  const shrubSideGeo = trackGeo(new THREE.DodecahedronGeometry(0.48, 1));
+  shrubSideGeo.scale(1.15, 0.76, 1.08);
+  shrubSideGeo.translate(0.55, 0.25, 0.24);
+
+  const shrubSpots: Array<[number, number, number, number]> = [];
+  // Scattered along village edge, embankment, dikes, and around hillsides
+  for (let i = 0; i < 260; i++) {
+    const s = 1200 + i * 13.3;
+    let x: number;
+    let z: number;
+    if (i < 50) {
+      // Framing yard borders & Saung mound edges
+      const side = i % 2 === 0 ? -1 : 1;
+      x = side < 0 ? -14 + hash01(s) * 9 : 6.4 + hash01(s) * 23;
+      z = side < 0 ? -6 + hash01(s + 3) * 14 : (i % 4 < 2 ? -8.6 : 11.4) + (hash01(s + 3) - 0.5) * 1.8;
+    } else if (i < 130) {
+      // Outer field borders & mid valley ridges
+      const a = hash01(s) * Math.PI * 2;
+      const r = 28 + hash01(s + 2.2) * 34;
+      x = Math.cos(a) * r;
+      z = -12 + Math.sin(a) * r * 0.85;
+    } else {
+      // Hill slopes
+      const zone = zones[i % zones.length];
+      x = zone.x0 + hash01(s) * (zone.x1 - zone.x0);
+      z = zone.z0 + hash01(s + 4.8) * (zone.z1 - zone.z0);
+    }
+    if (!isClearForFlora(x, z, true)) continue;
+    // Don't sit in the middle of Rumah Desa house or main footpath
+    if (x > 9.4 && x < 26.8 && z > -8.6 && z < 6.4) continue;
+    shrubSpots.push([x, z, 0.62 + hash01(s + 7.2) * 1.15, hash01(s + 9.9) * Math.PI * 2]);
+  }
+
+  const shrubPalette = [0x3b762b, 0x4b8a34, 0x2f6324, 0x5c963b, 0x467930];
+  const imShrubA = new THREE.InstancedMesh(shrubMainGeo, shrubMat, shrubSpots.length);
+  const imShrubB = new THREE.InstancedMesh(shrubSideGeo, shrubMat, shrubSpots.length);
+  shrubSpots.forEach(([x, z, sc, ry], i) => {
+    const y = getTerrainY(x, z) - 0.08;
+    _obj.position.set(x, y, z);
+    _obj.rotation.set(0, ry, 0);
+    _obj.scale.setScalar(sc);
+    _obj.updateMatrix();
+    imShrubA.setMatrixAt(i, _obj.matrix);
+    imShrubB.setMatrixAt(i, _obj.matrix);
+    _color.setHex(shrubPalette[i % shrubPalette.length]);
+    imShrubA.setColorAt(i, _color);
+    _color.setHex(shrubPalette[(i + 2) % shrubPalette.length]);
+    imShrubB.setColorAt(i, _color);
+  });
+  finalizeInstanced(imShrubA, root, false);
+  finalizeInstanced(imShrubB, root, false);
+
+  // -----------------------------------------------------------------------
+  // 6. BUNGA-BUNGA (Colorful Wildflower Clusters — 2 draw calls)
+  // -----------------------------------------------------------------------
+  const stemGeo = trackGeo(new THREE.CylinderGeometry(0.014, 0.018, 0.28, 5));
+  stemGeo.translate(0, 0.14, 0);
+  const petalGeo = trackGeo(new THREE.IcosahedronGeometry(0.085, 0));
+  petalGeo.scale(1.18, 0.52, 1.18);
+  petalGeo.translate(0, 0.29, 0);
+  const stemMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3f7b2d, roughness: 0.9, envMapIntensity: 0.08 }));
+  const petalMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, envMapIntensity: 0.12 }));
+
+  const flowerSpots: Array<[number, number, number, number, number]> = [];
+  const flowerColors = [
+    0xf59e0b, // marigold
+    0xef4444, // red hibiscus
+    0xf472b6, // pink cosmos
+    0xfde047, // buttercup yellow
+    0xfafaf9, // white daisy
+    0xc084fc, // lavender
+    0xfb923c, // orange zinnia
+  ];
+
+  // Hand-curated scenic flower patches along pematang edges, Saung, yard borders, and meadows
+  const flowerBeds: Array<[number, number, number, number]> = [
+    [-1.4, 8.5, 1.1, 22],
+    [1.4, 7.2, 1.1, 22],
+    [-1.5, -2.5, 0.9, 18],
+    [1.5, -4.5, 0.9, 18],
+    [-7.5, 2.8, 2.2, 28],
+    [-11.8, -0.5, 2.0, 24],
+    [10.2, 9.2, 2.8, 36],
+    [25.6, 8.8, 2.8, 36],
+    [18.2, 10.6, 3.6, 40],
+    [12.5, -7.8, 2.4, 24],
+    [24.0, -7.8, 2.4, 24],
+    [-26.0, 6.0, 6.5, 50],
+    [-34.0, -14.0, 7.5, 55],
+    [36.0, 4.0, 6.5, 48],
+    [35.0, -20.0, 7.5, 50],
+    [-18.0, 32.0, 7.5, 48],
+    [16.0, 32.0, 7.5, 48],
+    [-4.0, -45.0, 9.0, 60],
+    [22.0, -44.0, 8.5, 52],
+  ];
+  flowerBeds.forEach(([bx, bz, rad, cnt], bi) => {
+    const bedHue = bi % flowerColors.length;
+    for (let k = 0; k < cnt; k++) {
+      const s = 2200 + bi * 53 + k * 9.7;
+      const a = hash01(s) * Math.PI * 2;
+      const r = Math.sqrt(hash01(s + 1.8)) * rad;
+      const x = bx + Math.cos(a) * r;
+      const z = bz + Math.sin(a) * r;
+      if (Math.abs(x) < 1.05 && z > -40 && z < 16) continue;
+      if (x > 10.4 && x < 25.8 && z > -7.8 && z < 5.6) continue;
+      const sc = 0.72 + hash01(s + 4.1) * 0.85;
+      const cIdx = k % 3 === 0 ? bedHue : (bedHue + (k % 3)) % flowerColors.length;
+      flowerSpots.push([x, z, sc, a, cIdx]);
+    }
+  });
+
+  const imFStem = new THREE.InstancedMesh(stemGeo, stemMat, flowerSpots.length);
+  const imFPetal = new THREE.InstancedMesh(petalGeo, petalMat, flowerSpots.length);
+  flowerSpots.forEach(([x, z, sc, ry, cIdx], i) => {
+    const y = getTerrainY(x, z) - 0.02;
+    _obj.position.set(x, y, z);
+    _obj.rotation.set((hash01(i + 5) - 0.5) * 0.18, ry, (hash01(i + 8) - 0.5) * 0.18);
+    _obj.scale.setScalar(sc);
+    _obj.updateMatrix();
+    imFStem.setMatrixAt(i, _obj.matrix);
+    imFPetal.setMatrixAt(i, _obj.matrix);
+    _color.setHex(flowerColors[cIdx]);
+    imFPetal.setColorAt(i, _color);
+  });
+  finalizeInstanced(imFStem, root, false);
+  finalizeInstanced(imFPetal, root, false);
+
+  return {
+    update: () => {
+      // Static grounded instanced flora — zero per-frame CPU overhead
+    },
+  };
+}
+
+// ===========================================================================
+// DIVERSE SCULPTED FAUNA + HUGE INSTANCED BIRD FLOCKS
+// ===========================================================================
+
+interface AnimalRig {
+  root: THREE.Group;
+  headPivot: THREE.Group;
+  tailPivot?: THREE.Group;
+  legs: THREE.Group[];
+  baseX: number;
+  baseZ: number;
+  baseY: number;
+  baseRotY: number;
+  phase: number;
+  wanderRadius: number;
+  speed: number;
+  grazeStyle: 'graze' | 'alert' | 'prowl' | 'tall';
+}
+
+function makeMat(
+  color: number,
+  roughness: number,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  envMapIntensity = 0.12,
+): THREE.MeshStandardMaterial {
+  return trackMat(new THREE.MeshStandardMaterial({ color, roughness, envMapIntensity }));
+}
+
+function addPart(
+  parent: THREE.Object3D,
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+  sx = 1,
+  sy = 1,
+  sz = 1,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.set(rx, ry, rz);
+  mesh.scale.set(sx, sy, sz);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+/** Shared quadruped leg builder pivoting at hip/shoulder */
+function buildLeg(
+  parent: THREE.Group,
+  x: number,
+  y: number,
+  z: number,
+  length: number,
+  rTop: number,
+  rBot: number,
+  coatMat: THREE.Material,
+  hoofMat: THREE.Material,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+): THREE.Group {
+  const piv = new THREE.Group();
+  piv.position.set(x, y, z);
+  parent.add(piv);
+  addPart(piv, trackGeo(new THREE.CylinderGeometry(rTop, rBot, length * 0.88, 8)), coatMat, 0, -length * 0.44, 0);
+  addPart(piv, trackGeo(new THREE.CylinderGeometry(rBot * 1.05, rBot * 1.15, length * 0.16, 8)), hoofMat, 0, -length * 0.92, 0.01);
+  return piv;
+}
+
+function createTail(
+  parent: THREE.Group,
+  x: number,
+  y: number,
+  z: number,
+  len: number,
+  r: number,
+  mat: THREE.Material,
+  tuftMat: THREE.Material | null,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  curlUp = false,
+): THREE.Group {
+  const piv = new THREE.Group();
+  piv.position.set(x, y, z);
+  parent.add(piv);
+  if (curlUp) {
+    addPart(piv, trackGeo(new THREE.CapsuleGeometry(r, len * 0.7, 3, 7)), mat, 0, len * 0.35, -len * 0.2, -0.7, 0, 0);
+  } else {
+    addPart(piv, trackGeo(new THREE.CylinderGeometry(r * 0.85, r * 0.55, len, 7)), mat, 0, -len * 0.48, -0.05, 0.18, 0, 0);
+    if (tuftMat) {
+      addPart(piv, trackGeo(new THREE.SphereGeometry(r * 2.1, 8, 6)), tuftMat, 0, -len * 0.96, -0.14, 0, 0, 0, 0.9, 1.35, 0.9);
+    }
+  }
+  return piv;
+}
+
+type SpeciesId =
+  | 'sapi'
+  | 'kerbau'
+  | 'kambing'
+  | 'domba'
+  | 'biri_biri'
+  | 'rusa'
+  | 'unta'
+  | 'singa'
+  | 'harimau'
+  | 'badak'
+  | 'beruang'
+  | 'jerapah'
+  | 'serigala'
+  | 'gajah'
+  | 'monyet';
+
+function createAnimal(
+  species: SpeciesId,
+  variant: number,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+): AnimalRig {
+  const root = new THREE.Group();
+  root.name = `Satwa_${species}`;
+  const headPivot = new THREE.Group();
+  const legs: THREE.Group[] = [];
+  let tailPivot: THREE.Group | undefined;
+  let grazeStyle: AnimalRig['grazeStyle'] = 'graze';
+
+  const darkEye = makeMat(0x16161a, 0.22, trackMat, 0.2);
+  const hoofDark = makeMat(0x28231e, 0.72, trackMat, 0.1);
+  const hornIvory = makeMat(0xc9b99b, 0.62, trackMat, 0.14);
+  const hornDark = makeMat(0x3a342e, 0.66, trackMat, 0.12);
+
+  if (species === 'sapi') {
+    const base = makeMat(variant % 2 === 0 ? 0xf2ede2 : 0x9c5b32, 0.86, trackMat);
+    const patch = makeMat(variant % 2 === 0 ? 0x26211e : 0xefe8da, 0.88, trackMat);
+    const snout = makeMat(0xd99b8e, 0.72, trackMat);
+    // Body + chest + rump
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.46, 1.05, 6, 12)), base, 0, 1.05, 0, Math.PI / 2, 0, 0, 0.96, 1.0, 0.96);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.32, 10, 8)), patch, 0.28, 1.14, 0.15, 0, 0, 0, 0.72, 0.85, 1.1);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.28, 10, 8)), patch, -0.26, 1.02, -0.35, 0, 0, 0, 0.72, 0.82, 0.95);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.16, 8, 7)), snout, 0, 0.66, -0.25, 0, 0, 0, 0.95, 0.75, 1.0); // udder
+    // Legs
+    legs.push(
+      buildLeg(root, -0.25, 0.72, 0.56, 0.72, 0.095, 0.068, base, hoofDark, trackGeo),
+      buildLeg(root, 0.25, 0.72, 0.56, 0.72, 0.095, 0.068, base, hoofDark, trackGeo),
+      buildLeg(root, -0.25, 0.72, -0.56, 0.72, 0.105, 0.07, base, hoofDark, trackGeo),
+      buildLeg(root, 0.25, 0.72, -0.56, 0.72, 0.105, 0.07, base, hoofDark, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 1.24, -0.92, 0.68, 0.028, base, patch, trackGeo);
+    // Head
+    headPivot.position.set(0, 1.18, 0.76);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.2, 0.28, 0.44, 10)), base, 0, 0.04, 0.16, Math.PI * 0.34, 0, 0);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.24, 12, 10)), base, 0, 0.14, 0.42, 0, 0, 0, 0.92, 0.95, 1.18);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.15, 10, 8)), snout, 0, 0.02, 0.66, 0, 0, 0, 1.12, 0.78, 0.9);
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.028, 8, 6)), darkEye, s * 0.16, 0.2, 0.52);
+      addPart(headPivot, trackGeo(new THREE.CapsuleGeometry(0.042, 0.16, 3, 6)), patch, s * 0.26, 0.22, 0.34, 0, 0, s * 1.18);
+      addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.036, 0.22, 7)), hornIvory, s * 0.16, 0.34, 0.34, -0.25, 0, -s * 0.62);
+    });
+  } else if (species === 'kerbau') {
+    const hide = makeMat(variant % 2 === 0 ? 0x3b3d42 : 0x4b4440, 0.9, trackMat, 0.08);
+    const mudTrim = makeMat(0x5a4c3b, 0.95, trackMat, 0.05);
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.52, 1.02, 6, 12)), hide, 0, 1.0, 0, Math.PI / 2, 0, 0, 1.08, 0.96, 1.0);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.42, 10, 8)), mudTrim, 0, 0.78, 0, 0, 0, 0, 1.12, 0.58, 1.65);
+    legs.push(
+      buildLeg(root, -0.32, 0.66, 0.52, 0.66, 0.12, 0.09, hide, hoofDark, trackGeo),
+      buildLeg(root, 0.32, 0.66, 0.52, 0.66, 0.12, 0.09, hide, hoofDark, trackGeo),
+      buildLeg(root, -0.32, 0.66, -0.54, 0.66, 0.13, 0.092, hide, hoofDark, trackGeo),
+      buildLeg(root, 0.32, 0.66, -0.54, 0.66, 0.13, 0.092, hide, hoofDark, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 1.18, -0.94, 0.62, 0.032, hide, hornDark, trackGeo);
+    headPivot.position.set(0, 1.1, 0.76);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.24, 0.33, 0.42, 10)), hide, 0, 0.02, 0.15, Math.PI * 0.38, 0, 0);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.27, 12, 10)), hide, 0, 0.06, 0.42, 0, 0, 0, 0.96, 0.88, 1.24);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.18, 10, 8)), hornDark, 0, -0.04, 0.68, 0, 0, 0, 1.15, 0.74, 0.82);
+    // Iconic wide swept crescent buffalo horns
+    ([-1, 1] as const).forEach((s) => {
+      const hCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.14, 0.2, 0.3),
+        new THREE.Vector3(s * 0.48, 0.26, 0.18),
+        new THREE.Vector3(s * 0.64, 0.42, -0.02),
+        new THREE.Vector3(s * 0.48, 0.56, -0.14),
+      ]);
+      addPart(headPivot, trackGeo(new THREE.TubeGeometry(hCurve, 12, 0.052, 8, false)), hornDark);
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.03, 7, 6)), darkEye, s * 0.18, 0.12, 0.54);
+      addPart(headPivot, trackGeo(new THREE.CapsuleGeometry(0.04, 0.16, 3, 6)), hide, s * 0.28, 0.08, 0.28, 0, 0, s * 1.25);
+    });
+  } else if (species === 'kambing') {
+    const coat = makeMat(variant % 2 === 0 ? 0xf2e9dc : 0x7a5438, 0.88, trackMat);
+    const accent = makeMat(variant % 2 === 0 ? 0x5c3f2b : 0x3b2a20, 0.9, trackMat);
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.24, 0.52, 5, 10)), coat, 0, 0.64, 0, Math.PI / 2, 0, 0, 0.92, 1.0, 0.98);
+    legs.push(
+      buildLeg(root, -0.14, 0.48, 0.28, 0.48, 0.048, 0.032, coat, hoofDark, trackGeo),
+      buildLeg(root, 0.14, 0.48, 0.28, 0.48, 0.048, 0.032, coat, hoofDark, trackGeo),
+      buildLeg(root, -0.14, 0.48, -0.28, 0.48, 0.054, 0.034, coat, hoofDark, trackGeo),
+      buildLeg(root, 0.14, 0.48, -0.28, 0.48, 0.054, 0.034, coat, hoofDark, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 0.74, -0.44, 0.22, 0.028, accent, null, trackGeo, true);
+    headPivot.position.set(0, 0.72, 0.36);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.095, 0.14, 0.32, 8)), coat, 0, 0.14, 0.1, 0.42, 0, 0);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.135, 10, 8)), coat, 0, 0.28, 0.22, 0, 0, 0, 0.88, 0.92, 1.28);
+    addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.032, 0.14, 6)), accent, 0, 0.14, 0.34, Math.PI, 0, 0); // beard
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.02, 6, 6)), darkEye, s * 0.09, 0.32, 0.28);
+      addPart(headPivot, trackGeo(new THREE.CapsuleGeometry(0.024, 0.11, 2, 5)), accent, s * 0.15, 0.3, 0.16, 0, 0, s * 1.15);
+      addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.026, 0.2, 6)), hornDark, s * 0.06, 0.44, 0.15, -0.58, 0, -s * 0.22);
+    });
+  } else if (species === 'domba') {
+    const wool = makeMat(variant % 2 === 0 ? 0xf6f1e6 : 0xe9e1cf, 0.96, trackMat, 0.08);
+    const face = makeMat(0x2d2926, 0.84, trackMat);
+    // Fluffy overlapping wool cloud torso
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.36, 12, 10)), wool, 0, 0.68, 0, 0, 0, 0, 1.05, 0.92, 1.32);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.28, 10, 8)), wool, -0.2, 0.72, 0.12);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.28, 10, 8)), wool, 0.2, 0.7, -0.1);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.26, 10, 8)), wool, 0, 0.84, -0.04, 0, 0, 0, 1.08, 0.74, 1.25);
+    legs.push(
+      buildLeg(root, -0.16, 0.48, 0.26, 0.48, 0.048, 0.036, face, hoofDark, trackGeo),
+      buildLeg(root, 0.16, 0.48, 0.26, 0.48, 0.048, 0.036, face, hoofDark, trackGeo),
+      buildLeg(root, -0.16, 0.48, -0.26, 0.48, 0.052, 0.036, face, hoofDark, trackGeo),
+      buildLeg(root, 0.16, 0.48, -0.26, 0.48, 0.052, 0.036, face, hoofDark, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 0.72, -0.46, 0.22, 0.068, wool, null, trackGeo);
+    headPivot.position.set(0, 0.74, 0.38);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), face, 0, 0.14, 0.18, 0, 0, 0, 0.88, 0.92, 1.28);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.12, 9, 8)), wool, 0, 0.26, 0.12, 0, 0, 0, 1.12, 0.7, 1.05); // top fluff
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.02, 6, 6)), darkEye, s * 0.088, 0.17, 0.26);
+      addPart(headPivot, trackGeo(new THREE.CapsuleGeometry(0.025, 0.1, 2, 5)), face, s * 0.15, 0.16, 0.12, 0, 0, s * 1.25);
+    });
+  } else if (species === 'biri_biri') {
+    // Stocky golden-cream ram (biri-biri) with iconic spiral curled horns!
+    const fleece = makeMat(variant % 2 === 0 ? 0xe8dcc2 : 0xd9cab0, 0.96, trackMat, 0.08);
+    const muzzle = makeMat(0x5b4b3c, 0.86, trackMat);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.42, 12, 10)), fleece, 0, 0.72, 0, 0, 0, 0, 1.1, 0.96, 1.38);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.32, 10, 8)), fleece, 0, 0.82, 0.34, 0, 0, 0, 1.08, 0.92, 0.92); // thick wool collar
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.3, 10, 8)), fleece, -0.24, 0.74, -0.14);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.3, 10, 8)), fleece, 0.24, 0.74, -0.14);
+    legs.push(
+      buildLeg(root, -0.18, 0.5, 0.3, 0.5, 0.056, 0.04, muzzle, hoofDark, trackGeo),
+      buildLeg(root, 0.18, 0.5, 0.3, 0.5, 0.056, 0.04, muzzle, hoofDark, trackGeo),
+      buildLeg(root, -0.18, 0.5, -0.3, 0.5, 0.06, 0.04, muzzle, hoofDark, trackGeo),
+      buildLeg(root, 0.18, 0.5, -0.3, 0.5, 0.06, 0.04, muzzle, hoofDark, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 0.74, -0.54, 0.24, 0.075, fleece, null, trackGeo);
+    headPivot.position.set(0, 0.82, 0.48);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.16, 10, 8)), muzzle, 0, 0.14, 0.18, 0, 0, 0, 0.9, 0.92, 1.28);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.14, 9, 8)), fleece, 0, 0.28, 0.1, 0, 0, 0, 1.15, 0.75, 1.0);
+    // Bold spiral ram horns
+    ([-1, 1] as const).forEach((s) => {
+      const curl = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.08, 0.26, 0.12),
+        new THREE.Vector3(s * 0.22, 0.32, 0.02),
+        new THREE.Vector3(s * 0.28, 0.16, -0.02),
+        new THREE.Vector3(s * 0.26, 0.06, 0.14),
+      ]);
+      addPart(headPivot, trackGeo(new THREE.TubeGeometry(curl, 12, 0.042, 7, false)), hornIvory);
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.022, 6, 6)), darkEye, s * 0.1, 0.18, 0.28);
+    });
+  } else if (species === 'rusa') {
+    grazeStyle = 'alert';
+    const fawn = makeMat(variant % 2 === 0 ? 0xa36c3e : 0x8d5b34, 0.84, trackMat);
+    const belly = makeMat(0xefe4d0, 0.88, trackMat);
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.28, 0.82, 6, 12)), fawn, 0, 0.98, 0, Math.PI / 2, 0, 0, 0.86, 0.94, 0.98);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.2, 8, 7)), belly, 0, 0.95, -0.58, 0, 0, 0, 0.9, 0.82, 0.6); // white rump
+    legs.push(
+      buildLeg(root, -0.15, 0.84, 0.42, 0.84, 0.052, 0.03, fawn, hoofDark, trackGeo),
+      buildLeg(root, 0.15, 0.84, 0.42, 0.84, 0.052, 0.03, fawn, hoofDark, trackGeo),
+      buildLeg(root, -0.16, 0.84, -0.44, 0.84, 0.06, 0.032, fawn, hoofDark, trackGeo),
+      buildLeg(root, 0.16, 0.84, -0.44, 0.84, 0.06, 0.032, fawn, hoofDark, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 1.08, -0.64, 0.2, 0.034, belly, null, trackGeo, true);
+    headPivot.position.set(0, 1.08, 0.48);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.095, 0.15, 0.56, 9)), fawn, 0, 0.28, 0.1, 0.24, 0, 0);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), fawn, 0, 0.56, 0.26, 0, 0, 0, 0.85, 0.88, 1.38);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.05, 7, 6)), darkEye, 0, 0.54, 0.44);
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.022, 6, 6)), darkEye, s * 0.095, 0.6, 0.3);
+      addPart(headPivot, trackGeo(new THREE.CapsuleGeometry(0.028, 0.14, 2, 5)), fawn, s * 0.15, 0.68, 0.16, -0.2, 0, s * 0.85);
+      // Branching antlers on stags (variant 0, 2)
+      if (variant % 2 === 0) {
+        addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.014, 0.024, 0.44, 6)), hornIvory, s * 0.11, 0.84, 0.14, -0.22, 0, -s * 0.36);
+        addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.01, 0.016, 0.22, 5)), hornIvory, s * 0.2, 0.92, 0.2, 0.35, 0, -s * 0.72);
+        addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.01, 0.014, 0.2, 5)), hornIvory, s * 0.18, 0.98, 0.08, -0.45, 0, -s * 0.18);
+      }
+    });
+  } else if (species === 'unta') {
+    grazeStyle = 'tall';
+    const sand = makeMat(variant % 2 === 0 ? 0xc9a06b : 0xb88b58, 0.9, trackMat);
+    const darkFur = makeMat(0x82603c, 0.92, trackMat);
+    // Tall camel torso + twin curved humps
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.42, 1.08, 6, 12)), sand, 0, 1.56, 0, Math.PI / 2, 0, 0, 0.88, 1.0, 1.0);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.32, 11, 9)), darkFur, 0, 2.02, 0.28, 0, 0, 0, 0.85, 1.15, 0.95); // front hump
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.3, 11, 9)), darkFur, 0, 1.98, -0.34, 0, 0, 0, 0.85, 1.1, 0.95); // rear hump
+    legs.push(
+      buildLeg(root, -0.24, 1.32, 0.54, 1.32, 0.088, 0.056, sand, hoofDark, trackGeo),
+      buildLeg(root, 0.24, 1.32, 0.54, 1.32, 0.088, 0.056, sand, hoofDark, trackGeo),
+      buildLeg(root, -0.24, 1.32, -0.58, 1.32, 0.092, 0.058, sand, hoofDark, trackGeo),
+      buildLeg(root, 0.24, 1.32, -0.58, 1.32, 0.092, 0.058, sand, hoofDark, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 1.58, -0.92, 0.58, 0.028, sand, darkFur, trackGeo);
+    headPivot.position.set(0, 1.62, 0.72);
+    root.add(headPivot);
+    const neckCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, -0.18, 0.34),
+      new THREE.Vector3(0, 0.42, 0.62),
+      new THREE.Vector3(0, 0.78, 0.68),
+    ]);
+    addPart(headPivot, trackGeo(new THREE.TubeGeometry(neckCurve, 12, 0.14, 9, false)), sand);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.18, 10, 8)), sand, 0, 0.84, 0.82, 0, 0, 0, 0.82, 0.84, 1.48);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.11, 8, 7)), darkFur, 0, 0.8, 1.06, 0, 0, 0, 0.9, 0.8, 0.95);
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.026, 6, 6)), darkEye, s * 0.12, 0.9, 0.88);
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.045, 7, 6)), darkFur, s * 0.12, 0.98, 0.72);
+    });
+  } else if (species === 'singa') {
+    grazeStyle = 'prowl';
+    const tawny = makeMat(0xc9964e, 0.84, trackMat);
+    const mane = makeMat(variant === 0 ? 0x5c3618 : 0x7a4a1e, 0.94, trackMat, 0.08);
+    const cream = makeMat(0xe8d7b2, 0.86, trackMat);
+    const isMale = variant % 2 === 0;
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.32, 0.92, 6, 12)), tawny, 0, 0.76, 0, Math.PI / 2, 0, 0, 0.92, 0.96, 1.0);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.24, 10, 8)), cream, 0, 0.62, 0.04, 0, 0, 0, 0.86, 0.56, 1.5);
+    legs.push(
+      buildLeg(root, -0.2, 0.58, 0.44, 0.58, 0.086, 0.068, tawny, tawny, trackGeo),
+      buildLeg(root, 0.2, 0.58, 0.44, 0.58, 0.086, 0.068, tawny, tawny, trackGeo),
+      buildLeg(root, -0.2, 0.58, -0.46, 0.58, 0.095, 0.07, tawny, tawny, trackGeo),
+      buildLeg(root, 0.2, 0.58, -0.46, 0.58, 0.095, 0.07, tawny, tawny, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 0.84, -0.76, 0.68, 0.024, tawny, mane, trackGeo);
+    headPivot.position.set(0, 0.88, 0.56);
+    root.add(headPivot);
+    if (isMale) {
+      addPart(headPivot, trackGeo(new THREE.DodecahedronGeometry(0.34, 1)), mane, 0, 0.14, 0.18, 0, 0, 0, 1.02, 1.06, 0.95);
+    }
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.2, 12, 10)), tawny, 0, 0.16, 0.36, 0, 0, 0, 0.98, 0.94, 1.08);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.11, 9, 8)), cream, 0, 0.1, 0.54, 0, 0, 0, 1.05, 0.78, 0.95);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.042, 7, 6)), darkEye, 0, 0.15, 0.63);
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.026, 6, 6)), darkEye, s * 0.11, 0.22, 0.48);
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.055, 7, 6)), tawny, s * 0.16, 0.32, 0.28);
+    });
+  } else if (species === 'harimau') {
+    grazeStyle = 'prowl';
+    const orange = makeMat(0xd47626, 0.84, trackMat);
+    const stripe = makeMat(0x1f1c19, 0.9, trackMat);
+    const white = makeMat(0xf4efe4, 0.86, trackMat);
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.31, 0.96, 6, 12)), orange, 0, 0.74, 0, Math.PI / 2, 0, 0, 0.92, 0.94, 1.0);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.23, 10, 8)), white, 0, 0.58, 0.04, 0, 0, 0, 0.85, 0.55, 1.55);
+    // Bold signature tiger stripes wrapping torso
+    [-0.4, -0.2, 0.0, 0.2, 0.4].forEach((sz) => {
+      addPart(root, trackGeo(new THREE.TorusGeometry(0.29, 0.028, 6, 14, Math.PI * 1.15)), stripe, 0, 0.76, sz, 0, 0, -Math.PI * 0.08);
+    });
+    legs.push(
+      buildLeg(root, -0.2, 0.56, 0.46, 0.56, 0.086, 0.068, orange, white, trackGeo),
+      buildLeg(root, 0.2, 0.56, 0.46, 0.56, 0.086, 0.068, orange, white, trackGeo),
+      buildLeg(root, -0.2, 0.56, -0.48, 0.56, 0.095, 0.072, orange, white, trackGeo),
+      buildLeg(root, 0.2, 0.56, -0.48, 0.56, 0.095, 0.072, orange, white, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 0.8, -0.78, 0.72, 0.028, orange, stripe, trackGeo);
+    headPivot.position.set(0, 0.84, 0.58);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.21, 12, 10)), orange, 0, 0.14, 0.28, 0, 0, 0, 1.04, 0.92, 1.06);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.11, 9, 8)), white, 0, 0.08, 0.46, 0, 0, 0, 1.1, 0.76, 0.9);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.04, 7, 6)), darkEye, 0, 0.13, 0.55);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.04, 7, 6)), stripe, 0, 0.26, 0.42, 0, 0, 0, 1.6, 0.45, 0.4); // forehead stripe
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.026, 6, 6)), darkEye, s * 0.11, 0.19, 0.42);
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.056, 7, 6)), orange, s * 0.16, 0.3, 0.22);
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.032, 6, 5)), white, s * 0.16, 0.3, 0.18);
+    });
+  } else if (species === 'badak') {
+    const slate = makeMat(0x5d6166, 0.9, trackMat, 0.09);
+    const fold = makeMat(0x474a4f, 0.94, trackMat, 0.06);
+    // Massive barrel armored body + shoulder/hip plates
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.6, 1.15, 7, 14)), slate, 0, 0.98, 0, Math.PI / 2, 0, 0, 1.06, 1.02, 0.96);
+    addPart(root, trackGeo(new THREE.TorusGeometry(0.58, 0.06, 7, 16)), fold, 0, 1.0, 0.35);
+    addPart(root, trackGeo(new THREE.TorusGeometry(0.56, 0.06, 7, 16)), fold, 0, 0.98, -0.35);
+    legs.push(
+      buildLeg(root, -0.36, 0.64, 0.54, 0.64, 0.16, 0.135, slate, hornDark, trackGeo),
+      buildLeg(root, 0.36, 0.64, 0.54, 0.64, 0.16, 0.135, slate, hornDark, trackGeo),
+      buildLeg(root, -0.36, 0.64, -0.56, 0.64, 0.17, 0.14, slate, hornDark, trackGeo),
+      buildLeg(root, 0.36, 0.64, -0.56, 0.64, 0.17, 0.14, slate, hornDark, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 1.06, -1.04, 0.42, 0.032, slate, hornDark, trackGeo);
+    headPivot.position.set(0, 0.96, 0.84);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.24, 0.42, 0.72, 10)), slate, 0, 0.04, 0.32, Math.PI * 0.48, 0, 0);
+    // Iconic dual curved rhino horns!
+    addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.088, 0.42, 8)), hornIvory, 0, 0.28, 0.66, 0.28, 0, 0);
+    addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.062, 0.22, 8)), hornIvory, 0, 0.24, 0.44, 0.12, 0, 0);
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.03, 6, 6)), darkEye, s * 0.22, 0.14, 0.32);
+      addPart(headPivot, trackGeo(new THREE.CapsuleGeometry(0.055, 0.14, 3, 6)), fold, s * 0.26, 0.32, 0.1, -0.25, 0, -s * 0.45);
+    });
+  } else if (species === 'beruang') {
+    grazeStyle = 'prowl';
+    const fur = makeMat(variant % 2 === 0 ? 0x4f3524 : 0x3b281c, 0.92, trackMat, 0.08);
+    const muzzle = makeMat(0x8a6443, 0.86, trackMat);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.48, 13, 10)), fur, 0, 0.86, 0, 0, 0, 0, 0.98, 0.92, 1.38);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.36, 11, 9)), fur, 0, 0.96, 0.32); // shoulder hump
+    legs.push(
+      buildLeg(root, -0.28, 0.56, 0.42, 0.56, 0.135, 0.11, fur, darkEye, trackGeo),
+      buildLeg(root, 0.28, 0.56, 0.42, 0.56, 0.135, 0.11, fur, darkEye, trackGeo),
+      buildLeg(root, -0.28, 0.56, -0.44, 0.56, 0.145, 0.115, fur, darkEye, trackGeo),
+      buildLeg(root, 0.28, 0.56, -0.44, 0.56, 0.145, 0.115, fur, darkEye, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 0.88, -0.68, 0.16, 0.068, fur, null, trackGeo);
+    headPivot.position.set(0, 0.98, 0.58);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.24, 12, 10)), fur, 0, 0.14, 0.24, 0, 0, 0, 1.04, 0.94, 1.06);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.115, 9, 8)), muzzle, 0, 0.08, 0.44, 0, 0, 0, 1.02, 0.84, 1.12);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.044, 7, 6)), darkEye, 0, 0.12, 0.55);
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.025, 6, 6)), darkEye, s * 0.12, 0.2, 0.4);
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.072, 8, 7)), fur, s * 0.18, 0.34, 0.18); // round bear ears
+    });
+  } else if (species === 'serigala') {
+    grazeStyle = 'prowl';
+    const wolfCoat = makeMat(variant % 2 === 0 ? 0x6b7076 : 0x4b4f54, 0.9, trackMat, 0.08);
+    const wolfLight = makeMat(0xcfd4d8, 0.88, trackMat);
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.24, 0.78, 5, 11)), wolfCoat, 0, 0.68, 0, Math.PI / 2, 0, 0, 0.86, 0.94, 0.98);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.22, 9, 8)), wolfLight, 0, 0.56, 0.06, 0, 0, 0, 0.78, 0.56, 1.48);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.24, 9, 8)), wolfCoat, 0, 0.78, 0.34, 0, 0, 0, 0.92, 0.92, 0.9); // ruff
+    legs.push(
+      buildLeg(root, -0.15, 0.56, 0.38, 0.56, 0.06, 0.038, wolfCoat, hoofDark, trackGeo),
+      buildLeg(root, 0.15, 0.56, 0.38, 0.56, 0.06, 0.038, wolfCoat, hoofDark, trackGeo),
+      buildLeg(root, -0.15, 0.56, -0.4, 0.56, 0.068, 0.04, wolfCoat, hoofDark, trackGeo),
+      buildLeg(root, 0.15, 0.56, -0.4, 0.56, 0.068, 0.04, wolfCoat, hoofDark, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 0.74, -0.62, 0.56, 0.056, wolfCoat, wolfLight, trackGeo); // bushy wolf tail
+    headPivot.position.set(0, 0.82, 0.48);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.165, 10, 8)), wolfCoat, 0, 0.12, 0.22, 0, 0, 0, 0.96, 0.9, 1.12);
+    addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.052, 0.095, 0.24, 8)), wolfLight, 0, 0.07, 0.4, Math.PI * 0.46, 0, 0);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.032, 6, 6)), darkEye, 0, 0.08, 0.52);
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.022, 6, 6)), darkEye, s * 0.088, 0.17, 0.34);
+      addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.05, 0.16, 6)), wolfCoat, s * 0.11, 0.28, 0.16, -0.08, 0, -s * 0.18); // pointed ears
+    });
+  } else if (species === 'gajah') {
+    grazeStyle = 'tall';
+    const hide = makeMat(variant % 2 === 0 ? 0x6f7378 : 0x5d6166, 0.92, trackMat, 0.08);
+    const earInner = makeMat(0x887d7a, 0.9, trackMat, 0.08);
+    // Massive elephant torso + domed back
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.86, 1.38, 7, 14)), hide, 0, 1.54, 0, Math.PI / 2, 0, 0, 1.0, 1.06, 0.96);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.66, 11, 9)), hide, 0, 1.98, 0.18, 0, 0, 0, 1.0, 0.72, 1.25);
+    legs.push(
+      buildLeg(root, -0.46, 1.12, 0.68, 1.12, 0.24, 0.21, hide, hornIvory, trackGeo),
+      buildLeg(root, 0.46, 1.12, 0.68, 1.12, 0.24, 0.21, hide, hornIvory, trackGeo),
+      buildLeg(root, -0.46, 1.12, -0.72, 1.12, 0.25, 0.22, hide, hornIvory, trackGeo),
+      buildLeg(root, 0.46, 1.12, -0.72, 1.12, 0.25, 0.22, hide, hornIvory, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 1.62, -1.42, 0.85, 0.036, hide, hornDark, trackGeo);
+    headPivot.position.set(0, 1.78, 1.02);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.56, 12, 10)), hide, 0, 0.14, 0.26, 0, 0, 0, 1.02, 1.04, 1.04);
+    // Long curved swinging elephant trunk
+    const trunkCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.06, 0.68),
+      new THREE.Vector3(0, -0.34, 0.96),
+      new THREE.Vector3(0, -0.94, 0.92),
+      new THREE.Vector3(0, -1.24, 1.12),
+    ]);
+    addPart(headPivot, trackGeo(new THREE.TubeGeometry(trunkCurve, 14, 0.145, 9, false)), hide);
+    // Iconic wide flapping ears & curved ivory tusks
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.48, 10, 8)), hide, s * 0.64, 0.16, 0.08, 0.08, s * 0.28, 0, 0.18, 1.18, 0.92);
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.36, 8, 7)), earInner, s * 0.62, 0.16, 0.14, 0.08, s * 0.28, 0, 0.12, 1.04, 0.78);
+      const tuskCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.26, -0.1, 0.64),
+        new THREE.Vector3(s * 0.34, -0.26, 0.98),
+        new THREE.Vector3(s * 0.3, -0.04, 1.32),
+      ]);
+      addPart(headPivot, trackGeo(new THREE.TubeGeometry(tuskCurve, 10, 0.056, 7, false)), hornIvory);
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.042, 7, 6)), darkEye, s * 0.36, 0.26, 0.68);
+    });
+  } else if (species === 'monyet') {
+    grazeStyle = 'alert';
+    const fur = makeMat(variant % 2 === 0 ? 0x7b5535 : 0x5f422b, 0.88, trackMat, 0.08);
+    const face = makeMat(0xc99f78, 0.8, trackMat, 0.1);
+    // Agile crouching monkey body
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.18, 0.34, 5, 10)), fur, 0, 0.44, 0, 0.92, 0, 0, 0.92, 1.0, 0.95);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.14, 8, 7)), face, 0, 0.42, 0.1, 0, 0, 0, 0.85, 0.9, 0.65);
+    legs.push(
+      buildLeg(root, -0.11, 0.36, 0.18, 0.36, 0.045, 0.032, fur, face, trackGeo),
+      buildLeg(root, 0.11, 0.36, 0.18, 0.36, 0.045, 0.032, fur, face, trackGeo),
+      buildLeg(root, -0.12, 0.34, -0.18, 0.34, 0.05, 0.034, fur, face, trackGeo),
+      buildLeg(root, 0.12, 0.34, -0.18, 0.34, 0.05, 0.034, fur, face, trackGeo),
+    );
+    // Long curled monkey tail sweeping upward
+    const tailPiv = new THREE.Group();
+    tailPiv.position.set(0, 0.4, -0.26);
+    root.add(tailPiv);
+    const mTailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0.18, -0.22),
+      new THREE.Vector3(0, 0.44, -0.18),
+      new THREE.Vector3(0, 0.56, -0.02),
+    ]);
+    addPart(tailPiv, trackGeo(new THREE.TubeGeometry(mTailCurve, 12, 0.026, 7, false)), fur);
+    tailPivot = tailPiv;
+    headPivot.position.set(0, 0.58, 0.24);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), fur, 0, 0.1, 0.06, 0, 0, 0, 1.0, 0.96, 1.0);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.105, 9, 8)), face, 0, 0.07, 0.14, 0, 0, 0, 0.92, 0.84, 0.72);
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.02, 6, 6)), darkEye, s * 0.048, 0.1, 0.2);
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.048, 7, 6)), face, s * 0.145, 0.1, 0.04, 0, 0, 0, 0.5, 1.0, 0.8); // cute round monkey ears
+    });
+  } else {
+    // Jerapah (Giraffe) — iconic tall neck & spotted coat!
+    grazeStyle = 'tall';
+    const gold = makeMat(0xdfb259, 0.86, trackMat);
+    const spot = makeMat(0x7c4c24, 0.88, trackMat);
+    addPart(root, trackGeo(new THREE.CapsuleGeometry(0.42, 0.92, 6, 12)), gold, 0, 1.98, 0, Math.PI / 2, 0, 0, 0.88, 0.98, 1.0);
+    // Scattered giraffe spots along torso
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.18, 8, 6)), spot, 0.32, 2.04, 0.12, 0, 0, 0, 0.35, 1.0, 1.1);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.16, 8, 6)), spot, -0.32, 1.92, -0.24, 0, 0, 0, 0.35, 1.0, 1.1);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.15, 8, 6)), spot, 0.3, 1.9, -0.32, 0, 0, 0, 0.35, 0.9, 1.0);
+    legs.push(
+      buildLeg(root, -0.24, 1.72, 0.46, 1.72, 0.088, 0.052, gold, hoofDark, trackGeo),
+      buildLeg(root, 0.24, 1.72, 0.46, 1.72, 0.088, 0.052, gold, hoofDark, trackGeo),
+      buildLeg(root, -0.24, 1.62, -0.46, 1.62, 0.095, 0.054, gold, hoofDark, trackGeo),
+      buildLeg(root, 0.24, 1.62, -0.46, 1.62, 0.095, 0.054, gold, hoofDark, trackGeo),
+    );
+    tailPivot = createTail(root, 0, 1.92, -0.78, 0.68, 0.024, gold, spot, trackGeo);
+    headPivot.position.set(0, 2.18, 0.56);
+    root.add(headPivot);
+    addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.12, 0.22, 2.15, 9)), gold, 0, 1.04, 0.36, 0.32, 0, 0);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.12, 7, 6)), spot, 0.14, 0.85, 0.28, 0, 0, 0, 0.45, 1.1, 1.1);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.11, 7, 6)), spot, -0.12, 1.45, 0.48, 0, 0, 0, 0.45, 1.0, 1.0);
+    addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.16, 10, 8)), gold, 0, 2.1, 0.82, 0, 0, 0, 0.82, 0.84, 1.42);
+    ([-1, 1] as const).forEach((s) => {
+      addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.025, 6, 6)), darkEye, s * 0.1, 2.16, 0.88);
+      addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.018, 0.024, 0.18, 6)), spot, s * 0.06, 2.28, 0.72, -0.15, 0, 0); // ossicones
+      addPart(headPivot, trackGeo(new THREE.CapsuleGeometry(0.032, 0.14, 2, 5)), gold, s * 0.16, 2.18, 0.68, 0, 0, s * 1.15);
+    });
+  }
+
+  return {
+    root,
+    headPivot,
+    tailPivot,
+    legs,
+    baseX: 0,
+    baseZ: 0,
+    baseY: 0,
+    baseRotY: 0,
+    phase: 0,
+    wanderRadius: 0,
+    speed: 0,
+    grazeStyle,
+  };
+}
+
+/**
+ * SPECIES-DISTINCT INSTANCED BIRD FLOCKS (148 soaring birds total = 9 draw calls!):
+ *   1. Pipit   — 64 tiny warm-brown sparrows darting swiftly low across rice fields
+ *   2. Merpati — 40 graceful white & slate-blue doves gliding mid-altitude around village
+ *   3. Elang   — 14 majestic wide-winged brown-gold eagles circling high above hills
+ *   4. Mixed   — 30 extra soaring horizon birds completing a super lively sky!
+ */
+interface BirdSpec {
+  cx: number;
+  cz: number;
+  rx: number;
+  rz: number;
+  baseY: number;
+  speed: number;
+  phase: number;
+  flapFreq: number;
+  scale: number;
+  dir: number;
+  bobAmp: number;
+}
+
+function createInstancedBirdSpecies(
+  parent: THREE.Object3D,
+  name: string,
+  count: number,
+  bodyRadius: number,
+  bodyLen: number,
+  wingSpan: number,
+  wingChord: number,
+  palette: number[],
+  specs: BirdSpec[],
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+): (elapsed: number) => void {
+  const bodyGeo = trackGeo(new THREE.ConeGeometry(bodyRadius, bodyLen, 6));
+  bodyGeo.rotateX(Math.PI / 2);
+
+  const makeWingGeo = (side: number) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, wingChord * 0.55);
+    sh.quadraticCurveTo(side * wingSpan * 0.48, wingChord * 0.85, side * wingSpan, -wingChord * 0.12);
+    sh.quadraticCurveTo(side * wingSpan * 0.62, -wingChord * 0.72, side * wingSpan * 0.22, -wingChord * 0.44);
+    sh.closePath();
+    const g = trackGeo(new THREE.ShapeGeometry(sh, 5));
+    g.rotateX(-Math.PI / 2);
+    return g;
+  };
+
+  const bodyMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, envMapIntensity: 0.12 }));
+  const wingMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, side: THREE.DoubleSide, envMapIntensity: 0.12 }),
+  );
+
+  const imBody = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
+  const imWingL = new THREE.InstancedMesh(makeWingGeo(-1), wingMat, count);
+  const imWingR = new THREE.InstancedMesh(makeWingGeo(1), wingMat, count);
+  imBody.name = `Burung_${name}_Body`;
+
+  for (let i = 0; i < count; i++) {
+    _color.setHex(palette[i % palette.length]);
+    imBody.setColorAt(i, _color);
+    imWingL.setColorAt(i, _color);
+    imWingR.setColorAt(i, _color);
+  }
+
+  [imBody, imWingL, imWingR].forEach((im) => {
+    im.castShadow = false;
+    im.receiveShadow = false;
+    im.frustumCulled = false;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    parent.add(im);
+  });
+
+  const update = (elapsed: number) => {
+    for (let i = 0; i < count; i++) {
+      const f = specs[i];
+      const a = elapsed * f.speed + f.phase;
+      const x = f.cx + Math.cos(a) * f.rx;
+      const z = f.cz + Math.sin(a * 0.92) * f.rz;
+      const y = f.baseY + Math.sin(elapsed * 1.15 + f.phase) * f.bobAmp;
+      const na = a + f.dir * 0.06;
+      const nx = f.cx + Math.cos(na) * f.rx;
+      const nz = f.cz + Math.sin(na * 0.92) * f.rz;
+      const yaw = Math.atan2(nx - x, nz - z);
+      const bank = Math.sin(a) * 0.25 * f.dir;
+
+      _obj.position.set(x, y, z);
+      _obj.rotation.order = 'YXZ';
+      _obj.rotation.set(0, yaw, bank);
+      _obj.scale.setScalar(f.scale);
+      _obj.updateMatrix();
+      imBody.setMatrixAt(i, _obj.matrix);
+
+      const glide = name === 'Elang'
+        ? 0.22 + 0.35 * Math.max(0, Math.sin(elapsed * 0.42 + f.phase))
+        : 0.48 + 0.52 * Math.sin(elapsed * 0.8 + f.phase);
+      const flap = Math.sin(elapsed * f.flapFreq + f.phase) * 0.72 * glide + (name === 'Elang' ? 0.06 : 0.1);
+
+      _wingObj.position.set(x, y + 0.015 * f.scale, z);
+      _wingObj.rotation.order = 'YXZ';
+      _wingObj.rotation.set(0, yaw, bank + flap);
+      _wingObj.scale.setScalar(f.scale);
+      _wingObj.updateMatrix();
+      imWingL.setMatrixAt(i, _wingObj.matrix);
+
+      _wingObj.rotation.set(0, yaw, bank - flap);
+      _wingObj.updateMatrix();
+      imWingR.setMatrixAt(i, _wingObj.matrix);
+    }
+    imBody.instanceMatrix.needsUpdate = true;
+    imWingL.instanceMatrix.needsUpdate = true;
+    imWingR.instanceMatrix.needsUpdate = true;
+  };
+  update(0);
+  return update;
+}
+
+function buildMassiveInstancedBirds(
+  parent: THREE.Object3D,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+): FloraFaunaAnimator {
+  // 1. PIPIT (64 small fast brown rice-field sparrows swarming close above paddies!)
+  const pipitSpecs: BirdSpec[] = [];
+  for (let i = 0; i < 64; i++) {
+    const s = 3100 + i * 17.3;
+    const sub = i % 3;
+    pipitSpecs.push({
+      cx: sub === 0 ? -12 : sub === 1 ? 2 : -18,
+      cz: sub === 0 ? -16 : sub === 1 ? -28 : 4,
+      rx: 10 + hash01(s) * 14,
+      rz: 8 + hash01(s + 2.1) * 10,
+      baseY: 3.4 + hash01(s + 4.2) * 3.6,
+      speed: (0.36 + hash01(s + 6.4) * 0.24) * (i % 2 === 0 ? 1 : -1),
+      phase: hash01(s + 8.6) * Math.PI * 2,
+      flapFreq: 10.5 + hash01(s + 10.1) * 3.5,
+      scale: 0.72 + hash01(s + 12.2) * 0.45,
+      dir: i % 2 === 0 ? 1 : -1,
+      bobAmp: 0.85,
+    });
+  }
+  const updatePipit = createInstancedBirdSpecies(
+    parent,
+    'Pipit',
+    pipitSpecs.length,
+    0.045,
+    0.24,
+    0.34,
+    0.11,
+    [0x8b5a2b, 0xa06b38, 0x6d4724, 0x54381e],
+    pipitSpecs,
+    trackGeo,
+    trackMat,
+  );
+
+  // 2. MERPATI (40 graceful white & slate-blue doves gliding mid-altitude!)
+  const merpatiSpecs: BirdSpec[] = [];
+  for (let i = 0; i < 40; i++) {
+    const s = 4200 + i * 21.1;
+    const sub = i % 2;
+    merpatiSpecs.push({
+      cx: sub === 0 ? 14 : -14,
+      cz: sub === 0 ? -4 : -18,
+      rx: 14 + hash01(s) * 18,
+      rz: 12 + hash01(s + 2.2) * 12,
+      baseY: 8.6 + hash01(s + 4.4) * 4.8,
+      speed: (0.22 + hash01(s + 6.6) * 0.14) * (i % 2 === 0 ? 1 : -1),
+      phase: hash01(s + 8.8) * Math.PI * 2,
+      flapFreq: 6.4 + hash01(s + 10.4) * 1.8,
+      scale: 0.85 + hash01(s + 12.8) * 0.42,
+      dir: i % 2 === 0 ? 1 : -1,
+      bobAmp: 1.0,
+    });
+  }
+  const updateMerpati = createInstancedBirdSpecies(
+    parent,
+    'Merpati',
+    merpatiSpecs.length,
+    0.068,
+    0.36,
+    0.58,
+    0.18,
+    [0xf8fafc, 0xe2e8f0, 0xcbd5e1, 0x94a3b8],
+    merpatiSpecs,
+    trackGeo,
+    trackMat,
+  );
+
+  // 3. ELANG (14 majestic wide-winged golden-brown eagles circling high above hills!)
+  const elangSpecs: BirdSpec[] = [];
+  for (let i = 0; i < 14; i++) {
+    const s = 5300 + i * 29.7;
+    elangSpecs.push({
+      cx: (i % 3 - 1) * 22,
+      cz: -22 + (i % 2) * 14,
+      rx: 24 + hash01(s) * 26,
+      rz: 18 + hash01(s + 3.1) * 16,
+      baseY: 16.5 + hash01(s + 6.2) * 9.5,
+      speed: (0.09 + hash01(s + 9.3) * 0.06) * (i % 2 === 0 ? 1 : -1),
+      phase: hash01(s + 12.4) * Math.PI * 2,
+      flapFreq: 2.6 + hash01(s + 14.5) * 0.8,
+      scale: 1.05 + hash01(s + 16.8) * 0.48,
+      dir: i % 2 === 0 ? 1 : -1,
+      bobAmp: 1.45,
+    });
+  }
+  const updateElang = createInstancedBirdSpecies(
+    parent,
+    'Elang',
+    elangSpecs.length,
+    0.11,
+    0.66,
+    1.55,
+    0.36,
+    [0x4b2e19, 0x5c381f, 0x3b2414, 0x714726],
+    elangSpecs,
+    trackGeo,
+    trackMat,
+  );
+
+  return {
+    update: (_dt, elapsed) => {
+      updatePipit(elapsed);
+      updateMerpati(elapsed);
+      updateElang(elapsed);
+    },
+  };
+}
+
+/**
+ * BUILD ALL REQUESTED FAUNA:
+ * Sapi, Kambing, Rusa, Unta, Kerbau, Singa, Domba, Biri-Biri,
+ * Beruang ("berapa"), Jerapah, Badak, Harimau, and 112+ soaring birds!
+ */
+export function buildDiverseFauna(
+  parent: THREE.Object3D,
+  getTerrainY: TerrainSampler,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+): FloraFaunaAnimator {
+  const root = new THREE.Group();
+  root.name = 'SatwaLiarDanTernak';
+  parent.add(root);
+
+  const placements: Array<{
+    species: SpeciesId;
+    x: number;
+    z: number;
+    ry: number;
+    scale?: number;
+    yOverride?: number;
+    wander?: number;
+    speed?: number;
+  }> = [
+    // SAPI (Cow herd near east & south-west grassy meadows)
+    { species: 'sapi', x: 26.8, z: 9.2, ry: -1.1, scale: 1.0, yOverride: -0.01, wander: 0.9, speed: 0.14 },
+    { species: 'sapi', x: 29.2, z: 7.4, ry: -2.0, scale: 0.94, yOverride: -0.01, wander: 0.7, speed: 0.12 },
+    { species: 'sapi', x: -24.5, z: 12.0, ry: 0.85, scale: 1.02, wander: 1.1, speed: 0.13 },
+    { species: 'sapi', x: -27.2, z: 14.5, ry: 0.35, scale: 0.92, wander: 0.8, speed: 0.11 },
+
+    // KERBAU (Water buffalo herd near muddy paddy rim & irrigation edge)
+    { species: 'kerbau', x: -12.6, z: -8.0, ry: 0.7, scale: 1.02, yOverride: -0.05, wander: 0.7, speed: 0.1 },
+    { species: 'kerbau', x: -16.8, z: -8.4, ry: 1.35, scale: 0.96, yOverride: -0.05, wander: 0.6, speed: 0.09 },
+    { species: 'kerbau', x: 6.2, z: -13.5, ry: -0.8, scale: 1.0, yOverride: -0.06, wander: 0.7, speed: 0.1 },
+    { species: 'kerbau', x: -8.8, z: -20.0, ry: 0.45, scale: 0.98, yOverride: -0.06, wander: 0.7, speed: 0.1 },
+    { species: 'kerbau', x: -19.2, z: -19.2, ry: 1.15, scale: 1.04, yOverride: -0.06, wander: 0.6, speed: 0.08 },
+
+    // SERIGALA (Wolf pack patrolling north-west hill slope)
+    { species: 'serigala', x: -38.5, z: -34.0, ry: 1.1, scale: 1.06, wander: 1.6, speed: 0.2 },
+    { species: 'serigala', x: -41.2, z: -31.8, ry: 0.7, scale: 1.0, wander: 1.4, speed: 0.19 },
+    { species: 'serigala', x: -36.2, z: -31.2, ry: 1.35, scale: 0.96, wander: 1.5, speed: 0.21 },
+    { species: 'serigala', x: -42.6, z: -35.6, ry: 0.85, scale: 0.98, wander: 1.3, speed: 0.18 },
+
+    // GAJAH (Elephant herd roaming wide north-east & south-west clearing)
+    { species: 'gajah', x: 26.5, z: -38.5, ry: -1.1, scale: 1.06, wander: 1.2, speed: 0.07 },
+    { species: 'gajah', x: 31.8, z: -41.2, ry: -1.45, scale: 0.94, wander: 1.0, speed: 0.065 },
+    { species: 'gajah', x: -35.5, z: 16.5, ry: 0.9, scale: 1.04, wander: 1.2, speed: 0.07 },
+
+    // MONYET (Monkey troop playing near bamboo groves & village side trees)
+    { species: 'monyet', x: -15.8, z: 4.8, ry: 0.95, scale: 1.0, wander: 0.9, speed: 0.34 },
+    { species: 'monyet', x: -17.2, z: 3.4, ry: 1.6, scale: 0.92, wander: 0.8, speed: 0.32 },
+    { species: 'monyet', x: -22.8, z: -11.4, ry: 0.4, scale: 0.96, wander: 1.0, speed: 0.36 },
+    { species: 'monyet', x: 29.8, z: -13.2, ry: -1.2, scale: 1.0, wander: 0.9, speed: 0.33 },
+    { species: 'monyet', x: 31.4, z: -14.8, ry: -0.6, scale: 0.9, wander: 0.8, speed: 0.35 },
+
+    // KAMBING (Goats grazing along Saung embankment & west slope)
+    { species: 'kambing', x: -11.4, z: 2.2, ry: 1.1, scale: 1.0, yOverride: 0.04, wander: 0.8, speed: 0.24 },
+    { species: 'kambing', x: -13.2, z: 1.4, ry: 0.4, scale: 0.92, yOverride: 0.0, wander: 0.7, speed: 0.22 },
+    { species: 'kambing', x: 8.6, z: 9.8, ry: 2.2, scale: 0.98, yOverride: -0.01, wander: 0.7, speed: 0.2 },
+    { species: 'kambing', x: 10.6, z: 11.2, ry: 1.5, scale: 0.9, yOverride: -0.01, wander: 0.6, speed: 0.22 },
+
+    // DOMBA (Fluffy white sheep flock on sunny meadow)
+    { species: 'domba', x: -21.0, z: 21.0, ry: 0.6, scale: 1.0, wander: 1.2, speed: 0.16 },
+    { species: 'domba', x: -23.0, z: 22.8, ry: 1.2, scale: 0.94, wander: 1.0, speed: 0.15 },
+    { species: 'domba', x: -19.2, z: 23.6, ry: -0.5, scale: 0.96, wander: 1.1, speed: 0.14 },
+    { species: 'domba', x: 14.2, z: 21.5, ry: -1.1, scale: 1.0, wander: 1.1, speed: 0.16 },
+
+    // BIRI-BIRI (Curled-horn rams on south-east & west foothill grass)
+    { species: 'biri_biri', x: 18.0, z: 22.8, ry: -0.6, scale: 1.02, wander: 1.0, speed: 0.17 },
+    { species: 'biri_biri', x: 20.5, z: 21.4, ry: -1.4, scale: 0.96, wander: 0.9, speed: 0.15 },
+    { species: 'biri_biri', x: -25.8, z: 21.6, ry: 0.8, scale: 1.0, wander: 0.9, speed: 0.16 },
+
+    // RUSA (Graceful deer near bamboo groves & foothills)
+    { species: 'rusa', x: -28.0, z: -13.0, ry: 1.2, scale: 1.04, wander: 1.6, speed: 0.22 },
+    { species: 'rusa', x: -30.5, z: -15.6, ry: 0.6, scale: 0.96, wander: 1.4, speed: 0.2 },
+    { species: 'rusa', x: 31.0, z: -18.0, ry: -1.4, scale: 1.02, wander: 1.5, speed: 0.21 },
+    { species: 'rusa', x: 33.4, z: -15.8, ry: -2.0, scale: 0.92, wander: 1.3, speed: 0.19 },
+
+    // UNTA (Twin-humped camels on elevated warm ridge)
+    { species: 'unta', x: 34.5, z: -30.0, ry: -1.25, scale: 1.04, wander: 1.4, speed: 0.12 },
+    { species: 'unta', x: 38.2, z: -32.4, ry: -1.65, scale: 0.96, wander: 1.2, speed: 0.1 },
+    { species: 'unta', x: 36.8, z: -26.8, ry: -0.95, scale: 0.9, wander: 1.1, speed: 0.11 },
+
+    // SINGA (Lion pride resting/prowling on west ridge overlooking valley)
+    { species: 'singa', x: -36.5, z: -26.5, ry: 1.05, scale: 1.08, wander: 1.2, speed: 0.14 },
+    { species: 'singa', x: -39.2, z: -23.8, ry: 0.72, scale: 0.98, wander: 1.0, speed: 0.13 },
+    { species: 'singa', x: -34.2, z: -22.2, ry: 1.42, scale: 0.95, wander: 1.0, speed: 0.12 },
+
+    // HARIMAU (Tigers stalking near east & north bamboo forest edge)
+    { species: 'harimau', x: 35.8, z: -8.5, ry: -1.35, scale: 1.08, wander: 1.5, speed: 0.18 },
+    { species: 'harimau', x: 18.5, z: -43.5, ry: -0.25, scale: 1.04, wander: 1.8, speed: 0.16 },
+
+    // BADAK (Rhinos by muddy north-west foothill clearing)
+    { species: 'badak', x: -24.5, z: -42.5, ry: 0.65, scale: 1.1, wander: 0.9, speed: 0.08 },
+    { species: 'badak', x: -29.0, z: -44.2, ry: 0.95, scale: 1.02, wander: 0.8, speed: 0.07 },
+
+    // BERUANG (Brown bears at north forest fringe — mapped from "berapa")
+    { species: 'beruang', x: -10.5, z: -47.0, ry: 0.35, scale: 1.08, wander: 1.2, speed: 0.12 },
+    { species: 'beruang', x: 4.5, z: -48.5, ry: -0.45, scale: 1.02, wander: 1.1, speed: 0.11 },
+
+    // JERAPAH (Giraffes near far tall trees — extra safety match!)
+    { species: 'jerapah', x: -38.0, z: -42.0, ry: 0.85, scale: 1.12, wander: 0.8, speed: 0.08 },
+    { species: 'jerapah', x: 41.0, z: -41.5, ry: -0.95, scale: 1.08, wander: 0.8, speed: 0.08 },
+  ];
+
+  const rigs: AnimalRig[] = [];
+  placements.forEach((p, idx) => {
+    const rig = createAnimal(p.species, idx, trackGeo, trackMat);
+    const sc = p.scale ?? 1.0;
+    rig.root.scale.setScalar(sc);
+    const y = p.yOverride !== undefined ? p.yOverride : getTerrainY(p.x, p.z);
+    rig.baseX = p.x;
+    rig.baseZ = p.z;
+    rig.baseY = y;
+    rig.baseRotY = p.ry;
+    rig.phase = idx * 1.17;
+    rig.wanderRadius = p.wander ?? 0;
+    rig.speed = p.speed ?? 0.14;
+    rig.root.position.set(p.x, y, p.z);
+    rig.root.rotation.y = p.ry;
+    root.add(rig.root);
+    rigs.push(rig);
+  });
+
+  const massiveBirds = buildMassiveInstancedBirds(root, trackGeo, trackMat);
+
+  return {
+    update: (dt, elapsed) => {
+      massiveBirds.update(dt, elapsed);
+      for (let i = 0; i < rigs.length; i++) {
+        const r = rigs[i];
+        const t = elapsed * r.speed + r.phase;
+        if (r.wanderRadius > 0.01) {
+          const x = r.baseX + Math.sin(t) * r.wanderRadius;
+          const z = r.baseZ + Math.cos(t * 0.72) * r.wanderRadius * 0.65;
+          const nx = r.baseX + Math.sin(t + 0.06) * r.wanderRadius;
+          const nz = r.baseZ + Math.cos((t + 0.06) * 0.72) * r.wanderRadius * 0.65;
+          const groundY =
+            Math.abs(r.baseY - -0.01) < 0.005 || Math.abs(r.baseY - -0.05) < 0.01 || Math.abs(r.baseY - -0.06) < 0.01
+              ? r.baseY
+              : getTerrainY(x, z);
+          r.root.position.set(x, groundY, z);
+          r.root.rotation.y = Math.atan2(nx - x, nz - z);
+          // Subtle natural walking leg swing
+          const stride = Math.sin(elapsed * 2.4 + r.phase) * 0.24;
+          if (r.legs.length >= 4) {
+            r.legs[0].rotation.x = stride;
+            r.legs[1].rotation.x = -stride;
+            r.legs[2].rotation.x = -stride;
+            r.legs[3].rotation.x = stride;
+          }
+        }
+        // Natural species-specific head animation
+        if (r.grazeStyle === 'graze') {
+          const dip = Math.max(0, Math.sin(elapsed * 0.48 + r.phase)) * 0.42;
+          r.headPivot.rotation.x = dip + Math.sin(elapsed * 2.1 + r.phase) * 0.05;
+          r.headPivot.rotation.y = Math.sin(elapsed * 0.62 + r.phase) * 0.14;
+        } else if (r.grazeStyle === 'alert') {
+          r.headPivot.rotation.y = Math.sin(elapsed * 0.72 + r.phase) * 0.28;
+          r.headPivot.rotation.x = Math.sin(elapsed * 0.4 + r.phase) * 0.12;
+        } else if (r.grazeStyle === 'tall') {
+          r.headPivot.rotation.y = Math.sin(elapsed * 0.38 + r.phase) * 0.22;
+          r.headPivot.rotation.x = Math.sin(elapsed * 0.55 + r.phase) * 0.08;
+        } else {
+          r.headPivot.rotation.x = Math.sin(elapsed * 0.8 + r.phase) * 0.09;
+          r.headPivot.rotation.y = Math.sin(elapsed * 0.52 + r.phase) * 0.16;
+        }
+        if (r.tailPivot) {
+          r.tailPivot.rotation.z = Math.sin(elapsed * 2.6 + r.phase) * 0.22;
+        }
+      }
+    },
+  };
+}

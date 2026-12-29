@@ -44,8 +44,11 @@ export function normalizeCharacterRig(rig: CharacterRigContractParts): void {
     namePart(leg.hipJoint, `${id}_${side}_hip`, id);
     namePart(leg.kneeJoint, `${id}_${side}_knee`, id);
     namePart(leg.ankleJoint, `${id}_${side}_ankle`, id);
+    leg.ankleJoint.userData.baseToeOutY = leg.ankleJoint.rotation.y;
   }
 
+  rig.root.userData.thighLength = Math.abs(rig.leftLeg.kneeJoint.position.y);
+  rig.root.userData.calfLength = Math.abs(rig.leftLeg.ankleJoint.position.y);
   rig.root.userData.rigContractVersion = 1;
   rig.root.userData.animationController = 'characterScene';
 }

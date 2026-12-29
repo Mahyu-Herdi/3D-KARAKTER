@@ -225,44 +225,44 @@ function buildPaddyBasePlot(
   outer.lineTo(-1.56, -1.08);
   outer.quadraticCurveTo(-1.56, -1.2, -1.45, -1.2);
 
-  // Rounded base earth mound grounded cleanly at y = 0.000
-  addMesh(parent, addRoundedExtrude(outer, 0.16, 0.03, trackGeo), m.mudBund, 0, 0.11, 0, Math.PI / 2, 0, 0);
+  // Low-profile rounded base earth mound grounded cleanly at y = 0.000
+  addMesh(parent, addRoundedExtrude(outer, 0.07, 0.02, trackGeo), m.mudBund, 0, 0.055, 0, Math.PI / 2, 0, 0);
 
-  // Mud soil interior plot
+  // Shallow mud soil interior bed nestled gently inside the bund
   const inner = new THREE.Shape();
   inner.moveTo(-1.26, -0.96);
   inner.lineTo(1.26, -0.96);
   inner.lineTo(1.26, 0.96);
   inner.lineTo(-1.26, 0.96);
   inner.closePath();
-  addMesh(parent, addRoundedExtrude(inner, 0.04, 0.015, trackGeo), isDry ? m.mudBund : m.mudSoil, 0, 0.2, 0, Math.PI / 2, 0, 0);
+  addMesh(parent, addRoundedExtrude(inner, 0.024, 0.01, trackGeo), isDry ? m.mudBund : m.mudSoil, 0, 0.076, 0, Math.PI / 2, 0, 0);
 
-  // Smooth rounded grassy bund berms (pematang sawah) around perimeter
+  // Low natural rounded grassy bund berms (pematang sawah) around perimeter
   const bundPts: Array<[THREE.Vector3, THREE.Vector3]> = [
-    [new THREE.Vector3(-1.4, 0.26, -1.1), new THREE.Vector3(1.4, 0.26, -1.1)],
-    [new THREE.Vector3(-1.4, 0.26, 1.1), new THREE.Vector3(1.4, 0.26, 1.1)],
-    [new THREE.Vector3(-1.42, 0.26, -1.06), new THREE.Vector3(-1.42, 0.26, 1.06)],
-    [new THREE.Vector3(1.42, 0.26, -1.06), new THREE.Vector3(1.42, 0.26, 1.06)],
+    [new THREE.Vector3(-1.4, 0.11, -1.1), new THREE.Vector3(1.4, 0.11, -1.1)],
+    [new THREE.Vector3(-1.4, 0.11, 1.1), new THREE.Vector3(1.4, 0.11, 1.1)],
+    [new THREE.Vector3(-1.42, 0.11, -1.06), new THREE.Vector3(-1.42, 0.11, 1.06)],
+    [new THREE.Vector3(1.42, 0.11, -1.06), new THREE.Vector3(1.42, 0.11, 1.06)],
   ];
   bundPts.forEach(([p0, p1]) => {
     const mid = p0.clone().add(p1).multiplyScalar(0.5);
-    const curve = new THREE.CatmullRomCurve3([p0, new THREE.Vector3(mid.x, mid.y + 0.015, mid.z), p1]);
+    const curve = new THREE.CatmullRomCurve3([p0, new THREE.Vector3(mid.x, mid.y + 0.01, mid.z), p1]);
     const berm = addMesh(parent, trackGeo(new THREE.TubeGeometry(curve, 16, 0.145, 14, false)), m.grassBund);
-    berm.scale.y = 0.62;
-    berm.position.y = 0.08;
+    berm.scale.y = 0.44;
+    berm.position.y = 0.048;
   });
 
   if (hasWater) {
     const w = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.62, 1.98)), m.paddyWater);
     w.rotation.x = -Math.PI / 2;
-    w.position.y = 0.242;
+    w.position.y = 0.102;
     w.receiveShadow = true;
     parent.add(w);
   }
 }
 
 // -------------------------------------------------------------------------
-// 15. SAWAH BERLUMPUR (Wet plowed muddy paddy stage with glossy furrows)
+// 15. SAWAH BERLUMPUR (Low-profile wet plowed muddy paddy stage, matte soil)
 // -------------------------------------------------------------------------
 export function buildSawahLumpur(
   m: TaniMaterialSet,
@@ -273,17 +273,18 @@ export function buildSawahLumpur(
 
   buildPaddyBasePlot(root, m, trackGeo, true, false);
 
-  // Soft sculpted muddy plowing ridges peeking organically above shallow water
+  // Low organic muddy plowing ridges peeking softly above shallow matte water
   for (let i = -3; i <= 3; i++) {
+    const wobble = Math.sin(i * 1.7) * 0.012;
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-1.15, 0.228, i * 0.24),
-      new THREE.Vector3(-0.35, 0.246, i * 0.24 + 0.02),
-      new THREE.Vector3(0.42, 0.232, i * 0.24 - 0.02),
-      new THREE.Vector3(1.15, 0.245, i * 0.24),
+      new THREE.Vector3(-1.15, 0.072 + wobble * 0.4, i * 0.24),
+      new THREE.Vector3(-0.35, 0.092 - wobble * 0.5, i * 0.24 + 0.022),
+      new THREE.Vector3(0.42, 0.078 + wobble * 0.6, i * 0.24 - 0.022),
+      new THREE.Vector3(1.15, 0.088 - wobble * 0.3, i * 0.24),
     ]);
-    const ridge = addMesh(root, trackGeo(new THREE.TubeGeometry(curve, 22, 0.072, 12, false)), m.mudSoil);
-    ridge.scale.y = 0.42;
-    ridge.position.y = 0.142;
+    const ridge = addMesh(root, trackGeo(new THREE.TubeGeometry(curve, 22, 0.074, 12, false)), m.mudSoil);
+    ridge.scale.y = 0.34;
+    ridge.position.y = 0.072;
   }
 
   return { root, shadowScale: [2.8, 2.3] };
@@ -348,7 +349,7 @@ export function buildSawahHijau(
       const cz = -0.78 + r * 0.31 + (((r * 5 + c * 11) % 5) - 2) * 0.015;
       for (let b = 0; b < bladesPerClump; b++) {
         const ang = (b / bladesPerClump) * Math.PI * 2 + (r * 0.4 + c * 0.7);
-        dummy.position.set(cx + Math.cos(ang) * 0.025, 0.22, cz + Math.sin(ang) * 0.025);
+        dummy.position.set(cx + Math.cos(ang) * 0.025, 0.088, cz + Math.sin(ang) * 0.025);
         dummy.rotation.set(0.08 + (b % 3) * 0.09, ang, 0);
         const sc = 0.85 + (((r * 17 + c * 23 + b * 31) % 100) / 100) * 0.32;
         dummy.scale.setScalar(sc);
@@ -419,7 +420,7 @@ export function buildSawahKuning(
       const cz = -0.78 + r * 0.31;
       for (let b = 0; b < perClump; b++) {
         const ang = (b / perClump) * Math.PI * 2 + (r * 0.5 + c * 0.8);
-        dummy.position.set(cx + Math.cos(ang) * 0.026, 0.22, cz + Math.sin(ang) * 0.026);
+        dummy.position.set(cx + Math.cos(ang) * 0.026, 0.088, cz + Math.sin(ang) * 0.026);
         dummy.rotation.set(0.14 + (b % 3) * 0.09, ang, 0);
         const sc = 0.86 + (((r * 19 + c * 29 + b * 17) % 100) / 100) * 0.28;
         dummy.scale.setScalar(sc);
@@ -431,7 +432,7 @@ export function buildSawahKuning(
       }
       for (let p = 0; p < 4; p++) {
         const ang = (p / 4) * Math.PI * 2 + r * 0.6;
-        dummy.position.set(cx + Math.cos(ang) * 0.14, 0.68 + (p % 2) * 0.05, cz + Math.sin(ang) * 0.14);
+        dummy.position.set(cx + Math.cos(ang) * 0.14, 0.548 + (p % 2) * 0.05, cz + Math.sin(ang) * 0.14);
         dummy.rotation.set(0.38, ang + Math.PI * 0.5, 0);
         dummy.scale.setScalar(0.95 + (p % 2) * 0.15);
         dummy.updateMatrix();

@@ -11,6 +11,7 @@ import {
   type BuiltLokasiScene,
 } from './lokasiPart1';
 import { buildDuckFlock, buildFlyingBirdFlock } from './lokasiWildlife';
+import { buildDiverseFauna, buildMixedFlora } from './lokasiFloraFauna';
 import { buildRumahBesar } from './rumahBesar';
 
 /**
@@ -43,13 +44,13 @@ export function buildUnifiedLokasiStudio(
   addM(root, trackGeo(new THREE.PlaneGeometry(420, 420)), m.grassField, 0, -0.22, -16, -Math.PI / 2, 0, 0, false, true);
 
   // Dark wet mud soil bed clearly visible beneath calm translucent water
-  addM(root, trackGeo(new THREE.PlaneGeometry(148, 108)), m.mudBank, -4, -0.11, -14, -Math.PI / 2, 0, 0, false, true);
+  addM(root, trackGeo(new THREE.PlaneGeometry(184, 132)), m.mudBank, -2, -0.11, -18, -Math.PI / 2, 0, 0, false, true);
 
-  // Green paddy water (south/west/center plots, z = -8 .. +28)
-  addM(root, trackGeo(new THREE.PlaneGeometry(118, 36)), m.paddyWaterDay, -18, -0.05, 10, -Math.PI / 2, 0, 0, false, true);
+  // Green paddy water (south/west/center plots, z = -8 .. +32)
+  addM(root, trackGeo(new THREE.PlaneGeometry(156, 40)), m.paddyWaterDay, -18, -0.05, 12, -Math.PI / 2, 0, 0, false, true);
 
-  // Golden harvest paddy water (north wide plots, z = -54 .. -8, no overlap with green!)
-  addM(root, trackGeo(new THREE.PlaneGeometry(148, 46)), m.paddyWaterGold, -4, -0.05, -31, -Math.PI / 2, 0, 0, false, true);
+  // Golden harvest paddy water (north wide plots, z = -64 .. -8, no overlap with green!)
+  addM(root, trackGeo(new THREE.PlaneGeometry(184, 56)), m.paddyWaterGold, -2, -0.05, -36, -Math.PI / 2, 0, 0, false, true);
 
   // Reusable sculpted raised earthen dike (tanggul sawah)
   const buildBundBar = (x: number, z: number, len: number, rotY: number) => {
@@ -235,8 +236,8 @@ export function buildUnifiedLokasiStudio(
   ];
   const streamCurve = new THREE.CatmullRomCurve3(streamPts);
   const streamGeo = trackGeo(new THREE.TubeGeometry(streamCurve, 36, 0.95, 8, false));
-  const streamMesh = addM(root, streamGeo, m.paddyWaterGold, 0, -0.02, 0, 0, 0, 0, false, true);
-  streamMesh.scale.set(1, 0.04, 1);
+  const streamMesh = addM(root, streamGeo, m.paddyWaterGold, 0, -0.064, 0, 0, 0, 0, false, true);
+  streamMesh.scale.set(1, 0.022, 1);
 
   // -------------------------------------------------------------------------
   // 3. ZONE 2 — SAUNG SAWAH (West Raised Embankment overlooking paddies)
@@ -548,9 +549,9 @@ export function buildUnifiedLokasiStudio(
     root,
     greenBladeGeo,
     m.riceStalkGreen,
-    2900,
-    [-30, 8],
-    [-7.6, 18],
+    4600,
+    [-58, 8],
+    [-7.6, 28],
     -0.08,
     [0x4ba834, 0x5cbd3e, 0x3f8f2d, 0x6ec647],
     isExcludedGreen,
@@ -564,9 +565,9 @@ export function buildUnifiedLokasiStudio(
     root,
     goldStalkGeo,
     m.riceStalkGold,
-    3400,
-    [-36, 40],
-    [-42, -8.5],
+    6000,
+    [-64, 64],
+    [-56, -8.5],
     -0.08,
     [0xcba637, 0xd9b842, 0xb88f2d, 0xe8c74b],
     isExcludedGold,
@@ -580,9 +581,9 @@ export function buildUnifiedLokasiStudio(
     root,
     panGeo,
     m.ricePanicleGold,
-    1500,
-    [-32, 36],
-    [-34, -9.2],
+    2400,
+    [-58, 56],
+    [-48, -9.2],
     0.66,
     [0xf4ca44, 0xe5b232, 0xffd75e],
     isExcludedGold,
@@ -641,6 +642,142 @@ export function buildUnifiedLokasiStudio(
   addTree(-28, -0.22, -38, 1.4, 0.2);
   addTree(-19, -0.22, -41, 1.2, 0.9);
   addTree(34, -0.22, -36, 1.35, 1.8);
+
+  // -------------------------------------------------------------------------
+  // 8b. ROLLING GREEN HILLS & INSTANCED HAMPARAN POHON CEMARA (CYPRESS GROVES)
+  // -------------------------------------------------------------------------
+  const hillSpecs: Array<{ x: number; z: number; rx: number; ry: number; rz: number; far?: boolean }> = [
+    // North valley foothills stepping toward the mountain range
+    { x: -58, z: -56, rx: 28, ry: 7.4, rz: 18, far: true },
+    { x: -30, z: -58, rx: 24, ry: 6.2, rz: 16, far: true },
+    { x: -4, z: -61, rx: 26, ry: 6.8, rz: 17, far: true },
+    { x: 26, z: -59, rx: 27, ry: 7.2, rz: 18, far: true },
+    { x: 56, z: -54, rx: 28, ry: 7.8, rz: 19, far: true },
+    // West flank gentle green hills behind Saung Sawah
+    { x: -52, z: -26, rx: 20, ry: 5.4, rz: 22 },
+    { x: -54, z: 4, rx: 19, ry: 4.6, rz: 20 },
+    { x: -48, z: 28, rx: 22, ry: 5.0, rz: 18 },
+    // East flank hills framing beyond Rumah Desa Besar
+    { x: 52, z: -24, rx: 21, ry: 5.8, rz: 20 },
+    { x: 54, z: 4, rx: 20, ry: 4.8, rz: 19 },
+    { x: 50, z: 26, rx: 22, ry: 5.2, rz: 18 },
+    // Distant south rolling hills completing 360-degree horizon
+    { x: -24, z: 44, rx: 24, ry: 4.8, rz: 16 },
+    { x: 18, z: 46, rx: 26, ry: 5.2, rz: 17 },
+  ];
+  const hillGeo = trackGeo(new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56));
+  hillSpecs.forEach((h) => {
+    const mesh = addM(
+      root,
+      hillGeo,
+      h.far ? m.mountainMid : m.grassField,
+      h.x,
+      -0.38,
+      h.z,
+      0,
+      0,
+      0,
+      false,
+      true,
+    );
+    mesh.scale.set(h.rx, h.ry, h.rz);
+  });
+
+  // Ground + hill elevation sampler so every cemara tree sits firmly rooted
+  const getTerrainOrHillY = (x: number, z: number): number => {
+    let bestY = -0.22;
+    for (let i = 0; i < hillSpecs.length; i++) {
+      const h = hillSpecs[i];
+      const dx = (x - h.x) / h.rx;
+      const dz = (z - h.z) / h.rz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < 0.92) {
+        const surfaceY = -0.38 + h.ry * Math.sqrt(Math.max(0, 1 - d2));
+        if (surfaceY > bestY) bestY = surfaceY;
+      }
+    }
+    return bestY;
+  };
+
+  // Build lush layered Cemara (cypress/pine) forest with only 4 InstancedMesh draw calls
+  const cemaraTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.2, 2.2, 7));
+  cemaraTrunkGeo.translate(0, 1.0, 0);
+  const cemaraTier1Geo = trackGeo(new THREE.ConeGeometry(1.42, 3.2, 9));
+  cemaraTier1Geo.translate(0, 2.95, 0);
+  const cemaraTier2Geo = trackGeo(new THREE.ConeGeometry(1.08, 2.75, 9));
+  cemaraTier2Geo.translate(0, 4.45, 0);
+  const cemaraTier3Geo = trackGeo(new THREE.ConeGeometry(0.7, 2.15, 9));
+  cemaraTier3Geo.translate(0, 5.75, 0);
+
+  const cemaraPlacements: Array<[number, number, number, number]> = [];
+  // Keep Cemara as ~35-40% of the perimeter forest, blended naturally with broadleaf, acacia, blossom & bamboo!
+  const cemaraZones: Array<{ x0: number; x1: number; z0: number; z1: number; count: number; seed: number }> = [
+    { x0: -68, x1: 68, z0: -62, z1: -44, count: 28, seed: 101 }, // North foothills accents
+    { x0: -66, x1: -32, z0: -44, z1: 26, count: 16, seed: 223 }, // West ridge mixed cemara
+    { x0: 35, x1: 68, z0: -44, z1: 24, count: 16, seed: 347 },   // East ridge mixed cemara
+    { x0: -52, x1: 48, z0: 27, z1: 48, count: 12, seed: 461 },   // South distant tree belt
+  ];
+  cemaraZones.forEach((zone) => {
+    for (let i = 0; i < zone.count; i++) {
+      const r1 = Math.sin((i + 1 + zone.seed) * 12.9898) * 43758.5453;
+      const r2 = Math.sin((i + 1 + zone.seed) * 78.233) * 43758.5453;
+      const r3 = Math.sin((i + 1 + zone.seed) * 39.425) * 43758.5453;
+      const u = r1 - Math.floor(r1);
+      const v = r2 - Math.floor(r2);
+      const w = r3 - Math.floor(r3);
+      const x = zone.x0 + u * (zone.x1 - zone.x0);
+      const z = zone.z0 + v * (zone.z1 - zone.z0);
+      // Keep playable village plateau, house yard, main pematang, and camera approach clear
+      if (x > 4 && x < 33 && z > -10 && z < 16) continue;
+      if (Math.abs(x) < 3.6 && z > -42 && z < 20) continue;
+      const sc = 0.72 + w * 0.88;
+      const ry = w * Math.PI * 2;
+      cemaraPlacements.push([x, z, sc, ry]);
+    }
+  });
+
+  const cCount = cemaraPlacements.length;
+  const instTrunk = new THREE.InstancedMesh(cemaraTrunkGeo, m.treeTrunk, cCount);
+  const instTier1 = new THREE.InstancedMesh(cemaraTier1Geo, m.foliageDark, cCount);
+  const instTier2 = new THREE.InstancedMesh(cemaraTier2Geo, m.foliageLush, cCount);
+  const instTier3 = new THREE.InstancedMesh(cemaraTier3Geo, m.foliageDark, cCount);
+  const dummy = new THREE.Object3D();
+  const cTint = new THREE.Color();
+  const tierPalette = [0x265429, 0x2f6331, 0x1f4723, 0x3a6f35];
+
+  cemaraPlacements.forEach(([x, z, sc, ry], idx) => {
+    const baseY = getTerrainOrHillY(x, z) - 0.16;
+    dummy.position.set(x, baseY, z);
+    dummy.rotation.set(0, ry, 0);
+    dummy.scale.set(sc * (0.88 + (idx % 3) * 0.08), sc * (1.0 + (idx % 4) * 0.08), sc * (0.88 + (idx % 3) * 0.08));
+    dummy.updateMatrix();
+    instTrunk.setMatrixAt(idx, dummy.matrix);
+    instTier1.setMatrixAt(idx, dummy.matrix);
+    instTier2.setMatrixAt(idx, dummy.matrix);
+    instTier3.setMatrixAt(idx, dummy.matrix);
+    cTint.setHex(tierPalette[idx % tierPalette.length]);
+    instTier1.setColorAt(idx, cTint);
+    cTint.setHex(tierPalette[(idx + 1) % tierPalette.length]);
+    instTier2.setColorAt(idx, cTint);
+    cTint.setHex(tierPalette[(idx + 2) % tierPalette.length]);
+    instTier3.setColorAt(idx, cTint);
+  });
+  [instTrunk, instTier1, instTier2, instTier3].forEach((im) => {
+    im.castShadow = false;
+    im.receiveShadow = true;
+    im.frustumCulled = false;
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere();
+    root.add(im);
+  });
+
+  // Mixed broadleaf trees, wide acacia/beringin, blossom trees, bamboo groves, shrubs & wildflowers
+  const mixedFlora = buildMixedFlora(root, m, getTerrainOrHillY, trackGeo, trackMat);
+
+  // Diverse wildlife & farm animals (sapi, kerbau, serigala, gajah, monyet, kambing, domba,
+  // biri-biri, rusa, unta, singa, harimau, badak, beruang, jerapah) + Pipit, Merpati & Elang flocks
+  const diverseFauna = buildDiverseFauna(root, getTerrainOrHillY, trackGeo, trackMat);
 
   // Unified distant layered volcanic mountain ranges spanning full studio horizon
   buildMountainRange(
@@ -774,6 +911,8 @@ export function buildUnifiedLokasiStudio(
         mt.sprite.position.x = mt.bx + Math.sin(elapsed * mt.speed + mt.phase) * 0.75;
         mt.sprite.position.y = mt.by + Math.cos(elapsed * mt.speed * 0.8 + mt.phase) * 0.35;
       });
+      mixedFlora.update(dt, elapsed);
+      diverseFauna.update(dt, elapsed);
       birds.update(dt, elapsed);
       ducks.update(dt, elapsed);
     },

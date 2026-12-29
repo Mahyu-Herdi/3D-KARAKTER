@@ -334,8 +334,8 @@ export function buildSawahSunset(
   ];
   const streamCurve = new THREE.CatmullRomCurve3(streamPts);
   const streamGeo = trackGeo(new THREE.TubeGeometry(streamCurve, 48, 0.95, 8, false));
-  const streamMesh = addM(root, streamGeo, m.paddyWaterGold, 0, -0.02, 0, 0, 0, 0, false, true);
-  streamMesh.scale.set(1, 0.04, 1);
+  const streamMesh = addM(root, streamGeo, m.paddyWaterGold, 0, -0.064, 0, 0, 0, 0, false, true);
+  streamMesh.scale.set(1, 0.022, 1);
 
   // Prominent raised curved foreground earthen bund ridge (tanggul utama) at y = +0.15
   const bundPts = [

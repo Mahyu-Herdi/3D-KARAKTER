@@ -244,17 +244,17 @@ export function buildMudPbr(
       px[idx + 2] = Math.round(b);
       px[idx + 3] = 255;
 
-      // Damp crevices slightly less matte (never mirror-glossy!)
-      rough[i] = lerp(0.96, 0.72, dampMask) - pebble * 0.12;
+      // Matte earthy damp soil (never glossy or mirror-like)
+      rough[i] = clamp01(lerp(0.98, 0.86, dampMask) - pebble * 0.04);
     }
   }
   ctx.putImageData(img, 0, 0);
 
   return {
     map: buildColorTexFromCanvas(c, aniso, rx, ry, track),
-    normalMap: buildNormalDataTex(height, size, dark ? 4.8 : 4.2, aniso, rx, ry, track),
+    normalMap: buildNormalDataTex(height, size, dark ? 5.2 : 4.6, aniso, rx, ry, track),
     roughnessMap: buildRoughDataTex(rough, size, aniso, rx, ry, track),
-    normalScale: new THREE.Vector2(dark ? 0.92 : 0.82, dark ? 0.92 : 0.82),
+    normalScale: new THREE.Vector2(dark ? 1.0 : 0.88, dark ? 1.0 : 0.88),
   };
 }
 
