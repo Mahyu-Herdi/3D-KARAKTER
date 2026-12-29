@@ -26,7 +26,7 @@
       const params = new URLSearchParams(location.search);
       const frame = Number(params.get('frame'));
       if (params.has('frame')) renderer.renderFrame(frame, Number(params.get('fps') || 30));
-      else {
+      else if (!params.has('manual')) {
         const start = performance.now();
         const fps = 30;
         const duration = 79.386;
