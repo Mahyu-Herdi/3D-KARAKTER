@@ -187,6 +187,7 @@ export function ExploreHud({
   const [baseOffset, setBaseOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [stickSprintZone, setStickSprintZone] = useState(false);
+  const [stuntsOpen, setStuntsOpen] = useState(false);
 
   const isFoot = vehicle === 'foot';
   const isFlying = vehicle === 'roket' || vehicle === 'ufo' || vehicle === 'drone';
@@ -260,12 +261,12 @@ export function ExploreHud({
   };
 
   const bottomClass = dockCollapsed
-    ? 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))]'
-    : 'bottom-[calc(11.75rem+env(safe-area-inset-bottom))] sm:bottom-[calc(10rem+env(safe-area-inset-bottom))]';
+    ? 'bottom-[calc(3.75rem+env(safe-area-inset-bottom))] md:bottom-[calc(3.75rem+env(safe-area-inset-bottom))]'
+    : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-[calc(5.25rem+env(safe-area-inset-bottom))]';
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-3 z-20 flex items-end justify-between select-none sm:inset-x-5 ${bottomClass}`}
+      className={`pointer-events-none fixed inset-x-2.5 z-10 flex items-end justify-between select-none sm:inset-x-5 ${bottomClass}`}
     >
       {/* Left Side: Adaptive Virtual Analog Stick */}
       <div
@@ -276,13 +277,13 @@ export function ExploreHud({
         onPointerMove={handlePadPointerMove}
         onPointerUp={handlePadPointerUp}
         onPointerCancel={handlePadPointerUp}
-        className="pointer-events-auto relative flex h-36 w-36 touch-none items-center justify-center rounded-full sm:h-40 sm:w-40"
+        className="pointer-events-auto relative flex h-32 w-32 touch-none items-center justify-center rounded-full sm:h-36 sm:w-36"
       >
         <div
           style={{
             transform: `translate(${baseOffset.x}px, ${baseOffset.y}px)`,
           }}
-          className={`relative flex h-28 w-28 items-center justify-center rounded-full border transition-colors ${
+          className={`relative flex h-24 w-24 items-center justify-center rounded-full border transition-colors sm:h-28 sm:w-28 ${
             stickActive
               ? stickSprintZone
                 ? 'border-emerald-400 bg-slate-950/65 shadow-[0_6px_20px_rgba(16,185,129,0.28)]'
@@ -491,49 +492,45 @@ export function ExploreHud({
               </button>
             </div>
 
-            {/* Stances: Jongkok & Tiarap */}
-            <div className="flex items-center gap-1.5">
+            {/* Stance & movement row (compact 2x2 on HP, single row on PC) */}
+            <div className="grid grid-cols-2 gap-1.5 sm:flex sm:items-center">
               <button
                 type="button"
                 onClick={() => onToggleStance('crouch')}
                 aria-pressed={stance === 'crouch'}
-                className={`flex h-12 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                className={`flex h-11 w-[3.6rem] flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
                   stance === 'crouch'
                     ? 'border-[#d96b43] bg-[#d96b43] text-white'
                     : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
                 }`}
               >
-                <ArrowDown className="h-4 w-4" strokeWidth={2.1} />
+                <ArrowDown className="h-3.5 w-3.5" strokeWidth={2.1} />
                 <span>Jongkok</span>
               </button>
               <button
                 type="button"
                 onClick={() => onToggleStance('prone')}
                 aria-pressed={stance === 'prone'}
-                className={`flex h-12 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                className={`flex h-11 w-[3.6rem] flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
                   stance === 'prone'
                     ? 'border-[#d96b43] bg-[#d96b43] text-white'
                     : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
                 }`}
               >
-                <ArrowDownToLine className="h-4 w-4" strokeWidth={2.1} />
+                <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={2.1} />
                 <span>Tiarap</span>
               </button>
-            </div>
-
-            {/* Lari & Mundur */}
-            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={onToggleSprint}
                 aria-pressed={sprint}
-                className={`flex h-12 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                className={`flex h-11 w-[3.6rem] flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
                   sprint
                     ? 'border-emerald-600 bg-emerald-600 text-white'
                     : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
                 }`}
               >
-                <Zap className="h-4 w-4" strokeWidth={2.1} />
+                <Zap className="h-3.5 w-3.5" strokeWidth={2.1} />
                 <span>Lari</span>
               </button>
               <button
@@ -546,100 +543,117 @@ export function ExploreHud({
                 onPointerLeave={() => onBackpedalChange(false)}
                 onPointerCancel={() => onBackpedalChange(false)}
                 aria-pressed={backpedal}
-                className={`flex h-12 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                className={`flex h-11 w-[3.6rem] flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
                   backpedal
                     ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white'
                     : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
                 }`}
               >
-                <MoveDown className="h-4 w-4" strokeWidth={2.1} />
+                <MoveDown className="h-3.5 w-3.5" strokeWidth={2.1} />
                 <span>Mundur</span>
               </button>
             </div>
 
-            {/* Ekspresi & Gerak Manusiawi */}
-            <div
-              role="group"
-              aria-label="Aksi akrobatik dan ekspresi gerak"
-              className="grid grid-cols-3 gap-1.5"
-            >
+            {/* Collapsible stunt menu keeps viewport unobstructed on phone and desktop */}
+            <div className="relative flex flex-col items-end gap-1.5">
+              {stuntsOpen && (
+                <div
+                  role="group"
+                  aria-label="Aksi akrobatik dan ekspresi gerak"
+                  className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-900/10 bg-white/95 p-2 shadow-[0_10px_28px_rgba(15,23,42,0.16)] dark:border-white/15 dark:bg-[#1c222c]/95 dark:shadow-[0_12px_32px_rgba(0,0,0,0.48)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onTriggerStunt('salto')}
+                    aria-pressed={activeStunt === 'salto'}
+                    className={`flex h-11 w-[3.85rem] flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold transition-colors ${
+                      activeStunt === 'salto'
+                        ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white'
+                        : 'border-slate-900/10 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100 dark:hover:bg-[#313b4a]'
+                    }`}
+                  >
+                    <RotateCw className="h-3.5 w-3.5" strokeWidth={2.1} />
+                    <span>Salto</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTriggerStunt('lempar')}
+                    aria-pressed={activeStunt === 'lempar'}
+                    className={`flex h-11 w-[3.85rem] flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold transition-colors ${
+                      activeStunt === 'lempar'
+                        ? 'border-[#d96b43] bg-[#d96b43] text-white'
+                        : 'border-slate-900/10 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100 dark:hover:bg-[#313b4a]'
+                    }`}
+                  >
+                    <Send className="h-3.5 w-3.5" strokeWidth={2.1} />
+                    <span>Lempar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTriggerStunt('kepeleset')}
+                    aria-pressed={activeStunt === 'kepeleset'}
+                    className={`flex h-11 w-[3.85rem] flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold transition-colors ${
+                      activeStunt === 'kepeleset'
+                        ? 'border-[#b45309] bg-[#b45309] text-white'
+                        : 'border-slate-900/10 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100 dark:hover:bg-[#313b4a]'
+                    }`}
+                  >
+                    <Footprints className="h-3.5 w-3.5" strokeWidth={2.1} />
+                    <span>Kepeleset</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTriggerStunt('jatuh_sakit')}
+                    aria-pressed={activeStunt === 'jatuh_sakit'}
+                    className={`flex h-11 w-[3.85rem] flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold transition-colors ${
+                      activeStunt === 'jatuh_sakit'
+                        ? 'border-[#b91c1c] bg-[#b91c1c] text-white'
+                        : 'border-slate-900/10 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100 dark:hover:bg-[#313b4a]'
+                    }`}
+                  >
+                    <TriangleAlert className="h-3.5 w-3.5" strokeWidth={2.1} />
+                    <span>Jatuh</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTriggerStunt('sembunyi')}
+                    aria-pressed={activeStunt === 'sembunyi'}
+                    className={`flex h-11 w-[3.85rem] flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold transition-colors ${
+                      activeStunt === 'sembunyi'
+                        ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white'
+                        : 'border-slate-900/10 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100 dark:hover:bg-[#313b4a]'
+                    }`}
+                  >
+                    <EyeOff className="h-3.5 w-3.5" strokeWidth={2.1} />
+                    <span>Sembunyi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTriggerStunt('breakdance')}
+                    aria-pressed={activeStunt === 'breakdance'}
+                    className={`flex h-11 w-[3.85rem] flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold transition-colors ${
+                      activeStunt === 'breakdance'
+                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        : 'border-slate-900/10 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100 dark:hover:bg-[#313b4a]'
+                    }`}
+                  >
+                    <Disc3 className={`h-3.5 w-3.5 ${activeStunt === 'breakdance' ? 'animate-spin' : ''}`} strokeWidth={2.1} />
+                    <span>Breakdance</span>
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
-                onClick={() => onTriggerStunt('salto')}
-                aria-pressed={activeStunt === 'salto'}
-                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
-                  activeStunt === 'salto'
-                    ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white'
-                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
-                }`}
-              >
-                <RotateCw className="h-3.5 w-3.5" strokeWidth={2.1} />
-                <span>Salto</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onTriggerStunt('lempar')}
-                aria-pressed={activeStunt === 'lempar'}
-                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
-                  activeStunt === 'lempar'
-                    ? 'border-[#d96b43] bg-[#d96b43] text-white'
-                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
-                }`}
-              >
-                <Send className="h-3.5 w-3.5" strokeWidth={2.1} />
-                <span>Lempar</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onTriggerStunt('kepeleset')}
-                aria-pressed={activeStunt === 'kepeleset'}
-                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
-                  activeStunt === 'kepeleset'
-                    ? 'border-[#b45309] bg-[#b45309] text-white'
-                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
-                }`}
-              >
-                <Footprints className="h-3.5 w-3.5" strokeWidth={2.1} />
-                <span>Kepeleset</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onTriggerStunt('jatuh_sakit')}
-                aria-pressed={activeStunt === 'jatuh_sakit'}
-                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
-                  activeStunt === 'jatuh_sakit'
-                    ? 'border-[#b91c1c] bg-[#b91c1c] text-white'
-                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
-                }`}
-              >
-                <TriangleAlert className="h-3.5 w-3.5" strokeWidth={2.1} />
-                <span>Jatuh</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onTriggerStunt('sembunyi')}
-                aria-pressed={activeStunt === 'sembunyi'}
-                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
-                  activeStunt === 'sembunyi'
-                    ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white'
-                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
-                }`}
-              >
-                <EyeOff className="h-3.5 w-3.5" strokeWidth={2.1} />
-                <span>Sembunyi</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onTriggerStunt('breakdance')}
-                aria-pressed={activeStunt === 'breakdance'}
-                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
-                  activeStunt === 'breakdance'
-                    ? 'border-emerald-600 bg-emerald-600 text-white'
-                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                onClick={() => setStuntsOpen((prev) => !prev)}
+                aria-expanded={stuntsOpen}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold shadow-sm transition-colors ${
+                  stuntsOpen || activeStunt !== 'none'
+                    ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white dark:border-[#4c9aa8] dark:bg-[#4c9aa8] dark:text-[#0e1419]'
+                    : 'border-slate-900/15 bg-white text-slate-800 hover:bg-slate-100 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100 dark:hover:bg-[#262e3a]'
                 }`}
               >
                 <Disc3 className={`h-3.5 w-3.5 ${activeStunt === 'breakdance' ? 'animate-spin' : ''}`} strokeWidth={2.1} />
-                <span>Breakdance</span>
+                <span>{activeStunt === 'none' ? 'Gerak' : 'Gerak Aktif'}</span>
               </button>
             </div>
           </div>

@@ -295,7 +295,7 @@ export function computeStuntKinematics(opts: {
   }
 
   const s = THREE.MathUtils.smoothstep;
-  const cloth = hasSarung ? 0.56 : hasGamis ? 0.74 : 1.0;
+  const cloth = hasSarung ? 0.48 : hasGamis ? 0.7 : 1.0;
   const u = duration > 0.001 ? THREE.MathUtils.clamp(timer / duration, 0, 1) : 0;
 
   r.active = true;
@@ -430,35 +430,36 @@ export function computeStuntKinematics(opts: {
     const standUp = s(u, 0.74, 0.88) * (1 - s(u, 0.92, 1.0));
     const onFloor = s(u, 0.24, 0.36) * (1 - s(u, 0.78, 0.94));
     const windmill = Math.sin(u * Math.PI * 9.5);
+    const slipSeatY = Math.max(0.36, baseHipY * 0.38);
 
     r.floorContactMode = onFloor > 0.15;
     r.hipsYOverride = onFloor > 0.05
-      ? THREE.MathUtils.lerp(baseHipY, 0.34, onFloor)
+      ? THREE.MathUtils.lerp(baseHipY, slipSeatY, onFloor)
       : null;
 
-    r.hipsRotX = -slip * 0.68 - onFloor * 1.18 + standUp * 0.42;
-    r.hipsRotZ = slip * 0.12 + onFloor * 0.18;
-    r.spineRotX = -slip * 0.25 + onFloor * 0.48 + standUp * 0.52;
+    r.hipsRotX = -slip * 0.56 - onFloor * 0.94 + standUp * 0.38;
+    r.hipsRotZ = slip * 0.12 + onFloor * 0.16;
+    r.spineRotX = -slip * 0.2 + onFloor * 0.52 + standUp * 0.5;
     r.spineRotY = rub * Math.sin(elapsed * 4.5) * 0.14;
-    r.headPitch = -slip * 0.24 + rub * 0.24;
+    r.headPitch = -slip * 0.22 + rub * 0.22;
     r.headYaw = rub * Math.sin(elapsed * 8.2) * 0.22;
 
-    // Legs: one foot shoots forward violently on slip, then sits splayed
-    r.lHipX = (-slip * 1.08 - onFloor * 0.32 - standUp * 0.82) * cloth;
-    r.lKneeX = (slip * 0.12 + onFloor * 0.52 + standUp * 1.44) * cloth;
-    r.lAnkX = slip * 0.38 - standUp * 0.62;
-    r.rHipX = (slip * 0.22 - onFloor * 0.26 - standUp * 0.78) * cloth;
-    r.rKneeX = (slip * 0.46 + onFloor * 0.68 + standUp * 1.38) * cloth;
-    r.rAnkX = -standUp * 0.6;
-    r.lHipZ = onFloor * 0.22;
-    r.rHipZ = -onFloor * 0.22;
+    // Legs: one foot shoots forward violently on slip, then sits splayed cleanly on grass
+    r.lHipX = (-slip * 1.02 - onFloor * 0.38 - standUp * 0.8) * cloth;
+    r.lKneeX = (slip * 0.12 + onFloor * 0.5 + standUp * 1.42) * cloth;
+    r.lAnkX = slip * 0.34 - standUp * 0.6;
+    r.rHipX = (slip * 0.22 - onFloor * 0.3 - standUp * 0.76) * cloth;
+    r.rKneeX = (slip * 0.44 + onFloor * 0.64 + standUp * 1.36) * cloth;
+    r.rAnkX = -standUp * 0.58;
+    r.lHipZ = onFloor * 0.22 * cloth;
+    r.rHipZ = -onFloor * 0.22 * cloth;
 
     // Arms: frantic windmilling during slip, then left braces floor & right rubs hip/back
-    r.lSX = slip * (-1.35 + windmill * 0.85) + onFloor * 0.45 - standUp * 0.92;
-    r.lSZ = slip * 0.78 + onFloor * 0.48 + standUp * 0.24;
-    r.lEX = -slip * 0.35 - onFloor * 0.22 - standUp * 0.55;
+    r.lSX = slip * (-1.35 + windmill * 0.85) + onFloor * 0.32 - standUp * 0.9;
+    r.lSZ = slip * 0.78 + onFloor * 0.44 + standUp * 0.24;
+    r.lEX = -slip * 0.35 - onFloor * 0.24 - standUp * 0.55;
 
-    r.rSX = slip * (-1.25 - windmill * 0.85) - rub * 0.52 - standUp * 0.92;
+    r.rSX = slip * (-1.25 - windmill * 0.85) - rub * 0.52 - standUp * 0.9;
     r.rSZ = -slip * 0.78 - rub * 0.28 - standUp * 0.24;
     r.rEX = -slip * 0.35 - rub * 1.15 - standUp * 0.55;
 
@@ -478,19 +479,22 @@ export function computeStuntKinematics(opts: {
     const painPhase = s(u, 0.34, 0.44) * (1 - s(u, 0.74, 0.86));
     const recover = s(u, 0.72, 0.84) * (1 - s(u, 0.92, 1.0));
     const floorPhase = s(u, 0.02, 0.1) * (1 - s(u, 0.82, 0.96));
+    const rollHipY = Math.max(0.76, baseHipY * 0.72);
+    const kneelHipY = Math.max(0.58, baseHipY * 0.56);
 
+    r.worldYOffset = Math.sin(rollU * Math.PI) * 0.16 * rolling;
     r.floorContactMode = floorPhase > 0.12;
     const targetHip =
       rolling > 0.4
-        ? 0.62
+        ? rollHipY
         : painPhase > 0.2
-          ? 0.74
-          : THREE.MathUtils.lerp(0.74, baseHipY * 0.72, recover);
+          ? kneelHipY
+          : THREE.MathUtils.lerp(kneelHipY, baseHipY * 0.76, recover);
     r.hipsYOverride = floorPhase > 0.05 ? THREE.MathUtils.lerp(baseHipY, targetHip, floorPhase) : null;
 
-    r.hipsRotX = rolling * (rollEase * Math.PI * 2.08) + painPhase * 0.34 + recover * 0.25;
-    r.hipsRotZ = painPhase * 0.16;
-    r.spineRotX = rolling * 0.88 + painPhase * 0.56 + recover * 0.42;
+    r.hipsRotX = rolling * (rollEase * Math.PI * 2.08) + painPhase * 0.32 + recover * 0.24;
+    r.hipsRotZ = painPhase * 0.15;
+    r.spineRotX = rolling * 0.88 + painPhase * 0.54 + recover * 0.42;
     r.spineRotY = painPhase * (-0.18 + Math.sin(elapsed * 4.2) * 0.08);
     r.headPitch = rolling * 0.65 + painPhase * (0.28 + Math.sin(elapsed * 6.5) * 0.06);
     r.headYaw = painPhase * Math.sin(elapsed * 8.6) * 0.24;
@@ -543,8 +547,8 @@ export function computeStuntKinematics(opts: {
     r.rHipX = (-0.78 - sneakStep * 0.32) * cloth;
     r.rKneeX = (1.38 + Math.max(0, sneakLift) * 0.28) * cloth;
     r.rAnkX = (-0.6 - -sneakStep * 0.12) * cloth;
-    r.lHipZ = 0.1;
-    r.rHipZ = -0.1;
+    r.lHipZ = 0.1 * cloth;
+    r.rHipZ = -0.1 * cloth;
 
     // Left forearm shields brow/face, right hand tucks low alertly
     r.lSX = -1.16 + sneakStep * 0.14;
@@ -579,7 +583,12 @@ export function computeStuntKinematics(opts: {
     const floorMix = THREE.MathUtils.clamp(wDrop * 0.8 + wSix + wSpin + wFreeze + wKip * 0.5, 0, 1);
     r.floorContactMode = floorMix > 0.12;
     if (floorMix > 0.05) {
-      const targetFloorH = wSix * 0.52 + wSpin * 0.68 + wFreeze * 0.66 + wDrop * 0.58 + wKip * 0.95;
+      const targetFloorH =
+        wSix * (baseHipY * 0.52) +
+        wSpin * (baseHipY * 0.64) +
+        wFreeze * (baseHipY * 0.6) +
+        wDrop * (baseHipY * 0.48) +
+        wKip * (baseHipY * 0.66);
       r.hipsYOverride = THREE.MathUtils.lerp(baseHipY, Math.max(0.46, targetFloorH), floorMix);
     }
 

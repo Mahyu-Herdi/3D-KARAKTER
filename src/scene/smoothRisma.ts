@@ -526,6 +526,10 @@ function createGamisSkirtStrideUpdater(
     const poseEnergy = legPose
       ? Math.abs(legPose.lHipX) +
         Math.abs(legPose.rHipX) +
+        Math.abs(legPose.lKneeX) +
+        Math.abs(legPose.rKneeX) +
+        Math.abs(legPose.lHipZ) +
+        Math.abs(legPose.rHipZ) +
         legPose.crouchWeight +
         legPose.airWeight +
         legPose.proneWeight

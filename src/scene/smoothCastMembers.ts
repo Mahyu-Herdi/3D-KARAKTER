@@ -2020,11 +2020,36 @@ function createSarungRollGeometry(opts: {
   return geo;
 }
 
+function subdivideSarungLevels(
+  levels: readonly SarungRingLevel[],
+): SarungRingLevel[] {
+  const out: SarungRingLevel[] = [];
+  for (let i = 0; i < levels.length; i++) {
+    const a = levels[i];
+    out.push(a);
+    if (i < levels.length - 1) {
+      const b = levels[i + 1];
+      out.push({
+        y: (a.y + b.y) * 0.5,
+        rx: (a.rx + b.rx) * 0.5,
+        rz: (a.rz + b.rz) * 0.5,
+        p: (a.p + b.p) * 0.5,
+        zOff: (a.zOff + b.zOff) * 0.5,
+        foldAmp: (a.foldAmp + b.foldAmp) * 0.5,
+        wrapStep: (a.wrapStep + b.wrapStep) * 0.5,
+      });
+    }
+  }
+  return out;
+}
+
 function createSarungStrideUpdater(
   geometries: THREE.BufferGeometry[],
   topY: number,
   botY: number,
   waistPinY = 0.02,
+  legHalfX = 0.155,
+  innerGeoIndex = 1,
 ): (
   walkWeight: number,
   swing: number,
@@ -2033,12 +2058,13 @@ function createSarungStrideUpdater(
   legPose?: SkirtLegPose,
 ) => void {
   const height = Math.max(0.1, topY - botY);
-  const snapshots = geometries.map((geo) => {
+  const snapshots = geometries.map((geo, idx) => {
     const pos = geo.attributes.position as THREE.BufferAttribute;
     return {
       geo,
       pos,
       base: Float32Array.from(pos.array as Float32Array),
+      margin: idx === innerGeoIndex ? 0.004 : 0.026,
     };
   });
   let isDeformed = false;
@@ -2057,6 +2083,10 @@ function createSarungStrideUpdater(
     const poseEnergy = legPose
       ? Math.abs(legPose.lHipX) +
         Math.abs(legPose.rHipX) +
+        Math.abs(legPose.lKneeX) +
+        Math.abs(legPose.rKneeX) +
+        Math.abs(legPose.lHipZ) +
+        Math.abs(legPose.rHipZ) +
         legPose.crouchWeight +
         legPose.airWeight +
         legPose.proneWeight
@@ -2073,7 +2103,7 @@ function createSarungStrideUpdater(
     const inertiaZ = -lagFwd * 0.11;
     const inertiaX = -lagSide * 0.1 + turnLag * 0.05;
 
-    for (const { pos, base } of snapshots) {
+    for (const { pos, base, margin } of snapshots) {
       const arr = pos.array as Float32Array;
       for (let i = 0; i < arr.length; i += 3) {
         const bx = base[i];
@@ -2095,9 +2125,10 @@ function createSarungStrideUpdater(
               bz,
               pose: legPose,
               waistPinY,
-              legHalfX: 0.155,
-              extraKneePush: 0.048,
-              depthPadScale: 0.54,
+              legHalfX,
+              extraKneePush: 0.056,
+              depthPadScale: 0.58,
+              capsuleMargin: margin,
             })
           : { x: bx, y: by, z: bz, poseBlend: 0 };
         const walkPushAtten = 1 - deformed.poseBlend;
@@ -2256,21 +2287,22 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   sarungGroup.name = 'BudiSarung';
   hipsGroup.add(sarungGroup);
 
-  const sarungOuterGeo = trackGeo(createSarungOuterGeometry(BUDI_SARUNG_LEVELS, 64));
+  const BUDI_SARUNG_SMOOTH = subdivideSarungLevels(BUDI_SARUNG_LEVELS);
+  const sarungOuterGeo = trackGeo(createSarungOuterGeometry(BUDI_SARUNG_SMOOTH, 64));
   const sarungOuter = new THREE.Mesh(sarungOuterGeo, matSarung);
   sarungOuter.castShadow = true;
   sarungOuter.receiveShadow = true;
   sarungGroup.add(sarungOuter);
 
-  const sarungInnerGeo = trackGeo(createSarungInnerGeometry(BUDI_SARUNG_LEVELS, 64));
+  const sarungInnerGeo = trackGeo(createSarungInnerGeometry(BUDI_SARUNG_SMOOTH, 64));
   const sarungInner = new THREE.Mesh(sarungInnerGeo, matSarungInner);
   sarungGroup.add(sarungInner);
 
-  const sarungGoldHemGeo = trackGeo(createSarungConformalRimGeometry(BUDI_SARUNG_LEVELS, 0, 0.022, 0.008, 1.004));
+  const sarungGoldHemGeo = trackGeo(createSarungConformalRimGeometry(BUDI_SARUNG_SMOOTH, 0, 0.022, 0.008, 1.004));
   const sarungGoldHem = new THREE.Mesh(sarungGoldHemGeo, matGold);
   sarungGroup.add(sarungGoldHem);
 
-  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungGoldHemGeo], 0.18, -1.39, 0.02);
+  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungGoldHemGeo], 0.18, -1.39, 0.02, 0.155, 1);
 
   // Tailored kemeja koko torso worn cleanly over upper sarung waist
   const TORSO: readonly TorsoLevel[] = [
@@ -2789,21 +2821,22 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
   sarungGroup.name = 'NekDinSarung';
   hipsGroup.add(sarungGroup);
 
-  const sarungOuterGeo = trackGeo(createSarungOuterGeometry(NEKDIN_SARUNG_LEVELS, 64));
+  const NEKDIN_SARUNG_SMOOTH = subdivideSarungLevels(NEKDIN_SARUNG_LEVELS);
+  const sarungOuterGeo = trackGeo(createSarungOuterGeometry(NEKDIN_SARUNG_SMOOTH, 64));
   const sarungOuter = new THREE.Mesh(sarungOuterGeo, matSarung);
   sarungOuter.castShadow = true;
   sarungOuter.receiveShadow = true;
   sarungGroup.add(sarungOuter);
 
-  const sarungInnerGeo = trackGeo(createSarungInnerGeometry(NEKDIN_SARUNG_LEVELS, 64));
+  const sarungInnerGeo = trackGeo(createSarungInnerGeometry(NEKDIN_SARUNG_SMOOTH, 64));
   const sarungInner = new THREE.Mesh(sarungInnerGeo, matSarungInner);
   sarungGroup.add(sarungInner);
 
-  const sarungHemCordGeo = trackGeo(createSarungConformalRimGeometry(NEKDIN_SARUNG_LEVELS, 0, 0.008, 0.009, 1.003));
+  const sarungHemCordGeo = trackGeo(createSarungConformalRimGeometry(NEKDIN_SARUNG_SMOOTH, 0, 0.008, 0.009, 1.003));
   const sarungHemCord = new THREE.Mesh(sarungHemCordGeo, matSarungFold);
   sarungGroup.add(sarungHemCord);
 
-  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungHemCordGeo], 0.118, -1.31, 0.04);
+  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungHemCordGeo], 0.118, -1.31, 0.04, 0.16, 1);
 
   // Relaxed elder torso tucked cleanly inside rolled sarung waist + warm belly contour
   const TORSO: readonly TorsoLevel[] = [
@@ -4058,21 +4091,22 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   batikSkirtGroup.name = 'WaLimahBatikSkirt';
   hipsGroup.add(batikSkirtGroup);
 
-  const batikOuterGeo = trackGeo(createSarungOuterGeometry(WALIMAH_BATIK_LEVELS, 64));
+  const WALIMAH_BATIK_SMOOTH = subdivideSarungLevels(WALIMAH_BATIK_LEVELS);
+  const batikOuterGeo = trackGeo(createSarungOuterGeometry(WALIMAH_BATIK_SMOOTH, 64));
   const batikOuter = new THREE.Mesh(batikOuterGeo, matBatik);
   batikOuter.castShadow = true;
   batikOuter.receiveShadow = true;
   batikSkirtGroup.add(batikOuter);
 
-  const batikInnerGeo = trackGeo(createSarungInnerGeometry(WALIMAH_BATIK_LEVELS, 64));
+  const batikInnerGeo = trackGeo(createSarungInnerGeometry(WALIMAH_BATIK_SMOOTH, 64));
   const batikInner = new THREE.Mesh(batikInnerGeo, matBatikInner);
   batikSkirtGroup.add(batikInner);
 
-  const batikHemCordGeo = trackGeo(createSarungConformalRimGeometry(WALIMAH_BATIK_LEVELS, 0, 0.009, 0.008, 1.003));
+  const batikHemCordGeo = trackGeo(createSarungConformalRimGeometry(WALIMAH_BATIK_SMOOTH, 0, 0.009, 0.008, 1.003));
   const batikHemCord = new THREE.Mesh(batikHemCordGeo, matBatikDark);
   batikSkirtGroup.add(batikHemCord);
 
-  const updateSarung = createSarungStrideUpdater([batikOuterGeo, batikInnerGeo, batikHemCordGeo], 0.14, -1.26, 0.02);
+  const updateSarung = createSarungStrideUpdater([batikOuterGeo, batikInnerGeo, batikHemCordGeo], 0.14, -1.26, 0.02, 0.155, 1);
 
   // Kebaya kutubaru torso + flared peplum mounted TOGETHER on torsoGroup so hunched spine never breaks waist!
   const TORSO: readonly TorsoLevel[] = [

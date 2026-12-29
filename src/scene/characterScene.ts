@@ -2767,6 +2767,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   let heldPropGroup: THREE.Group | null = null;
   let heldPropParent: THREE.Object3D | null = null;
   let heldPropDispose: (() => void) | null = null;
+  let heldPropId: ExplorePropId = 'none';
+  let heldPropIsLong = false;
+  let heldPropBasePos = new THREE.Vector3();
+  let heldPropBaseQuat = new THREE.Quaternion();
+  const heldPropSampleCorners: THREE.Vector3[] = Array.from({ length: 8 }, () => new THREE.Vector3());
+  let heldPropCornerCount = 0;
+  let heldPropTiltRad = 0;
+  let heldPropLiftWorldY = 0;
+  const heldPropLastTiltAxis = new THREE.Vector3(1, 0, 0);
   let heldBackpackGroup: THREE.Group | null = null;
   let heldBackpackParent: THREE.Object3D | null = null;
   let heldBackpackDispose: (() => void) | null = null;
@@ -2781,6 +2790,21 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const _ikTargetWorld = new THREE.Vector3();
   const _ikTargetSpine = new THREE.Vector3();
   const _rodTipWorld = new THREE.Vector3();
+  const _groundProbeWorld = new THREE.Vector3();
+  const _worldUpVec = new THREE.Vector3(0, 1, 0);
+  const _propCornerWorld = new THREE.Vector3();
+  const _propWorstWorld = new THREE.Vector3();
+  const _propPalmWorld = new THREE.Vector3();
+  const _propToTip = new THREE.Vector3();
+  const _propTiltAxis = new THREE.Vector3();
+  const _propTiltQuatWorld = new THREE.Quaternion();
+  const _propParentQuatWorld = new THREE.Quaternion();
+  const _propParentQuatInv = new THREE.Quaternion();
+  const _propTargetLocalQuat = new THREE.Quaternion();
+  const _propLiftLocalVec = new THREE.Vector3();
+  const _propParentPosWorld = new THREE.Vector3();
+  const _propBoxTemp = new THREE.Box3();
+  const _propSubBoxTemp = new THREE.Box3();
   let exploreToolPressed = false;
   let prevExploreToolPressed = false;
   let exploreToolSwing = 0;
@@ -3002,6 +3026,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     }
     heldPropGroup = null;
     heldPropParent = null;
+    heldPropId = 'none';
+    heldPropIsLong = false;
+    heldPropCornerCount = 0;
+    heldPropTiltRad = 0;
+    heldPropLiftWorldY = 0;
     heldBackpackGroup = null;
     heldBackpackParent = null;
     heldFlashGroup = null;
@@ -3038,7 +3067,62 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const holder = new THREE.Group();
     holder.name = `ExploreHeldProp_${prop}`;
 
+    const cacheHeldPropBounds = (targetHolder: THREE.Group) => {
+      targetHolder.updateMatrixWorld(true);
+      _propBoxTemp.makeEmpty();
+      const isVisibleBranch = (node: THREE.Object3D | null): boolean => {
+        let cur: THREE.Object3D | null = node;
+        while (cur && cur !== targetHolder) {
+          if (!cur.visible || cur === heldFlashGroup || cur === heldSprayCone) return false;
+          cur = cur.parent;
+        }
+        return true;
+      };
+      targetHolder.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh) || !isVisibleBranch(obj)) return;
+        const geo = obj.geometry;
+        if (!geo) return;
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        if (!geo.boundingBox) return;
+        _propSubBoxTemp.copy(geo.boundingBox).applyMatrix4(obj.matrixWorld);
+        _propBoxTemp.union(_propSubBoxTemp);
+      });
+      if (_propBoxTemp.isEmpty()) {
+        heldPropCornerCount = 0;
+        heldPropIsLong = false;
+        return;
+      }
+      const { min, max } = _propBoxTemp;
+      const sx = max.x - min.x;
+      const sy = max.y - min.y;
+      const sz = max.z - min.z;
+      heldPropIsLong =
+        Math.max(sx, sy, sz) > 0.85 ||
+        prop === 'cangkul' ||
+        prop === 'tombak' ||
+        prop === 'pancing' ||
+        prop === 'tangga' ||
+        prop === 'kapak' ||
+        prop === 'gergaji' ||
+        prop === 'sabit' ||
+        prop === 'semprot' ||
+        prop === 'ak47' ||
+        prop === 'sniper' ||
+        prop === 'm14' ||
+        prop === 'plasma';
+      heldPropSampleCorners[0].set(min.x, min.y, min.z);
+      heldPropSampleCorners[1].set(max.x, min.y, min.z);
+      heldPropSampleCorners[2].set(min.x, max.y, min.z);
+      heldPropSampleCorners[3].set(max.x, max.y, min.z);
+      heldPropSampleCorners[4].set(min.x, min.y, max.z);
+      heldPropSampleCorners[5].set(max.x, min.y, max.z);
+      heldPropSampleCorners[6].set(min.x, max.y, max.z);
+      heldPropSampleCorners[7].set(max.x, max.y, max.z);
+      heldPropCornerCount = 8;
+    };
+
     const mountToRightHand = () => {
+      cacheHeldPropBounds(holder);
       const rightHand = rig.rightArm.hand;
       if (rightHand) {
         const handScale = rightHand.wristGroup.scale.x || 1;
@@ -3051,6 +3135,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         rig.rightArm.elbowGroup.add(holder);
         heldPropParent = rig.rightArm.elbowGroup;
       }
+      heldPropId = prop;
+      heldPropBasePos.copy(holder.position);
+      heldPropBaseQuat.copy(holder.quaternion);
+      heldPropTiltRad = 0;
+      heldPropLiftWorldY = 0;
       heldPropGroup = holder;
     };
 
@@ -3355,6 +3444,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         blend.prone = 0;
         blend.air = 0;
       }
+      r.root.userData.groundLiftY = 0;
       if (r.humanMotion) {
         r.humanMotion.initialized = false;
         r.humanMotion.squashY = 0;
@@ -5112,7 +5202,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const sitHipX = hasGamis ? -1.28 : hasSarung ? -1.22 : -1.42;
     const sitKneeX = hasGamis ? 1.28 : hasSarung ? 1.22 : 1.4;
     const sitAnkX = 0.02;
-    const proneHipTarget = 0.25;
+    const proneHipTarget = Math.max(0.28, baseHipY * 0.28);
 
     // Slow organic idle weight shift (left hip <-> right hip + knee unlock on unloaded side)
     const idleShift = (Math.sin(t * 0.55) * 0.65 + Math.sin(t * 1.15 + 0.7) * 0.35) * wIdle * wUpright;
@@ -5440,19 +5530,35 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       rEX = -0.82 - Math.max(0, -cR) * 0.56;
       rEZ = 0.08;
     } else if (wProne > 0.35) {
-      const crawlL = rig.wWalk * sw * 0.42;
-      const crawlR = rig.wWalk * -sw * 0.42;
-      const leftAimProne = holdArmStyle === 'twoHandRifle' || holdArmStyle === 'pistol' || holdArmStyle === 'remote';
-      lSX = leftAimProne ? -1.18 - recoilKick * 0.45 : -1.35 + crawlL;
-      lSY = leftAimProne ? 0.18 : 0.14;
-      lSZ = leftAimProne ? 0.08 : 0.32;
-      lEX = leftAimProne ? -0.78 : -1.16 - Math.max(0, crawlL) * 0.25;
-      lEZ = leftAimProne ? -0.14 : -0.26;
-      rSX = hasHeldPose ? -1.16 - recoilKick * 0.55 : -1.35 + crawlR;
-      rSY = -0.06;
-      rSZ = hasHeldPose ? 0.12 : -0.32;
-      rEX = hasHeldPose ? -0.92 : -1.16 - Math.max(0, crawlR) * 0.25;
-      rEZ = hasHeldPose ? 0.08 : 0.26;
+      const crawlL = rig.wWalk * sw * 0.38;
+      const crawlR = rig.wWalk * -sw * 0.38;
+      const isProneFirearm = holdArmStyle === 'twoHandRifle' || holdArmStyle === 'pistol';
+      const isProneRemote = holdArmStyle === 'remote';
+      // Torso pitches ~+1.30 rad in prone, so forearm needs ~-2.87 total to stay level forward above grass
+      if (hasHeldPose && !isProneRemote) {
+        const longLift = heldPropIsLong ? -0.08 : -0.04;
+        lSX = isProneFirearm ? -1.58 - recoilKick * 0.35 : -1.54 + crawlL * 0.3;
+        lSY = isProneFirearm ? 0.18 : 0.14;
+        lSZ = isProneFirearm ? 0.18 : 0.24;
+        lEX = isProneFirearm ? -1.16 : -1.08;
+        lEZ = isProneFirearm ? -0.14 : -0.18;
+        rSX = -1.6 + longLift - recoilKick * 0.42;
+        rSY = isProneFirearm ? -0.08 : -0.12;
+        rSZ = isProneFirearm ? 0.06 : -0.14;
+        rEX = -1.18 + (isProneFirearm ? recoilKick * 0.25 : 0);
+        rEZ = isProneFirearm ? 0.08 : 0.06;
+      } else {
+        lSX = -1.54 + crawlL;
+        lSY = 0.14;
+        lSZ = 0.32;
+        lEX = -1.18 - Math.max(0, crawlL) * 0.22;
+        lEZ = -0.22;
+        rSX = -1.54 + crawlR;
+        rSY = -0.14;
+        rSZ = -0.32;
+        rEX = -1.18 - Math.max(0, crawlR) * 0.22;
+        rEZ = 0.22;
+      }
     } else if (useLeftWave) {
       // Risma waves cheerfully with +X (viewer's right) outer arm
       lSX = wIdle * (armIdleOffsetX + breath * 0.03 - lTalk) + rig.wWalk * (-sw * 0.68) + rig.wWave * -0.35;
@@ -5592,6 +5698,16 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           rEX = isSprayActive ? -0.62 : -0.68;
         }
       }
+      // Natural posture compensation: raise held tools/weapons smoothly when crouching, sneaking, or sitting
+      if (wCrouch > 0.01 || wSit > 0.01) {
+        const carryLift = (wCrouch * 0.24 + wSit * 0.14) * (heldPropIsLong ? 1.25 : 0.72);
+        rSX -= carryLift;
+        rEX -= carryLift * 0.42;
+        if (holdArmStyle === 'twoHandRifle' || holdArmStyle === 'twoHandTool' || holdArmStyle === 'pistol') {
+          lSX -= carryLift * 0.85;
+          lEX -= carryLift * 0.3;
+        }
+      }
     } else {
       const airArmX = wAir * -0.52;
       const airArmZ = wAir * 0.36;
@@ -5671,12 +5787,21 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       lEX = THREE.MathUtils.lerp(lEX, stuntRes.lEX, stuntAlpha);
       lEY = THREE.MathUtils.lerp(lEY, stuntRes.lEY, stuntAlpha);
       lEZ = THREE.MathUtils.lerp(lEZ, stuntRes.lEZ, stuntAlpha);
-      rSX = THREE.MathUtils.lerp(rSX, stuntRes.rSX, stuntAlpha);
-      rSY = THREE.MathUtils.lerp(rSY, stuntRes.rSY, stuntAlpha);
-      rSZ = THREE.MathUtils.lerp(rSZ, stuntRes.rSZ, stuntAlpha);
-      rEX = THREE.MathUtils.lerp(rEX, stuntRes.rEX, stuntAlpha);
-      rEY = THREE.MathUtils.lerp(rEY, stuntRes.rEY, stuntAlpha);
-      rEZ = THREE.MathUtils.lerp(rEZ, stuntRes.rEZ, stuntAlpha);
+      // When holding an item during a floor stunt, keep right arm cradling it clear of the dirt
+      const protectHeldR = hasHeldPose && effectiveStunt !== 'sembunyi';
+      if (protectHeldR) {
+        rSX = THREE.MathUtils.lerp(rSX, -1.08, stuntAlpha * 0.65);
+        rSY = THREE.MathUtils.lerp(rSY, -0.08, stuntAlpha * 0.5);
+        rSZ = THREE.MathUtils.lerp(rSZ, -0.22, stuntAlpha * 0.55);
+        rEX = THREE.MathUtils.lerp(rEX, -0.96, stuntAlpha * 0.65);
+      } else {
+        rSX = THREE.MathUtils.lerp(rSX, stuntRes.rSX, stuntAlpha);
+        rSY = THREE.MathUtils.lerp(rSY, stuntRes.rSY, stuntAlpha);
+        rSZ = THREE.MathUtils.lerp(rSZ, stuntRes.rSZ, stuntAlpha);
+        rEX = THREE.MathUtils.lerp(rEX, stuntRes.rEX, stuntAlpha);
+        rEY = THREE.MathUtils.lerp(rEY, stuntRes.rEY, stuntAlpha);
+        rEZ = THREE.MathUtils.lerp(rEZ, stuntRes.rEZ, stuntAlpha);
+      }
     }
 
     const armDamp = isGunFire || swingActive || pickReach > 0.01 || stuntAlpha > 0.1 ? 24.0 : 16.0;
@@ -5756,22 +5881,6 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       leftHandStyle === 'wave' ? Math.sin(rig.wavePhase - 0.6) * 0.8 : hoeChop * 0.4 + workKinetic.wristLag * 0.3 + breath * 0.25;
     poseHandAndWrist(rig.rightArm.hand, rightHandStyle, dt, triggerPull, rHandSway);
     poseHandAndWrist(rig.leftArm.hand, leftHandStyle, dt, 0, lHandSway);
-
-    if (heldLeftGripTarget && hasHeldPose && !isClimbingNow && wProne < 0.35 && stuntAlpha < 0.35 && exploreMode) {
-      rig.spineGroup.updateMatrixWorld(true);
-      heldLeftGripTarget.getWorldPosition(_ikTargetWorld);
-      _ikTargetSpine.copy(_ikTargetWorld);
-      rig.spineGroup.worldToLocal(_ikTargetSpine);
-      solveTwoBoneArmIK({
-        shoulderGroup: rig.leftArm.shoulderGroup,
-        elbowGroup: rig.leftArm.elbowGroup,
-        hand: rig.leftArm.hand,
-        side: 1,
-        targetInSpine: _ikTargetSpine,
-        dt,
-        blend: 1 - wProne,
-      });
-    }
 
     // Legs (preserve natural outward toe-out angle from rig contract)
     const clothMoveClamp = hasGamis ? 0.22 : hasSarung ? 0.14 : 0.38;
@@ -5955,6 +6064,196 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     }
     hm.hipsPosY = !hm.initialized ? targetHipY : damp(hm.hipsPosY, targetHipY, legDamp, dt);
     rig.hipsGroup.position.y = hm.hipsPosY;
+
+    // Real-time anatomical ground-clearance clamp: prevents pelvis, back, chest, head, elbows, hands, knees, and feet from sinking into ground/slopes
+    const sampleFloorAtWorld = (wx: number, wz: number): number => {
+      if (!exploreMode) return baseGroundY;
+      const gy = getStudioGroundY(wx, wz, baseGroundY);
+      return THREE.MathUtils.clamp(gy, baseGroundY - 0.12, baseGroundY + 0.55);
+    };
+    const isFloorCriticalPose =
+      wProne > 0.04 ||
+      wSit > 0.08 ||
+      wCrouch > 0.15 ||
+      (stuntAlpha > 0.04 && (stuntRes.floorContactMode || effectiveStunt === 'kepeleset' || effectiveStunt === 'jatuh_sakit' || effectiveStunt === 'breakdance'));
+
+    let curGroundLiftY = (rig.root.userData.groundLiftY as number | undefined) ?? 0;
+    if (!isClimbingNow) {
+      rig.root.updateMatrixWorld(true);
+      const bodyR = rig.id === 'zezen' ? 0.72 : rig.id === 'dekdun' ? 0.82 : rig.id === 'omyek' ? 1.18 : 1.0;
+      const minClearancePad = isFloorCriticalPose ? 0.015 : 0.0;
+      let maxPenetrationWorld = 0;
+
+      const probeLocalPoint = (obj: THREE.Object3D, lx: number, ly: number, lz: number, localRadius: number) => {
+        _groundProbeWorld.set(lx, ly, lz);
+        obj.localToWorld(_groundProbeWorld);
+        const surfY = sampleFloorAtWorld(_groundProbeWorld.x, _groundProbeWorld.z) + minClearancePad;
+        const pen = surfY - (_groundProbeWorld.y - localRadius * rigScaleY);
+        if (pen > maxPenetrationWorld) maxPenetrationWorld = pen;
+      };
+
+      // Hips / pelvis / butt / belly
+      probeLocalPoint(rig.hipsGroup, 0, 0.02, 0, 0.24 * bodyR);
+      probeLocalPoint(rig.hipsGroup, 0, 0.02, -0.22 * bodyR, 0.15 * bodyR);
+      probeLocalPoint(rig.hipsGroup, 0, 0.14, 0.2 * bodyR, 0.15 * bodyR);
+      // Spine / chest / upper back
+      probeLocalPoint(rig.spineGroup, 0, 0.42 * bodyR, 0, 0.22 * bodyR);
+      probeLocalPoint(rig.spineGroup, 0, 0.62 * bodyR, 0.19 * bodyR, 0.17 * bodyR);
+      probeLocalPoint(rig.spineGroup, 0, 0.62 * bodyR, -0.19 * bodyR, 0.17 * bodyR);
+      // Shoulders, elbows, palms
+      probeLocalPoint(rig.leftArm.shoulderGroup, 0, 0, 0, 0.12 * bodyR);
+      probeLocalPoint(rig.rightArm.shoulderGroup, 0, 0, 0, 0.12 * bodyR);
+      probeLocalPoint(rig.leftArm.elbowGroup, 0, 0, 0, 0.095 * bodyR);
+      probeLocalPoint(rig.rightArm.elbowGroup, 0, 0, 0, 0.095 * bodyR);
+      if (rig.leftArm.hand) {
+        probeLocalPoint(rig.leftArm.hand.palmAnchor, 0, 0, 0, 0.075 * bodyR);
+      } else {
+        probeLocalPoint(rig.leftArm.elbowGroup, 0, -0.45, 0, 0.075 * bodyR);
+      }
+      if (rig.rightArm.hand) {
+        probeLocalPoint(rig.rightArm.hand.palmAnchor, 0, 0, 0, 0.075 * bodyR);
+      } else {
+        probeLocalPoint(rig.rightArm.elbowGroup, 0, -0.45, 0, 0.075 * bodyR);
+      }
+      // Head skull, chin, crown
+      probeLocalPoint(rig.headGroup, 0, 0.34 * bodyR, 0, 0.34 * bodyR);
+      probeLocalPoint(rig.headGroup, 0, 0.14 * bodyR, 0.24 * bodyR, 0.13 * bodyR);
+      probeLocalPoint(rig.headGroup, 0, 0.62 * bodyR, 0, 0.18 * bodyR);
+      // Knees, heels, toes
+      probeLocalPoint(rig.leftLeg.kneeJoint, 0, 0, 0, 0.11 * bodyR);
+      probeLocalPoint(rig.rightLeg.kneeJoint, 0, 0, 0, 0.11 * bodyR);
+      probeLocalPoint(rig.leftLeg.ankleJoint, 0, -soleDrop, heelZ, 0.015);
+      probeLocalPoint(rig.leftLeg.ankleJoint, 0, -soleDrop, toeZ, 0.015);
+      probeLocalPoint(rig.rightLeg.ankleJoint, 0, -soleDrop, heelZ, 0.015);
+      probeLocalPoint(rig.rightLeg.ankleJoint, 0, -soleDrop, toeZ, 0.015);
+
+      const neededLiftLocal = maxPenetrationWorld > 0.002 ? maxPenetrationWorld / rigScaleY : 0;
+      if (neededLiftLocal > curGroundLiftY) {
+        curGroundLiftY = neededLiftLocal; // instant upward rescue so body never clips underground
+      } else {
+        curGroundLiftY = damp(curGroundLiftY, neededLiftLocal, 18.0, dt);
+        if (curGroundLiftY < 0.001) curGroundLiftY = 0;
+      }
+      rig.root.userData.groundLiftY = curGroundLiftY;
+      rig.hipsGroup.position.y = hm.hipsPosY + curGroundLiftY;
+    } else {
+      rig.root.userData.groundLiftY = 0;
+    }
+
+    // Automatic real-time held-prop posture & ground-clearance solver (runs BEFORE left-arm IK!)
+    const isThisRigHoldingProp =
+      exploreMode &&
+      heldPropGroup !== null &&
+      heldPropParent !== null &&
+      heldPropCornerCount > 0 &&
+      heldPropId !== 'caping' &&
+      heldPropId !== 'controller' &&
+      (heldPropParent === rig.rightArm.hand?.wristGroup || heldPropParent === rig.rightArm.elbowGroup);
+
+    if (isThisRigHoldingProp && heldPropGroup && heldPropParent) {
+      heldPropGroup.position.copy(heldPropBasePos);
+      heldPropGroup.quaternion.copy(heldPropBaseQuat);
+      rig.root.updateMatrixWorld(true);
+
+      let minClearance = Infinity;
+      let hasWorst = false;
+      for (let i = 0; i < heldPropCornerCount; i++) {
+        _propCornerWorld.copy(heldPropSampleCorners[i]).applyMatrix4(heldPropGroup.matrixWorld);
+        const surfY = sampleFloorAtWorld(_propCornerWorld.x, _propCornerWorld.z) + 0.03;
+        const clearance = _propCornerWorld.y - surfY;
+        if (clearance < minClearance) {
+          minClearance = clearance;
+          _propWorstWorld.copy(_propCornerWorld);
+          hasWorst = true;
+        }
+      }
+
+      let targetTilt = 0;
+      if (hasWorst && minClearance < 0) {
+        heldPropGroup.getWorldPosition(_propPalmWorld);
+        _propToTip.subVectors(_propWorstWorld, _propPalmWorld);
+        _propTiltAxis.crossVectors(_propToTip, _worldUpVec);
+        if (_propTiltAxis.lengthSq() > 0.0004) {
+          _propTiltAxis.normalize();
+          heldPropLastTiltAxis.copy(_propTiltAxis);
+        } else {
+          heldPropLastTiltAxis.set(Math.cos(rig.root.rotation.y), 0, -Math.sin(rig.root.rotation.y)).normalize();
+        }
+        const horizLen = Math.hypot(_propToTip.x, _propToTip.z);
+        if (horizLen > 0.05) {
+          const sinDelta = THREE.MathUtils.clamp((-minClearance + 0.01) / horizLen, 0, 0.96);
+          targetTilt = Math.min(1.42, Math.asin(sinDelta) + 0.05);
+        }
+      }
+
+      if (targetTilt > heldPropTiltRad) {
+        heldPropTiltRad = targetTilt;
+      } else {
+        heldPropTiltRad = damp(heldPropTiltRad, targetTilt, 14.0, dt);
+        if (heldPropTiltRad < 0.002) heldPropTiltRad = 0;
+      }
+
+      if (heldPropTiltRad > 0.002) {
+        heldPropParent.getWorldQuaternion(_propParentQuatWorld);
+        _propParentQuatInv.copy(_propParentQuatWorld).invert();
+        _propTiltQuatWorld.setFromAxisAngle(heldPropLastTiltAxis, heldPropTiltRad);
+        _propTargetLocalQuat
+          .copy(_propParentQuatInv)
+          .multiply(_propTiltQuatWorld)
+          .multiply(_propParentQuatWorld)
+          .multiply(heldPropBaseQuat);
+        heldPropGroup.quaternion.copy(_propTargetLocalQuat);
+        heldPropGroup.updateMatrixWorld(true);
+      }
+
+      // Residual vertical safety lift if tool base/handle still touches ground after tilting upward
+      let postMinClearance = Infinity;
+      for (let i = 0; i < heldPropCornerCount; i++) {
+        _propCornerWorld.copy(heldPropSampleCorners[i]).applyMatrix4(heldPropGroup.matrixWorld);
+        const surfY = sampleFloorAtWorld(_propCornerWorld.x, _propCornerWorld.z) + 0.028;
+        const clearance = _propCornerWorld.y - surfY;
+        if (clearance < postMinClearance) postMinClearance = clearance;
+      }
+      const neededLiftWorld = postMinClearance < 0 ? -postMinClearance : 0;
+      if (neededLiftWorld > heldPropLiftWorldY) {
+        heldPropLiftWorldY = neededLiftWorld;
+      } else {
+        heldPropLiftWorldY = damp(heldPropLiftWorldY, neededLiftWorld, 16.0, dt);
+        if (heldPropLiftWorldY < 0.001) heldPropLiftWorldY = 0;
+      }
+
+      if (heldPropLiftWorldY > 0.001) {
+        heldPropGroup.getWorldPosition(_propParentPosWorld);
+        _propLiftLocalVec.set(_propParentPosWorld.x, _propParentPosWorld.y + heldPropLiftWorldY, _propParentPosWorld.z);
+        heldPropParent.worldToLocal(_propLiftLocalVec);
+        heldPropGroup.position.copy(_propLiftLocalVec);
+        heldPropGroup.updateMatrixWorld(true);
+      }
+    }
+
+    // Two-bone left-arm IK runs AFTER body & prop ground adjustment so left hand stays locked onto the handle
+    if (
+      heldLeftGripTarget &&
+      hasHeldPose &&
+      !isClimbingNow &&
+      (stuntAlpha < 0.35 || effectiveStunt === 'sembunyi') &&
+      exploreMode
+    ) {
+      rig.spineGroup.updateMatrixWorld(true);
+      heldLeftGripTarget.getWorldPosition(_ikTargetWorld);
+      _ikTargetSpine.copy(_ikTargetWorld);
+      rig.spineGroup.worldToLocal(_ikTargetSpine);
+      solveTwoBoneArmIK({
+        shoulderGroup: rig.leftArm.shoulderGroup,
+        elbowGroup: rig.leftArm.elbowGroup,
+        hand: rig.leftArm.hand,
+        side: 1,
+        targetInSpine: _ikTargetSpine,
+        dt,
+        blend: 1,
+      });
+    }
+
     hm.initialized = true;
 
     const skirtLegPose: SkirtLegPose | undefined =

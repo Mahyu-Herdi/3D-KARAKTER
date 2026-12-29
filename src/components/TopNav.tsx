@@ -174,19 +174,27 @@ export function TopNav({
             ? 'Unduh Senjata'
             : HTML_LABELS[activeCharacter as DownloadableHtmlId];
 
+  const navScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const activeBtn = navScrollRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    activeBtn?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  }, [activeCharacter]);
+
   return (
     <header className="fixed inset-x-0 top-0 z-30 border-b border-slate-900/10 bg-white pt-[env(safe-area-inset-top)] transition-colors duration-200 dark:border-white/10 dark:bg-[#1c222c]">
-      <div className="mx-auto flex h-12 w-full max-w-[1440px] items-center justify-between gap-3 px-3 sm:h-14 sm:gap-6 sm:px-5">
+      <div className="mx-auto flex h-12 w-full max-w-[1440px] items-center justify-between gap-2 px-3 sm:h-14 sm:gap-3 sm:px-5">
         {/* Brand / Active character title */}
-        <h1 className="min-w-0 shrink-0 truncate text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-base">
+        <h1 className="min-w-0 shrink truncate text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:max-w-[11rem] md:max-w-[12.5rem] lg:max-w-[16rem] sm:text-base">
           {title}
         </h1>
 
-        {/* Desktop / tablet character switcher */}
+        {/* Desktop / tablet character switcher (never overflows utility buttons) */}
         <div
+          ref={navScrollRef}
           role="group"
           aria-label="Pilih karakter atau properti"
-          className="hidden items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a] md:flex"
+          className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:thin] dark:bg-[#262e3a] md:flex xl:flex-none"
         >
           {CHARACTERS.map((item) => {
             const active =
@@ -205,7 +213,7 @@ export function TopNav({
                   onCharacterChange(item.id);
                 }}
                 aria-pressed={active}
-                className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors lg:px-3 ${
+                className={`h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors lg:px-2.5 ${
                   active
                     ? item.id === 'seram'
                       ? 'bg-[#991b1b] text-white shadow-xs'

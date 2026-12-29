@@ -1512,36 +1512,43 @@ const evalBentLegCenterline = (
   kx: number,
   hz: number,
   d: number,
+  hipX: number,
   hipOffsetY: number,
   thighLen: number,
   calfLen: number,
 ) => {
   const cHz = Math.cos(hz);
-  const sHzAbs = Math.abs(Math.sin(hz));
+  const sHz = Math.sin(hz);
   const cHx = Math.cos(hx);
   const sHx = Math.sin(hx);
   if (d <= thighLen) {
+    // Exact Three.js XYZ Euler: R_x(hx) * R_z(hz) * (0, -d, 0)
     return {
-      y: hipOffsetY - d * cHx * cHz,
-      z: -d * sHx,
-      xSpread: d * cHx * sHzAbs,
+      x: hipX + d * sHz,
+      y: hipOffsetY - d * cHz * cHx,
+      z: -d * cHz * sHx,
     };
   }
-  const kneeY = hipOffsetY - thighLen * cHx * cHz;
-  const kneeZ = -thighLen * sHx;
-  const calfPitch = hx + kx;
+  const kneeX = hipX + thighLen * sHz;
+  const kneeY = hipOffsetY - thighLen * cHz * cHx;
+  const kneeZ = -thighLen * cHz * sHx;
   const dCalf = Math.min(calfLen + 0.08, d - thighLen);
+  const cKx = Math.cos(kx);
+  const sKx = Math.sin(kx);
+  // Exact Three.js XYZ Euler: R_x(hx) * R_z(hz) * R_x(kx) * (0, -dCalf, 0)
+  const y2 = -dCalf * cKx * cHz;
+  const z2 = -dCalf * sKx;
   return {
-    y: kneeY - dCalf * Math.cos(calfPitch) * cHz,
-    z: kneeZ - dCalf * Math.sin(calfPitch),
-    xSpread: (thighLen * cHx + dCalf * Math.cos(calfPitch) * 0.45) * sHzAbs,
+    x: kneeX + dCalf * cKx * sHz,
+    y: kneeY + y2 * cHx - z2 * sHx,
+    z: kneeZ + y2 * sHx + z2 * cHx,
   };
 };
 
 /**
  * Computes realistic cloth vertex displacement (in hipsGroup space) for sarung, batik jarik,
- * and long gamis skirts so bent thighs, knees, and calves stay cleanly wrapped during crouch,
- * jump, prone, and seated poses without legs poking through the fabric.
+ * and long gamis skirts so bent thighs, knees, and calves stay cleanly wrapped during walk,
+ * fall, slip, crouch, jump, prone, breakdance, and seated poses without legs poking through.
  */
 export function computeSkirtClothDeform(opts: {
   bx: number;
@@ -1552,6 +1559,7 @@ export function computeSkirtClothDeform(opts: {
   legHalfX?: number;
   extraKneePush?: number;
   depthPadScale?: number;
+  capsuleMargin?: number;
 }): { x: number; y: number; z: number; poseBlend: number } {
   const {
     bx,
@@ -1559,16 +1567,22 @@ export function computeSkirtClothDeform(opts: {
     bz,
     pose,
     waistPinY = 0.02,
-    legHalfX = 0.16,
-    extraKneePush = 0.048,
-    depthPadScale = 0.52,
+    legHalfX = 0.155,
+    extraKneePush = 0.052,
+    depthPadScale = 0.56,
+    capsuleMargin = 0.024,
   } = opts;
 
   const hipOffsetY = pose.hipOffsetY ?? -0.04;
-  const maxSwing = Math.max(-pose.lHipX, -pose.rHipX);
+  // Trigger wrapping for forward/backward swings, knee bends, AND hip splay (not just -lHipX!)
+  const maxSwing = Math.max(Math.abs(pose.lHipX), Math.abs(pose.rHipX));
+  const maxKnee = Math.max(0, pose.lKneeX, pose.rKneeX);
+  const maxSplay = Math.max(Math.abs(pose.lHipZ), Math.abs(pose.rHipZ));
   const rawPoseBlend = Math.max(
-    THREE.MathUtils.smoothstep(pose.crouchWeight + pose.airWeight + pose.proneWeight, 0.0, 0.14),
-    THREE.MathUtils.smoothstep(maxSwing, 0.22, 0.38),
+    THREE.MathUtils.smoothstep(pose.crouchWeight + pose.airWeight + pose.proneWeight, 0.0, 0.12),
+    THREE.MathUtils.smoothstep(maxSwing, 0.06, 0.24),
+    THREE.MathUtils.smoothstep(maxKnee, 0.12, 0.34),
+    THREE.MathUtils.smoothstep(maxSplay, 0.05, 0.14),
   );
   const poseBlend = THREE.MathUtils.clamp(rawPoseBlend, 0, 1);
 
@@ -1576,8 +1590,8 @@ export function computeSkirtClothDeform(opts: {
     return { x: bx, y: byHips, z: bz, poseBlend: 0 };
   }
 
-  // Keep upper waist/roll seam locked so tucked fabric never detaches from waist or bodice
-  const pinMask = THREE.MathUtils.smoothstep(-byHips, -waistPinY, -waistPinY + 0.16);
+  // Keep upper waist/roll seam locked while releasing smoothly right over the hip crease
+  const pinMask = THREE.MathUtils.smoothstep(-byHips, -waistPinY, -waistPinY + 0.11);
   if (pinMask < 0.001) {
     return { x: bx, y: byHips, z: bz, poseBlend };
   }
@@ -1588,6 +1602,7 @@ export function computeSkirtClothDeform(opts: {
     pose.lKneeX,
     pose.lHipZ,
     dHip,
+    legHalfX,
     hipOffsetY,
     pose.thighLen,
     pose.calfLen,
@@ -1597,6 +1612,7 @@ export function computeSkirtClothDeform(opts: {
     pose.rKneeX,
     pose.rHipZ,
     dHip,
+    -legHalfX,
     hipOffsetY,
     pose.thighLen,
     pose.calfLen,
@@ -1617,39 +1633,66 @@ export function computeSkirtClothDeform(opts: {
   const zBackEnv = lMoreBack ? lPt.z : rPt.z;
   const yBackEnv = lMoreBack ? lPt.y : rPt.y;
 
-  const zFrontTarget = THREE.MathUtils.lerp(zSide, zFrontEnv, 0.88 * centerMask);
-  const zBackTarget = THREE.MathUtils.lerp(zSide, zBackEnv, 0.88 * centerMask);
-  const yFrontTarget = THREE.MathUtils.lerp(ySide, yFrontEnv, 0.82 * centerMask);
-  const yBackTarget = THREE.MathUtils.lerp(ySide, yBackEnv, 0.82 * centerMask);
+  const zFrontTarget = THREE.MathUtils.lerp(zSide, zFrontEnv, 0.9 * centerMask);
+  const zBackTarget = THREE.MathUtils.lerp(zSide, zBackEnv, 0.9 * centerMask);
+  const yFrontTarget = THREE.MathUtils.lerp(ySide, yFrontEnv, 0.85 * centerMask);
+  const yBackTarget = THREE.MathUtils.lerp(ySide, yBackEnv, 0.85 * centerMask);
 
   const zCenterTarget = THREE.MathUtils.lerp(zBackTarget, zFrontTarget, frontWeight);
   const yTarget = THREE.MathUtils.lerp(yBackTarget, yFrontTarget, frontWeight);
 
   // Horizontal Z clearance over tilted thighs + curved kneecap drape pad
   const thighRegion =
-    THREE.MathUtils.smoothstep(dHip, 0.08, 0.28) *
+    THREE.MathUtils.smoothstep(dHip, 0.06, 0.24) *
     (1 - THREE.MathUtils.smoothstep(dHip, pose.thighLen + 0.14, pose.thighLen + 0.44));
-  const maxThighTilt = Math.min(1.18, Math.max(Math.abs(pose.lHipX), Math.abs(pose.rHipX)));
-  const depthScale = 1 + Math.min(0.28, (1 / Math.max(0.55, Math.cos(maxThighTilt)) - 1) * depthPadScale) * thighRegion;
+  const maxThighTilt = Math.min(1.22, Math.max(Math.abs(pose.lHipX), Math.abs(pose.rHipX)));
+  const depthScale = 1 + Math.min(0.32, (1 / Math.max(0.5, Math.cos(maxThighTilt)) - 1) * depthPadScale) * thighRegion;
 
   const kneeMask = Math.exp(-Math.pow((dHip - pose.thighLen) / 0.26, 2));
-  const maxKneeBend = Math.max(0, pose.lKneeX, pose.rKneeX);
-  const kneePush = THREE.MathUtils.clamp(maxKneeBend / 1.35, 0, 1.15) * extraKneePush * kneeMask * frontWeight;
+  const kneePush = THREE.MathUtils.clamp(maxKnee / 1.35, 0, 1.2) * extraKneePush * kneeMask * frontWeight;
 
-  // Lateral expansion for knee spread in squat & subtle crease gather folds
-  const maxSpread = Math.max(lPt.xSpread, rPt.xSpread);
-  const xScale = 1 + maxSpread * 2.2 + THREE.MathUtils.clamp(maxKneeBend / 1.35, 0, 1.1) * 0.065 * kneeMask;
+  // Lateral expansion follows actual 3D leg spread (even when legs swing sharply forward!)
+  const legOuterSpan = Math.max(Math.abs(lPt.x), Math.abs(rPt.x)) - legHalfX;
+  const spreadRatio = THREE.MathUtils.clamp(legOuterSpan / Math.max(0.14, legHalfX * 2), 0, 0.95);
+  const xScale = 1 + spreadRatio * 1.15 + THREE.MathUtils.clamp(maxKnee / 1.35, 0, 1.15) * 0.075 * kneeMask;
   const ang = Math.atan2(bz, bx);
   const crouchGather =
     pose.crouchWeight *
     Math.sin(ang * 6 + dHip * 8.5) *
-    0.0055 *
+    0.005 *
     THREE.MathUtils.smoothstep(dHip, 0.08, 0.35);
 
   const w = poseBlend * pinMask;
-  const targetX = bx * xScale + Math.cos(ang) * crouchGather;
+  let targetX = bx * xScale + Math.cos(ang) * crouchGather;
   const targetY = yTarget;
-  const targetZ = zCenterTarget + bz * depthScale + kneePush + Math.sin(ang) * crouchGather;
+  let targetZ = zCenterTarget + bz * depthScale + kneePush + Math.sin(ang) * crouchGather;
+
+  // Exact dual-leg radial capsule containment in the ring plane so thighs, knees, and calves
+  // cannot poke through any angle of the sarung/gamis during falls, splits, or deep bends.
+  const totalLegLen = Math.max(0.2, pose.thighLen + pose.calfLen);
+  const legT = THREE.MathUtils.clamp(dHip / totalLegLen, 0, 1);
+  const baseLegRad = THREE.MathUtils.lerp(0.128, 0.098, legT);
+  const kneeBulge = kneeMask * 0.018 * THREE.MathUtils.clamp(maxKnee / 0.9, 0, 1);
+  const requiredRad = baseLegRad + kneeBulge + capsuleMargin;
+
+  // Anchor ray origin at the midpoint between left & right leg centers in (X, Z)
+  const midX = (lPt.x + rPt.x) * 0.5;
+  const midZ = (lPt.z + rPt.z) * 0.5;
+  let dirX = targetX - midX;
+  let dirZ = targetZ - midZ;
+  const curDist = Math.hypot(dirX, dirZ);
+  if (curDist > 0.0001) {
+    dirX /= curDist;
+    dirZ /= curDist;
+    const pL = (lPt.x - midX) * dirX + (lPt.z - midZ) * dirZ;
+    const pR = (rPt.x - midX) * dirX + (rPt.z - midZ) * dirZ;
+    // Also expand slightly perpendicular when one leg moves past center
+    const minDist = Math.max(0, pL, pR) + requiredRad;
+    if (curDist < minDist) {
+      targetX = midX + dirX * minDist;
+      targetZ = midZ + dirZ * minDist;
+    }
+  }
 
   return {
     x: THREE.MathUtils.lerp(bx, targetX, w),
