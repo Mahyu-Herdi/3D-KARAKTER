@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm install && npm install --no-save playwright@1
+      - run: npm install --legacy-peer-deps && npm install --no-save --legacy-peer-deps playwright@1
       - run: npx playwright install --with-deps chromium
       - run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: node render/render.mjs --stills --cpu
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm install && npm install --no-save playwright@1
+      - run: npm install --legacy-peer-deps && npm install --no-save --legacy-peer-deps playwright@1
       - run: npx playwright install --with-deps chromium
       - run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: node render/render.mjs --cpu --from ${{ matrix.s.from }} --to ${{ matrix.s.to }}
