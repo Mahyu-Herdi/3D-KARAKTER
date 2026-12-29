@@ -2,6 +2,7 @@
 """Capture deterministic PNG frames from villa-render.html using Playwright."""
 from __future__ import annotations
 import argparse
+import base64
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -34,7 +35,9 @@ def main() -> None:
                 "({frame, fps}) => window.zezenVilla.renderFrame(frame, fps)",
                 {"frame": frame, "fps": args.fps},
             )
-            canvas.screenshot(path=str(output / f"frame_{frame:06d}.png"))
+            data_url = page.evaluate("document.querySelector('#villa-canvas').toDataURL('image/png')")
+            image_bytes = base64.b64decode(data_url.split(',', 1)[1])
+            (output / f"frame_{frame:06d}.png").write_bytes(image_bytes)
             if frame % 150 == 0:
                 print(f"Captured {frame}/{total_frames} frames")
         browser.close()
