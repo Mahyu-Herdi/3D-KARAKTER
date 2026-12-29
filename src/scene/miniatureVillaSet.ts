@@ -71,6 +71,7 @@ export function createMiniatureVillaSet(): MiniatureVillaSet {
   const wallBack = box('BackWall', [3.15, wallHeight, 0.12], [0, wallY, -1.12], plywood);
   const wallLeft = box('LeftWall', [0.12, wallHeight, 2.12], [-1.515, wallY, 0], plywood);
   const wallRight = box('RightWall', [0.12, wallHeight, 2.12], [1.515, wallY, 0], plywood);
+  const wallMeshes = [wallFront, wallBack, wallLeft, wallRight];
 
   // Front glazing and door trim.
   box('FrontDoorFrame', [0.58, 1.18, 0.045], [-0.82, 0.68, 1.19], darkTrim);
@@ -83,7 +84,8 @@ export function createMiniatureVillaSet(): MiniatureVillaSet {
   roofLeft.rotation.z = -0.24;
   const roofRight = box('RoofRightSlope', [1.78, 0.12, 2.55], [0.79, 1.82, 0], roofMat);
   roofRight.rotation.z = 0.24;
-  box('RoofRidge', [0.12, 0.14, 2.62], [0, 2.02, 0], darkTrim);
+  const roofRidge = box('RoofRidge', [0.12, 0.14, 2.62], [0, 2.02, 0], darkTrim);
+  const roofMeshes = [roofLeft, roofRight, roofRidge];
 
   // Upper floor, balcony and railings begin hidden and rise in the sequence.
   const upper = new THREE.Group();
@@ -103,9 +105,10 @@ export function createMiniatureVillaSet(): MiniatureVillaSet {
   const yard = new THREE.Group();
   yard.name = 'GardenAssembly';
   group.add(yard);
-  box('GrassLawn', [3.7, 0.045, 1.25], [0, 0.145, 2.0], grassMat, yard);
+  const grassLawn = box('GrassLawn', [3.7, 0.045, 1.25], [0, 0.145, 2.0], grassMat, yard);
+  const steppingStones: THREE.Mesh[] = [];
   for (let i = 0; i < 5; i++) {
-    box(`SteppingStone_${i}`, [0.42, 0.06, 0.3], [-1.25 + i * 0.56, 0.2, 2.0], stoneMat, yard);
+    steppingStones.push(box(`SteppingStone_${i}`, [0.42, 0.06, 0.3], [-1.25 + i * 0.56, 0.2, 2.0], stoneMat, yard));
   }
   const pool = box('SwimmingPoolWater', [1.62, 0.07, 0.78], [0.82, 0.2, -1.95], poolMat, yard);
   const poolRim = box('PoolRim', [1.78, 0.12, 0.94], [0.82, 0.17, -1.95], whitePaint, yard);
@@ -131,12 +134,20 @@ export function createMiniatureVillaSet(): MiniatureVillaSet {
 
   upper.scale.y = 0.001;
   upper.position.y = -2.2;
+  wallMeshes.forEach((wall) => { wall.scale.y = 0.001; });
+  roofMeshes.forEach((roof) => { roof.visible = false; });
   yard.visible = false;
+  steppingStones.forEach((stone) => { stone.visible = false; });
+  grassLawn.visible = false;
   paintLayers.forEach((layer) => { layer.visible = false; });
   ledStripA.visible = false;
   ledStripB.visible = false;
 
   const update = (state: VillaState): void => {
+    const wallT = THREE.MathUtils.clamp(state.t / 9.545, 0, 1);
+    wallMeshes.forEach((wall) => { wall.scale.y = Math.max(0.001, wallT); });
+    const roofT = THREE.MathUtils.clamp((state.t - 9.545) / 13.762, 0, 1);
+    roofMeshes.forEach((roof) => { roof.visible = roofT > 0.01; roof.scale.y = Math.max(0.001, roofT); });
     const upperT = THREE.MathUtils.clamp(state.upperFloor, 0, 1);
     upper.scale.y = Math.max(0.001, upperT);
     upper.position.y = -2.2 * (1 - upperT);
@@ -148,8 +159,10 @@ export function createMiniatureVillaSet(): MiniatureVillaSet {
     });
     const gardenT = THREE.MathUtils.clamp(state.grass, 0, 1);
     yard.visible = gardenT > 0.01 || state.pool > 0.01;
-    yard.scale.set(1, Math.max(0.001, gardenT), 1);
-    yard.position.y = 0.145 * (1 - gardenT);
+    grassLawn.visible = gardenT > 0.01;
+    (grassLawn.material as THREE.MeshStandardMaterial).opacity = gardenT;
+    (grassLawn.material as THREE.MeshStandardMaterial).transparent = gardenT < 0.999;
+    steppingStones.forEach((stone) => { stone.visible = gardenT > 0.35; });
     const poolT = THREE.MathUtils.clamp(state.pool, 0, 1);
     pool.scale.set(1, Math.max(0.001, poolT), 1);
     pool.visible = poolT > 0.01;
