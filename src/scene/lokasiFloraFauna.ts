@@ -25,9 +25,11 @@ function isClearForFlora(x: number, z: number, allowYardEdge = false): boolean {
   if (x > -11.8 && x < -4.2 && z > -3.8 && z < 3.4) return false;
   // Keep bamboo bridge & east stepping stones clear
   if (x > 0.4 && x < 13.8 && z > 1.4 && z < 4.4) return false;
-  // Keep Rumah Desa Besar interior & immediate doorway clear
+  // Keep Rumah Desa Besar interior & entire extended smooth front yard plot clear
   if (x > 9.4 && x < 26.8 && z > -8.6 && z < 6.4) return false;
-  if (!allowYardEdge && x > 5.5 && x < 31.8 && z > -9.2 && z < 13.0) return false;
+  if (!allowYardEdge && x > 5.5 && x < 36.5 && z > -9.2 && z < 29.0) return false;
+  // Keep Jalan Keluar Desa country road corridor clear of obstructive trees and bushes
+  if (Math.abs(x - 21.2) < 3.2 && z >= 6.0 && z <= 68.0) return false;
   return true;
 }
 
@@ -344,9 +346,9 @@ export function buildMixedFlora(
     [1.5, -4.5, 0.9, 18],
     [-7.5, 2.8, 2.2, 28],
     [-11.8, -0.5, 2.0, 24],
-    [10.2, 9.2, 2.8, 36],
-    [25.6, 8.8, 2.8, 36],
-    [18.2, 10.6, 3.6, 40],
+    [36.8, 14.5, 2.4, 30],
+    [36.8, 24.0, 2.4, 30],
+    [18.2, 29.6, 2.5, 32],
     [12.5, -7.8, 2.4, 24],
     [24.0, -7.8, 2.4, 24],
     [-26.0, 6.0, 6.5, 50],
@@ -1190,20 +1192,218 @@ function buildMassiveInstancedBirds(
   };
 }
 
+function buildKandangDanAreaSatwa(
+  parent: THREE.Object3D,
+  m: LokasiMaterialSet,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  _trackMat?: <T extends THREE.Material>(mat: T) => T,
+) {
+  const g = new THREE.Group();
+  g.name = 'KandangDanAreaSatwa';
+  parent.add(g);
+
+  // 1. KANDANG SAPI & KERBAU (Spacious open barn at x = 43.5, z = 16.0)
+  const barnGroup = new THREE.Group();
+  barnGroup.position.set(43.5, 0.0, 16.0);
+  g.add(barnGroup);
+
+  // 6 Wooden Posts
+  const postGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.14, 3.2, 10));
+  const postCoords: Array<[number, number]> = [
+    [-3.0, -2.2], [0, -2.2], [3.0, -2.2],
+    [-3.0, 2.2], [0, 2.2], [3.0, 2.2],
+  ];
+  postCoords.forEach(([px, pz]) => {
+    const post = new THREE.Mesh(postGeo, m.woodDark);
+    post.position.set(px, 1.6, pz);
+    post.castShadow = true;
+    barnGroup.add(post);
+    const st = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 0.18, 10)), m.riverStone);
+    st.position.set(px, 0.09, pz);
+    barnGroup.add(st);
+  });
+
+  // Roof Beams & Rafters
+  const beamLongGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 6.8, 8));
+  beamLongGeo.rotateZ(Math.PI / 2);
+  const beam1 = new THREE.Mesh(beamLongGeo, m.woodDark);
+  beam1.position.set(0, 3.12, -2.2);
+  barnGroup.add(beam1);
+  const beam2 = new THREE.Mesh(beamLongGeo, m.woodDark);
+  beam2.position.set(0, 3.12, 2.2);
+  barnGroup.add(beam2);
+  const ridgeBeam = new THREE.Mesh(beamLongGeo, m.woodDark);
+  ridgeBeam.position.set(0, 4.15, 0);
+  barnGroup.add(ridgeBeam);
+
+  // Pitched Rumbia Thatch Roof
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-3.5, 3.0);
+  roofShape.lineTo(0, 4.35);
+  roofShape.lineTo(3.5, 3.0);
+  roofShape.lineTo(3.35, 2.85);
+  roofShape.lineTo(0, 4.15);
+  roofShape.lineTo(-3.35, 2.85);
+  roofShape.closePath();
+  const roofGeo = trackGeo(
+    new THREE.ExtrudeGeometry(roofShape, { depth: 5.4, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06 }),
+  );
+  roofGeo.center();
+  const roof = new THREE.Mesh(roofGeo, m.rumbiaThatch);
+  roof.position.set(0, 3.55, 0);
+  roof.castShadow = true;
+  barnGroup.add(roof);
+
+  // Long Wooden Feed Trough (Palung Pakan Sapi & Kerbau)
+  const troughGeo = trackGeo(new THREE.BoxGeometry(5.2, 0.44, 0.72));
+  const trough = new THREE.Mesh(troughGeo, m.woodFurniture);
+  trough.position.set(0, 0.28, -1.8);
+  trough.castShadow = true;
+  barnGroup.add(trough);
+  const feedGeo = trackGeo(new THREE.BoxGeometry(5.0, 0.16, 0.62));
+  const feed = new THREE.Mesh(feedGeo, m.grassField);
+  feed.position.set(0, 0.45, -1.8);
+  barnGroup.add(feed);
+
+  // Burlap hay sacks in the corner
+  const hayGeo = trackGeo(new THREE.BoxGeometry(0.85, 0.52, 0.58));
+  [
+    [-2.2, 0.26, 1.6, 0.12],
+    [-2.2, 0.76, 1.55, -0.08],
+    [-1.25, 0.26, 1.65, 0.35],
+  ].forEach(([hx, hy, hz, hry]) => {
+    const hay = new THREE.Mesh(hayGeo, m.pandanMat);
+    hay.position.set(hx, hy, hz);
+    hay.rotation.y = hry;
+    hay.castShadow = true;
+    barnGroup.add(hay);
+  });
+
+  // Corral fence rails around cattle barn yard
+  for (let i = 0; i <= 6; i++) {
+    const fx = -3.2 + i * 1.1;
+    const fpost = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.045, 0.055, 1.25, 8)), m.bambooPole);
+    fpost.position.set(fx, 0.62, 3.2);
+    fpost.castShadow = true;
+    barnGroup.add(fpost);
+  }
+  [0.45, 0.95].forEach((ry) => {
+    const rail = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 6.8, 8)), m.bambooPole);
+    rail.position.set(0.1, ry, 3.2);
+    rail.rotation.z = Math.PI / 2;
+    barnGroup.add(rail);
+  });
+
+  // 2. KANDANG PANGGUNG KAMBING & DOMBA (Elevated Stilt Pen at x = 44.5, z = 24.5)
+  const goatPen = new THREE.Group();
+  goatPen.position.set(44.5, 0.0, 24.5);
+  g.add(goatPen);
+
+  const stiltGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.095, 2.8, 8));
+  const stiltCoords: Array<[number, number]> = [
+    [-1.8, -1.4], [0, -1.4], [1.8, -1.4],
+    [-1.8, 1.4], [0, 1.4], [1.8, 1.4],
+  ];
+  stiltCoords.forEach(([sx, sz]) => {
+    const stilt = new THREE.Mesh(stiltGeo, m.woodDark);
+    stilt.position.set(sx, 1.4, sz);
+    stilt.castShadow = true;
+    goatPen.add(stilt);
+  });
+
+  const floorGeo = trackGeo(new THREE.BoxGeometry(3.9, 0.08, 3.1));
+  const floor = new THREE.Mesh(floorGeo, m.bambooWoven);
+  floor.position.set(0, 0.65, 0);
+  floor.castShadow = true;
+  goatPen.add(floor);
+
+  const wallLongGeo = trackGeo(new THREE.BoxGeometry(3.8, 0.68, 0.04));
+  const wall1 = new THREE.Mesh(wallLongGeo, m.bambooWoven);
+  wall1.position.set(0, 1.05, -1.4);
+  goatPen.add(wall1);
+  const wallShortGeo = trackGeo(new THREE.BoxGeometry(0.04, 0.68, 2.9));
+  const wall2 = new THREE.Mesh(wallShortGeo, m.bambooWoven);
+  wall2.position.set(1.8, 1.05, 0);
+  goatPen.add(wall2);
+  const wall3 = new THREE.Mesh(wallShortGeo, m.bambooWoven);
+  wall3.position.set(-1.8, 1.05, 0);
+  goatPen.add(wall3);
+
+  // Slanted entrance wooden ramp for goats
+  const rampGeo = trackGeo(new THREE.BoxGeometry(0.85, 0.06, 1.55));
+  rampGeo.rotateX(0.42);
+  const ramp = new THREE.Mesh(rampGeo, m.woodFurniture);
+  ramp.position.set(0, 0.35, 1.95);
+  ramp.castShadow = true;
+  goatPen.add(ramp);
+
+  // Goat House Thatch Roof
+  const gRoofShape = new THREE.Shape();
+  gRoofShape.moveTo(-2.3, 2.2);
+  gRoofShape.lineTo(0, 3.25);
+  gRoofShape.lineTo(2.3, 2.2);
+  gRoofShape.lineTo(2.15, 2.08);
+  gRoofShape.lineTo(0, 3.1);
+  gRoofShape.lineTo(-2.15, 2.08);
+  gRoofShape.closePath();
+  const gRoofGeo = trackGeo(
+    new THREE.ExtrudeGeometry(gRoofShape, { depth: 3.8, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05 }),
+  );
+  gRoofGeo.center();
+  const gRoof = new THREE.Mesh(gRoofGeo, m.rumbiaThatch);
+  gRoof.position.set(0, 2.65, 0);
+  gRoof.castShadow = true;
+  goatPen.add(gRoof);
+
+  // 3. TELAGA MINUM SATWA & KUBANGAN AIR KERBAU (Watering Hole at x = -28.0, z = -8.0)
+  const poolGroup = new THREE.Group();
+  poolGroup.position.set(-28.0, 0.0, -8.0);
+  g.add(poolGroup);
+
+  const poolBasinGeo = trackGeo(new THREE.CylinderGeometry(4.4, 5.6, 0.22, 16));
+  const poolBasin = new THREE.Mesh(poolBasinGeo, m.mudBank);
+  poolBasin.position.set(0, -0.11, 0);
+  poolBasin.receiveShadow = true;
+  poolGroup.add(poolBasin);
+
+  const poolWaterGeo = trackGeo(new THREE.CircleGeometry(4.7, 16));
+  poolWaterGeo.rotateX(-Math.PI / 2);
+  const poolWater = new THREE.Mesh(poolWaterGeo, m.paddyWaterDay);
+  poolWater.position.set(0, -0.06, 0);
+  poolWater.receiveShadow = true;
+  poolGroup.add(poolWater);
+
+  const stoneGeo = trackGeo(new THREE.SphereGeometry(0.38, 10, 8));
+  for (let s = 0; s < 10; s++) {
+    const ang = (s / 10) * Math.PI * 2 + 0.3;
+    const rad = 4.4 + ((s * 7) % 5) * 0.22;
+    const st = new THREE.Mesh(stoneGeo, m.riverStone);
+    st.position.set(Math.cos(ang) * rad, 0.02, Math.sin(ang) * rad);
+    st.scale.set(1.2, 0.65, 1.0);
+    st.rotation.y = s * 0.7;
+    st.castShadow = true;
+    poolGroup.add(st);
+  }
+}
+
 /**
- * BUILD ALL REQUESTED FAUNA:
- * Sapi, Kambing, Rusa, Unta, Kerbau, Singa, Domba, Biri-Biri,
- * Beruang ("berapa"), Jerapah, Badak, Harimau, and 112+ soaring birds!
+ * BUILD ALL REQUESTED FAUNA + DEDICATED BARNS & SAFARI HABITATS:
+ * Sapi, Kerbau, Kambing, Domba, Biri-Biri, Rusa, Unta, Singa, Harimau,
+ * Badak, Serigala, Gajah, Monyet, Beruang, Jerapah, and soaring birds!
  */
 export function buildDiverseFauna(
   parent: THREE.Object3D,
+  m: LokasiMaterialSet,
   getTerrainY: TerrainSampler,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat: <T extends THREE.Material>(m: T) => T,
+  trackMat: <T extends THREE.Material>(mat: T) => T,
 ): FloraFaunaAnimator {
   const root = new THREE.Group();
   root.name = 'SatwaLiarDanTernak';
   parent.add(root);
+
+  // Construct animal barns (kandang sapi & kandang kambing) and watering hole
+  buildKandangDanAreaSatwa(root, m, trackGeo, trackMat);
 
   const placements: Array<{
     species: SpeciesId;
@@ -1215,18 +1415,18 @@ export function buildDiverseFauna(
     wander?: number;
     speed?: number;
   }> = [
-    // SAPI (Cow herd near east & south-west grassy meadows)
-    { species: 'sapi', x: 26.8, z: 9.2, ry: -1.1, scale: 1.0, yOverride: -0.01, wander: 0.9, speed: 0.14 },
-    { species: 'sapi', x: 29.2, z: 7.4, ry: -2.0, scale: 0.94, yOverride: -0.01, wander: 0.7, speed: 0.12 },
+    // SAPI (Grazing near Kandang Sapi & cattle corral on east ranch)
+    { species: 'sapi', x: 41.5, z: 18.5, ry: -0.8, scale: 1.0, wander: 1.1, speed: 0.12 },
+    { species: 'sapi', x: 46.0, z: 14.5, ry: -2.1, scale: 0.94, wander: 0.9, speed: 0.11 },
+    { species: 'sapi', x: 44.5, z: 19.8, ry: 1.2, scale: 0.96, wander: 1.0, speed: 0.13 },
     { species: 'sapi', x: -24.5, z: 12.0, ry: 0.85, scale: 1.02, wander: 1.1, speed: 0.13 },
-    { species: 'sapi', x: -27.2, z: 14.5, ry: 0.35, scale: 0.92, wander: 0.8, speed: 0.11 },
 
-    // KERBAU (Water buffalo herd near muddy paddy rim & irrigation edge)
-    { species: 'kerbau', x: -12.6, z: -8.0, ry: 0.7, scale: 1.02, yOverride: -0.05, wander: 0.7, speed: 0.1 },
-    { species: 'kerbau', x: -16.8, z: -8.4, ry: 1.35, scale: 0.96, yOverride: -0.05, wander: 0.6, speed: 0.09 },
-    { species: 'kerbau', x: 6.2, z: -13.5, ry: -0.8, scale: 1.0, yOverride: -0.06, wander: 0.7, speed: 0.1 },
-    { species: 'kerbau', x: -8.8, z: -20.0, ry: 0.45, scale: 0.98, yOverride: -0.06, wander: 0.7, speed: 0.1 },
-    { species: 'kerbau', x: -19.2, z: -19.2, ry: 1.15, scale: 1.04, yOverride: -0.06, wander: 0.6, speed: 0.08 },
+    // KERBAU (Water buffalo near Kandang and wallowing in watering hole!)
+    { species: 'kerbau', x: 45.0, z: 12.0, ry: 0.7, scale: 1.02, wander: 0.8, speed: 0.1 },
+    { species: 'kerbau', x: -26.5, z: -7.5, ry: 1.35, scale: 1.02, yOverride: -0.06, wander: 0.8, speed: 0.09 },
+    { species: 'kerbau', x: -29.8, z: -9.2, ry: -0.8, scale: 0.96, yOverride: -0.06, wander: 0.7, speed: 0.09 },
+    { species: 'kerbau', x: -16.8, z: -8.4, ry: 1.15, scale: 1.0, yOverride: -0.06, wander: 0.6, speed: 0.08 },
+    { species: 'kerbau', x: -19.2, z: -19.2, ry: 0.45, scale: 1.04, yOverride: -0.06, wander: 0.6, speed: 0.08 },
 
     // SERIGALA (Wolf pack patrolling north-west hill slope)
     { species: 'serigala', x: -38.5, z: -34.0, ry: 1.1, scale: 1.06, wander: 1.6, speed: 0.2 },
@@ -1249,8 +1449,8 @@ export function buildDiverseFauna(
     // KAMBING (Goats grazing along Saung embankment & west slope)
     { species: 'kambing', x: -11.4, z: 2.2, ry: 1.1, scale: 1.0, yOverride: 0.04, wander: 0.8, speed: 0.24 },
     { species: 'kambing', x: -13.2, z: 1.4, ry: 0.4, scale: 0.92, yOverride: 0.0, wander: 0.7, speed: 0.22 },
-    { species: 'kambing', x: 8.6, z: 9.8, ry: 2.2, scale: 0.98, yOverride: -0.01, wander: 0.7, speed: 0.2 },
-    { species: 'kambing', x: 10.6, z: 11.2, ry: 1.5, scale: 0.9, yOverride: -0.01, wander: 0.6, speed: 0.22 },
+    { species: 'kambing', x: -15.5, z: 0.8, ry: 1.8, scale: 0.98, wander: 0.8, speed: 0.2 },
+    { species: 'kambing', x: -17.2, z: -1.4, ry: 1.2, scale: 0.9, wander: 0.7, speed: 0.22 },
 
     // DOMBA (Fluffy white sheep flock on sunny meadow)
     { species: 'domba', x: -21.0, z: 21.0, ry: 0.6, scale: 1.0, wander: 1.2, speed: 0.16 },

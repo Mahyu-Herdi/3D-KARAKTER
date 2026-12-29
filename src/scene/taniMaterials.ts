@@ -55,7 +55,7 @@ export interface TaniMaterialSet {
   mudSoil: THREE.MeshStandardMaterial;
   mudBund: THREE.MeshStandardMaterial;
   grassBund: THREE.MeshStandardMaterial;
-  paddyWater: THREE.MeshPhysicalMaterial;
+  paddyWater: THREE.MeshStandardMaterial;
   riceStalkGreen: THREE.MeshStandardMaterial;
   riceStalkGold: THREE.MeshStandardMaterial;
   ricePanicleGold: THREE.MeshStandardMaterial;
@@ -792,17 +792,15 @@ export function createTaniMaterials(maxAniso: number): TaniMaterialSet {
       }),
     ),
     paddyWater: trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x574a37,
+      new THREE.MeshStandardMaterial({
+        color: 0x483e30,
         normalMap: waterRippleTex,
-        normalScale: new THREE.Vector2(0.74, 0.74),
-        roughness: 0.84,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.94,
         metalness: 0.0,
         transparent: true,
-        opacity: 0.34,
-        clearcoat: 0.0,
-        clearcoatRoughness: 0.92,
-        envMapIntensity: 0.06,
+        opacity: 0.35,
+        envMapIntensity: 0.02,
       }),
     ),
     riceStalkGreen: trackMat(new THREE.MeshStandardMaterial({ color: 0x439c36, roughness: 0.72, metalness: 0.0, side: THREE.DoubleSide })),

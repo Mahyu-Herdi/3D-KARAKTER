@@ -12,6 +12,7 @@ import {
 } from './lokasiPart1';
 import { buildDuckFlock, buildFlyingBirdFlock } from './lokasiWildlife';
 import { buildDiverseFauna, buildMixedFlora } from './lokasiFloraFauna';
+import { buildKebunTanaman } from './kebunTanaman';
 import { buildRumahBesar } from './rumahBesar';
 
 /**
@@ -43,56 +44,97 @@ export function buildUnifiedLokasiStudio(
   // Vast outer grassy horizon plane
   addM(root, trackGeo(new THREE.PlaneGeometry(420, 420)), m.grassField, 0, -0.22, -16, -Math.PI / 2, 0, 0, false, true);
 
-  // Dark wet mud soil bed clearly visible beneath calm translucent water
-  addM(root, trackGeo(new THREE.PlaneGeometry(320, 260)), m.mudBank, -2, -0.11, -18, -Math.PI / 2, 0, 0, false, true);
-
-  // Green paddy water (south/west/center plots)
-  addM(root, trackGeo(new THREE.PlaneGeometry(280, 110)), m.paddyWaterDay, -12, -0.05, 8, -Math.PI / 2, 0, 0, false, true);
-
-  // Golden harvest paddy water (north wide plots)
-  addM(root, trackGeo(new THREE.PlaneGeometry(320, 120)), m.paddyWaterGold, -2, -0.05, -52, -Math.PI / 2, 0, 0, false, true);
-
-  // Reusable sculpted raised earthen dike (tanggul sawah)
+  // Reusable sculpted raised earthen dike (tanggul sawah / pematang pemisah petak)
   const buildBundBar = (x: number, z: number, len: number, rotY: number) => {
     const mudShape = new THREE.Shape();
-    mudShape.moveTo(-0.6, -0.14);
-    mudShape.lineTo(-0.3, 0.14);
-    mudShape.lineTo(0.3, 0.14);
-    mudShape.lineTo(0.6, -0.14);
+    mudShape.moveTo(-0.65, -0.15);
+    mudShape.lineTo(-0.35, 0.15);
+    mudShape.lineTo(0.35, 0.15);
+    mudShape.lineTo(0.65, -0.15);
     mudShape.closePath();
     const mudGeo = trackGeo(
       new THREE.ExtrudeGeometry(mudShape, {
         depth: len,
         bevelEnabled: true,
-        bevelSize: 0.03,
-        bevelThickness: 0.03,
-        bevelSegments: 1,
+        bevelSize: 0.04,
+        bevelThickness: 0.04,
+        bevelSegments: 2,
       }),
     );
     mudGeo.center();
     addM(root, mudGeo, m.mudBank, x, 0.0, z, 0, rotY, 0, true, true);
 
     const crestShape = new THREE.Shape();
-    crestShape.moveTo(-0.28, 0);
-    crestShape.lineTo(-0.2, 0.06);
-    crestShape.lineTo(0.2, 0.06);
-    crestShape.lineTo(0.28, 0);
+    crestShape.moveTo(-0.32, 0);
+    crestShape.lineTo(-0.24, 0.07);
+    crestShape.lineTo(0.24, 0.07);
+    crestShape.lineTo(0.32, 0);
     crestShape.closePath();
     const crestGeo = trackGeo(new THREE.ExtrudeGeometry(crestShape, { depth: len, bevelEnabled: false }));
     crestGeo.center();
-    addM(root, crestGeo, m.grassField, x, 0.155, z, 0, rotY, 0, false, true);
+    addM(root, crestGeo, m.grassField, x, 0.165, z, 0, rotY, 0, false, true);
   };
 
-  // Dividing terrace bund right between green & golden paddies (z = -8.0)
-  buildBundBar(-14, -8.0, 56, Math.PI / 2);
-  buildBundBar(18, -8.0, 36, Math.PI / 2);
-  // Additional terraced dikes slicing the rice plots visibly
-  buildBundBar(-15, 6.2, 32, Math.PI / 2);
-  buildBundBar(-12, -18.5, 68, Math.PI / 2);
-  buildBundBar(0, -29.0, 76, Math.PI / 2);
-  buildBundBar(-15.5, -24, 34, 0);
-  buildBundBar(11.0, -25, 34, 0);
-  buildBundBar(-21.5, 2, 26, 0);
+  // Structured Expansive Terraced Rice Plots (Petak-petak Sawah Luas):
+  interface SawahPlotSpec {
+    id: string;
+    x0: number;
+    x1: number;
+    z0: number;
+    z1: number;
+    isGold: boolean;
+  }
+  const sawahPlots: SawahPlotSpec[] = [
+    // West Green Plots (South of terrace divider z = -8.5)
+    { id: 'P_Hijau_Saung', x0: -24.0, x1: -2.0, z0: -8.0, z1: 8.0, isGold: false },
+    { id: 'P_Hijau_Depan', x0: -24.0, x1: -2.0, z0: 8.0, z1: 24.0, isGold: false },
+    { id: 'P_Hijau_Barat_Jauh', x0: -54.0, x1: -25.0, z0: -8.0, z1: 24.0, isGold: false },
+
+    // North Golden Plots (Ripening rice valley)
+    { id: 'P_Kuning_Utara_Barat_1', x0: -32.0, x1: -2.0, z0: -25.0, z1: -8.5, isGold: true },
+    { id: 'P_Kuning_Utara_Barat_2', x0: -32.0, x1: -2.0, z0: -42.0, z1: -25.0, isGold: true },
+    { id: 'P_Kuning_Timur_Belakang', x0: 2.0, x1: 34.0, z0: -25.0, z1: -8.8, isGold: true },
+    { id: 'P_Kuning_Timur_Utara', x0: 2.0, x1: 34.0, z0: -42.0, z1: -25.0, isGold: true },
+    { id: 'P_Kuning_Barat_Jauh', x0: -58.0, x1: -33.0, z0: -45.0, z1: -8.5, isGold: true },
+    { id: 'P_Kuning_Utara_Jauh', x0: -48.0, x1: 34.0, z0: -58.0, z1: -43.0, isGold: true },
+  ];
+
+  // Build each plot with dedicated sunken mud bed and thin shallow matte water layer
+  sawahPlots.forEach((p) => {
+    const w = p.x1 - p.x0;
+    const d = p.z1 - p.z0;
+    const cx = (p.x0 + p.x1) * 0.5;
+    const cz = (p.z0 + p.z1) * 0.5;
+
+    // Sunken wet mud soil bed
+    addM(root, trackGeo(new THREE.PlaneGeometry(w, d)), m.mudBank, cx, -0.10, cz, -Math.PI / 2, 0, 0, false, true);
+
+    // Thin shallow murky matte water
+    const waterMat = p.isGold ? m.paddyWaterGold : m.paddyWaterDay;
+    addM(root, trackGeo(new THREE.PlaneGeometry(w - 0.35, d - 0.35)), waterMat, cx, -0.078, cz, -Math.PI / 2, 0, 0, false, true);
+  });
+
+  // Raised tanggul dikes strictly outlining and structuring all expansive rice plots:
+  // Major East-West Terrace Dividers
+  buildBundBar(-28.0, -8.2, 54, Math.PI / 2);  // Divider between green & gold
+  buildBundBar(18.0, -8.5, 34, Math.PI / 2);   // Divider behind village
+  buildBundBar(-13.0, 8.0, 24, Math.PI / 2);   // Divider between green plots 1 & 2
+  buildBundBar(-13.0, 24.2, 24, Math.PI / 2);  // South rim of green plot 2
+  buildBundBar(-39.5, 24.2, 30, Math.PI / 2);  // South rim of far west green plot
+  buildBundBar(18.0, -25.0, 34, Math.PI / 2);  // North-east mid terrace
+  buildBundBar(-17.0, -25.0, 32, Math.PI / 2); // North-west mid terrace
+  buildBundBar(18.0, -42.5, 34, Math.PI / 2);  // North-east far terrace
+  buildBundBar(-17.0, -42.5, 32, Math.PI / 2); // North-west far terrace
+  buildBundBar(-7.0, -58.5, 84, Math.PI / 2);  // North perimeter tanggul
+  buildBundBar(-45.5, -45.5, 28, Math.PI / 2); // Far west gold perimeter
+
+  // Major North-South Longitudinal Dividers
+  buildBundBar(-24.5, 8.0, 32, 0);   // Boundary between mid green & far west green
+  buildBundBar(-32.5, -25.5, 35, 0); // Boundary between mid gold & far west gold
+  buildBundBar(1.0, -25.5, 35, 0);   // Center boundary between west gold & east gold
+  buildBundBar(34.5, -25.5, 35, 0);  // East boundary separating sawah from kebun pertanian
+  buildBundBar(-54.5, 8.0, 32, 0);   // Far west green flank
+  buildBundBar(-58.5, -26.5, 36, 0); // Far west gold flank
 
   // -------------------------------------------------------------------------
   // 2. ZONE 1 — PEMATANG SAWAH (Main Winding Footpath + Cross Connections)
@@ -359,12 +401,12 @@ export function buildUnifiedLokasiStudio(
   // -------------------------------------------------------------------------
   const plateauShape = new THREE.Shape();
   plateauShape.moveTo(7.4, -8.3);
-  plateauShape.lineTo(29.2, -8.3);
-  plateauShape.quadraticCurveTo(30.8, -8.3, 30.8, -6.5);
-  plateauShape.lineTo(30.8, 10.6);
-  plateauShape.quadraticCurveTo(30.8, 12.2, 29.0, 12.2);
-  plateauShape.lineTo(7.6, 12.2);
-  plateauShape.quadraticCurveTo(6.2, 12.2, 6.2, 10.6);
+  plateauShape.lineTo(33.5, -8.3);
+  plateauShape.quadraticCurveTo(35.5, -8.3, 35.5, -6.5);
+  plateauShape.lineTo(35.5, 26.5);
+  plateauShape.quadraticCurveTo(35.5, 28.5, 33.5, 28.5);
+  plateauShape.lineTo(7.6, 28.5);
+  plateauShape.quadraticCurveTo(6.2, 28.5, 6.2, 26.5);
   plateauShape.lineTo(6.2, -6.5);
   plateauShape.quadraticCurveTo(6.2, -8.3, 7.4, -8.3);
   const plateauGeo = trackGeo(
@@ -378,6 +420,9 @@ export function buildUnifiedLokasiStudio(
   );
   // Top face sits at y = -0.01 so house plinth sits flush on dry ground
   addM(root, plateauGeo, m.yardEarth, 0, -0.07, 0, Math.PI / 2, 0, 0, false, true);
+
+  // Lush grassy lawn covering the extended front yard so it is smooth, green, flat, and spacious
+  addM(root, trackGeo(new THREE.PlaneGeometry(28.0, 16.5)), m.grassField, 20.8, -0.005, 19.5, -Math.PI / 2, 0, 0, false, true);
 
   // Lush grassy border trim framing back edge & west corner of village yard
   addM(root, trackGeo(new THREE.PlaneGeometry(23.5, 3.6)), m.grassField, 18.4, -0.002, -7.2, -Math.PI / 2, 0, 0, false, true);
@@ -406,6 +451,171 @@ export function buildUnifiedLokasiStudio(
   }
   ([0.38, 0.78] as const).forEach((ry) => {
     addM(root, trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 3.0, 8)), m.bambooPole, 8.2, ry, 6.9, Math.PI / 2, 0, 0);
+  });
+
+  // -------------------------------------------------------------------------
+  // JALAN KELUAR DESA (Scenic Country Road Exiting Village Through South Pass)
+  // Connects front yard (x = 21.3, z = 6.2) straight out between the smoothed hills
+  // -------------------------------------------------------------------------
+  const roadWidth = 2.4;
+  const roadPts: THREE.Vector3[] = [
+    new THREE.Vector3(21.3, 0.008, 6.2),
+    new THREE.Vector3(21.3, 0.008, 14.0),
+    new THREE.Vector3(21.2, 0.012, 24.0),
+    new THREE.Vector3(21.1, 0.024, 34.0),
+    new THREE.Vector3(21.1, 0.042, 44.0),
+    new THREE.Vector3(21.2, 0.062, 54.0),
+    new THREE.Vector3(21.3, 0.082, 65.0),
+  ];
+  const roadCurve = new THREE.CatmullRomCurve3(roadPts);
+  const roadSegments = 40;
+  const roadVerts: number[] = [];
+  const roadUvs: number[] = [];
+  const roadIndices: number[] = [];
+
+  for (let i = 0; i <= roadSegments; i++) {
+    const t = i / roadSegments;
+    const pt = roadCurve.getPoint(t);
+    const tan = roadCurve.getTangent(t);
+    const nx = -tan.z;
+    const nz = tan.x;
+    const hw = roadWidth * 0.5;
+
+    // 4 cross-section vertices: left shoulder, left edge, right edge, right shoulder
+    roadVerts.push(pt.x - nx * (hw + 0.55), pt.y - 0.015, pt.z - nz * (hw + 0.55));
+    roadUvs.push(0.0, t * 14);
+
+    roadVerts.push(pt.x - nx * hw, pt.y, pt.z - nz * hw);
+    roadUvs.push(0.18, t * 14);
+
+    roadVerts.push(pt.x + nx * hw, pt.y, pt.z + nz * hw);
+    roadUvs.push(0.82, t * 14);
+
+    roadVerts.push(pt.x + nx * (hw + 0.55), pt.y - 0.015, pt.z + nz * (hw + 0.55));
+    roadUvs.push(1.0, t * 14);
+  }
+
+  for (let i = 0; i < roadSegments; i++) {
+    const row = i * 4;
+    for (let c = 0; c < 3; c++) {
+      const a = row + c;
+      const b = a + 1;
+      const d = row + 4 + c;
+      const e = d + 1;
+      roadIndices.push(a, b, d, b, e, d);
+    }
+  }
+
+  const roadGeo = trackGeo(new THREE.BufferGeometry());
+  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadVerts, 3));
+  roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUvs, 2));
+  roadGeo.setIndex(roadIndices);
+  roadGeo.computeVertexNormals();
+  const roadMesh = new THREE.Mesh(roadGeo, m.cobblePath);
+  roadMesh.receiveShadow = true;
+  root.add(roadMesh);
+
+  // Roadside Wooden Direction Signpost (x = 22.8, z = 10.5)
+  const signGroup = new THREE.Group();
+  signGroup.position.set(22.8, 0.0, 10.5);
+  signGroup.rotation.y = -0.15;
+  root.add(signGroup);
+
+  const signPostGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.068, 2.3, 8));
+  const signPost = new THREE.Mesh(signPostGeo, m.woodDark);
+  signPost.position.set(0, 1.15, 0);
+  signPost.castShadow = true;
+  signGroup.add(signPost);
+
+  // Direction plank 1 (Pointing South: JALAN KELUAR DESA / ARAH KOTA)
+  const plankGeo = trackGeo(new THREE.BoxGeometry(1.2, 0.32, 0.04));
+  const plank1 = new THREE.Mesh(plankGeo, m.woodFurniture);
+  plank1.position.set(0.48, 1.75, 0.02);
+  plank1.castShadow = true;
+  signGroup.add(plank1);
+
+  const plankCanvas1 = document.createElement('canvas');
+  plankCanvas1.width = 512;
+  plankCanvas1.height = 160;
+  const pCtx1 = plankCanvas1.getContext('2d')!;
+  pCtx1.fillStyle = '#45321f';
+  pCtx1.fillRect(0, 0, 512, 160);
+  pCtx1.fillStyle = '#2d1e11';
+  pCtx1.fillRect(6, 6, 500, 148);
+  pCtx1.fillStyle = '#f8ecd4';
+  pCtx1.font = 'bold 34px sans-serif';
+  pCtx1.textAlign = 'center';
+  pCtx1.textBaseline = 'middle';
+  pCtx1.fillText('JALAN KELUAR DESA', 256, 56);
+  pCtx1.fillStyle = '#d4af37';
+  pCtx1.font = 'bold 26px sans-serif';
+  pCtx1.fillText('>>> ARAH KOTA >>>', 256, 108);
+
+  const plankTex1 = trackTex(new THREE.CanvasTexture(plankCanvas1));
+  plankTex1.anisotropy = maxAniso;
+  const plankMat1 = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: plankTex1,
+      roughness: 0.88,
+      metalness: 0.02,
+    }),
+  );
+  const label1 = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.16, 0.28)), plankMat1);
+  label1.position.set(0.48, 1.75, 0.045);
+  signGroup.add(label1);
+
+  // Direction plank 2 (Pointing North: RUMAH DESA & SAWAH ASRI)
+  const plank2 = new THREE.Mesh(plankGeo, m.woodFurniture);
+  plank2.position.set(-0.48, 1.35, -0.02);
+  plank2.castShadow = true;
+  signGroup.add(plank2);
+
+  const plankCanvas2 = document.createElement('canvas');
+  plankCanvas2.width = 512;
+  plankCanvas2.height = 160;
+  const pCtx2 = plankCanvas2.getContext('2d')!;
+  pCtx2.fillStyle = '#45321f';
+  pCtx2.fillRect(0, 0, 512, 160);
+  pCtx2.fillStyle = '#2d1e11';
+  pCtx2.fillRect(6, 6, 500, 148);
+  pCtx2.fillStyle = '#f8ecd4';
+  pCtx2.font = 'bold 34px sans-serif';
+  pCtx2.textAlign = 'center';
+  pCtx2.textBaseline = 'middle';
+  pCtx2.fillText('<<< RUMAH DESA', 256, 56);
+  pCtx2.fillStyle = '#86efac';
+  pCtx2.font = 'bold 26px sans-serif';
+  pCtx2.fillText('SAWAH & KEBUN TANI', 256, 108);
+
+  const plankTex2 = trackTex(new THREE.CanvasTexture(plankCanvas2));
+  plankTex2.anisotropy = maxAniso;
+  const plankMat2 = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: plankTex2,
+      roughness: 0.88,
+      metalness: 0.02,
+    }),
+  );
+  const label2 = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.16, 0.28)), plankMat2);
+  label2.position.set(-0.48, 1.35, -0.045);
+  label2.rotation.y = Math.PI;
+  signGroup.add(label2);
+
+  // Roadside rustic wooden guide posts marking the road through the pass
+  const guidePostGeo = trackGeo(new THREE.CylinderGeometry(0.045, 0.055, 0.95, 8));
+  [18, 26, 34, 42, 50, 58].forEach((gz, gidx) => {
+    const gy = 0.01 + ((gz - 18) / 40) * 0.07;
+    // Left marker
+    const gPostL = new THREE.Mesh(guidePostGeo, m.woodDark);
+    gPostL.position.set(19.65, gy + 0.45, gz);
+    gPostL.castShadow = true;
+    root.add(gPostL);
+
+    // Right marker
+    const gPostR = new THREE.Mesh(guidePostGeo, m.woodDark);
+    gPostR.position.set(22.75, gy + 0.45, gz + (gidx % 2 === 0 ? 0.8 : -0.8));
+    gPostR.castShadow = true;
+    root.add(gPostR);
   });
 
   // -------------------------------------------------------------------------
@@ -521,8 +731,8 @@ export function buildUnifiedLokasiStudio(
     if (x > 0.5 && x < 12.8 && Math.abs(z - 2.85) < 1.25) return true;
     // Saung embankment
     if (Math.hypot((x + 8.4) / 6.0, (z + 1.2) / 4.6) < 1.0) return true;
-    // Village terrace plateau (grand walk-in Rumah Desa Besar)
-    if (x > 5.4 && z > -9.1 && z < 13.0) return true;
+    // Village terrace plateau (grand walk-in Rumah Desa Besar & spacious smooth front yard)
+    if (x > 5.4 && z > -9.1 && z < 29.0) return true;
     // Terraced dikes
     if (Math.abs(z + 8.0) < 0.76 || Math.abs(z - 6.2) < 0.76 || Math.abs(x + 21.5) < 0.76) return true;
     return false;
@@ -657,13 +867,14 @@ export function buildUnifiedLokasiStudio(
     { x: -52, z: -26, rx: 20, ry: 5.4, rz: 22 },
     { x: -54, z: 4, rx: 19, ry: 4.6, rz: 20 },
     { x: -48, z: 28, rx: 22, ry: 5.0, rz: 18 },
-    // East flank hills framing beyond Rumah Desa Besar
-    { x: 52, z: -24, rx: 21, ry: 5.8, rz: 20 },
-    { x: 54, z: 4, rx: 20, ry: 4.8, rz: 19 },
-    { x: 50, z: 26, rx: 22, ry: 5.2, rz: 18 },
-    // Distant south rolling hills completing 360-degree horizon
-    { x: -24, z: 44, rx: 24, ry: 4.8, rz: 16 },
-    { x: 18, z: 46, rx: 26, ry: 5.2, rz: 17 },
+    // East flank hills framing beyond Rumah Desa Besar (set comfortably back so the front & side stay wide and smooth)
+    { x: 58, z: -24, rx: 20, ry: 5.8, rz: 20 },
+    { x: 60, z: 8, rx: 20, ry: 4.8, rz: 19 },
+    { x: 58, z: 36, rx: 20, ry: 5.2, rz: 18 },
+    // Distant south rolling hills framing the valley, with a smooth, gentle saddle pass right in front of the house at x ≈ 21.2
+    { x: -28, z: 54, rx: 25, ry: 5.4, rz: 18 },
+    { x: 2, z: 56, rx: 16, ry: 4.6, rz: 18 },  // Gentle west-south hill terminating well before the pass
+    { x: 42, z: 56, rx: 17, ry: 4.8, rz: 18 }, // Gentle east-south hill starting well after the pass
   ];
   const hillGeo = trackGeo(new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56));
   hillSpecs.forEach((h) => {
@@ -683,8 +894,16 @@ export function buildUnifiedLokasiStudio(
     mesh.scale.set(h.rx, h.ry, h.rz);
   });
 
-  // Ground + hill elevation sampler so every cemara tree sits firmly rooted
+  // Ground + hill elevation sampler — front yard of house & Jalan Keluar Desa pass are kept completely smooth and level
   const getTerrainOrHillY = (x: number, z: number): number => {
+    // Keep front of house & future expansion area completely flat & smooth
+    if (x > 5.5 && x < 36.5 && z > -8.5 && z < 29.0) {
+      return -0.01;
+    }
+    // Jalan Keluar Desa pass: smooth gentle grade exiting the valley through the southern hill saddle
+    if (Math.abs(x - 21.2) < 5.8 && z >= 26.0 && z <= 68.0) {
+      return -0.01 + ((z - 26.0) / 42.0) * 0.08;
+    }
     let bestY = -0.22;
     for (let i = 0; i < hillSpecs.length; i++) {
       const h = hillSpecs[i];
@@ -694,6 +913,19 @@ export function buildUnifiedLokasiStudio(
       if (d2 < 0.92) {
         const surfaceY = -0.38 + h.ry * Math.sqrt(Math.max(0, 1 - d2));
         if (surfaceY > bestY) bestY = surfaceY;
+      }
+    }
+    // Smooth transition buffer around front yard boundary to prevent abrupt cliffs
+    if (x > 3.5 && x < 38.5 && z > -10.5 && z < 31.0) {
+      if (Math.abs(x - 21.2) < 5.8 && z >= 26.0) {
+        return -0.01 + ((z - 26.0) / 42.0) * 0.08;
+      }
+      const dX = Math.max(0, Math.max(5.5 - x, x - 36.5));
+      const dZ = Math.max(0, Math.max(-8.5 - z, z - 29.0));
+      const dist = Math.hypot(dX, dZ);
+      if (dist < 2.0) {
+        const factor = dist / 2.0;
+        return THREE.MathUtils.lerp(-0.01, bestY, factor);
       }
     }
     return bestY;
@@ -727,9 +959,10 @@ export function buildUnifiedLokasiStudio(
       const w = r3 - Math.floor(r3);
       const x = zone.x0 + u * (zone.x1 - zone.x0);
       const z = zone.z0 + v * (zone.z1 - zone.z0);
-      // Keep playable village plateau, house yard, main pematang, and camera approach clear
-      if (x > 4 && x < 33 && z > -10 && z < 16) continue;
+      // Keep playable village plateau, entire spacious front yard, main pematang, camera approach, and Jalan Keluar Desa clear
+      if (x > 4 && x < 38 && z > -10 && z < 30) continue;
       if (Math.abs(x) < 3.6 && z > -42 && z < 20) continue;
+      if (Math.abs(x - 21.2) < 3.8 && z >= 20 && z <= 68) continue;
       const sc = 0.72 + w * 0.88;
       const ry = w * Math.PI * 2;
       cemaraPlacements.push([x, z, sc, ry]);
@@ -775,9 +1008,12 @@ export function buildUnifiedLokasiStudio(
   // Mixed broadleaf trees, wide acacia/beringin, blossom trees, bamboo groves, shrubs & wildflowers
   const mixedFlora = buildMixedFlora(root, m, getTerrainOrHillY, trackGeo, trackMat);
 
+  // Complete farm plantations: corn, sugarcane, cucumber trellises, melon beds, sweet potatoes, pumpkins
+  const kebunTanaman = buildKebunTanaman(root, m, trackGeo, trackMat, trackTex);
+
   // Diverse wildlife & farm animals (sapi, kerbau, serigala, gajah, monyet, kambing, domba,
-  // biri-biri, rusa, unta, singa, harimau, badak, beruang, jerapah) + Pipit, Merpati & Elang flocks
-  const diverseFauna = buildDiverseFauna(root, getTerrainOrHillY, trackGeo, trackMat);
+  // biri-biri, rusa, unta, singa, harimau, badak, beruang, jerapah) + barns & watering hole
+  const diverseFauna = buildDiverseFauna(root, m, getTerrainOrHillY, trackGeo, trackMat);
 
   // Unified distant layered volcanic mountain ranges spanning full studio horizon
   buildMountainRange(
@@ -913,6 +1149,7 @@ export function buildUnifiedLokasiStudio(
       });
       mixedFlora.update(dt, elapsed);
       diverseFauna.update(dt, elapsed);
+      kebunTanaman.animate(dt, elapsed);
       birds.update(dt, elapsed);
       ducks.update(dt, elapsed);
     },

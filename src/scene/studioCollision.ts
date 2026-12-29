@@ -122,11 +122,17 @@ function THREE_LERP(a: number, b: number, t: number): number {
 
 /** Check whether (x, z) is on a walkable dry path, bridge, Saung deck, or village ground */
 export function isOnWalkableGround(x: number, z: number): boolean {
-  // World outer limits
-  if (x < -28 || x > 30.2 || z < -39 || z > 15.8) return false;
+  // World outer limits (expanded to cover east ranch, animal kandang, kebun, and southern Jalan Keluar Desa pass)
+  if (x < -28 || x > 56.0 || z < -39 || z > 66.5) return false;
 
-  // Village terrace plateau (yard + grand Rumah Desa Besar + porch)
-  if (x >= 5.9 && x <= 30.2 && z >= -8.1 && z <= 11.9) return true;
+  // Village terrace plateau (yard + grand Rumah Desa Besar + porch + extended smooth front plot)
+  if (x >= 5.9 && x <= 35.8 && z >= -8.3 && z <= 28.8) return true;
+
+  // Jalan Keluar Desa (Scenic country road exiting south through gentle hill pass)
+  if (Math.abs(x - 21.2) <= 2.2 && z >= 6.0 && z <= 66.0) return true;
+
+  // East ranch, animal kandang, and kebun pertanian zone
+  if (x >= 34.0 && x <= 53.5 && z >= -4.0 && z <= 32.0) return true;
 
   // Bamboo footbridge connecting pematang (x ≈ 0.8) to village plateau (x = 6.2)
   if (x >= 0.4 && x <= 6.8 && z >= 2.15 && z <= 3.55) return true;
@@ -190,9 +196,14 @@ export function getStudioGroundY(x: number, z: number): number {
     return 0.06;
   }
 
-  // Village terrace plateau dry ground
-  if (x >= 6.0 && x <= 30.8 && z >= -8.3 && z <= 12.2) {
+  // Village terrace plateau dry ground (level at y = 0.0 across entire smooth front yard)
+  if (x >= 5.9 && x <= 35.8 && z >= -8.3 && z <= 28.8) {
     return 0.0;
+  }
+
+  // Jalan Keluar Desa gentle grade climbing out of the village
+  if (Math.abs(x - 21.2) <= 2.4 && z >= 26.0 && z <= 66.0) {
+    return ((z - 26.0) / 40.0) * 0.08;
   }
 
   // West stepping path to Saung

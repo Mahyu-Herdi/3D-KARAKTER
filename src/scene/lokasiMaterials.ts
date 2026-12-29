@@ -19,8 +19,8 @@ export interface LokasiMaterialSet {
   mudBank: THREE.MeshStandardMaterial;
   grassField: THREE.MeshStandardMaterial;
   grassBlade: THREE.MeshStandardMaterial;
-  paddyWaterDay: THREE.MeshPhysicalMaterial;
-  paddyWaterGold: THREE.MeshPhysicalMaterial;
+  paddyWaterDay: THREE.MeshStandardMaterial;
+  paddyWaterGold: THREE.MeshStandardMaterial;
   riceStalkGreen: THREE.MeshStandardMaterial;
   riceStalkGold: THREE.MeshStandardMaterial;
   ricePanicleGold: THREE.MeshStandardMaterial;
@@ -305,31 +305,27 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
       new THREE.MeshStandardMaterial({ color: 0x5c9b38, roughness: 0.84, envMapIntensity: 0.18, side: THREE.DoubleSide }),
     ),
     paddyWaterDay: trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x4f6146,
+      new THREE.MeshStandardMaterial({
+        color: 0x3d4936,
         normalMap: waterRippleTex,
-        normalScale: new THREE.Vector2(0.72, 0.72),
-        roughness: 0.8,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.94,
         metalness: 0.0,
         transparent: true,
-        opacity: 0.42,
-        clearcoat: 0.0,
-        clearcoatRoughness: 0.9,
-        envMapIntensity: 0.07,
+        opacity: 0.36,
+        envMapIntensity: 0.02,
       }),
     ),
     paddyWaterGold: trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x7a623c,
+      new THREE.MeshStandardMaterial({
+        color: 0x584732,
         normalMap: waterRippleTex,
-        normalScale: new THREE.Vector2(0.76, 0.76),
-        roughness: 0.78,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.92,
         metalness: 0.0,
         transparent: true,
-        opacity: 0.45,
-        clearcoat: 0.0,
-        clearcoatRoughness: 0.88,
-        envMapIntensity: 0.08,
+        opacity: 0.38,
+        envMapIntensity: 0.02,
       }),
     ),
     riceStalkGreen: trackMat(
