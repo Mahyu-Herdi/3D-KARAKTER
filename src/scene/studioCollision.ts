@@ -120,6 +120,123 @@ function THREE_LERP(a: number, b: number, t: number): number {
   return a + (b - a) * Math.max(0, Math.min(1, t));
 }
 
+/** Meandering river & north fork anchors [x, z, halfWidth] wrapping logically from waterfall around the entire village */
+export const MAIN_RIVER_ANCHORS: ReadonlyArray<[number, number, number]> = [
+  [12.0, -65.5, 2.85],  // Waterfall plunge pool outflow
+  [25.0, -61.8, 2.25],  // NE bend behind sawah
+  [41.0, -64.8, 2.45],  // Gentle north S-bend
+  [58.0, -53.5, 2.35],  // Sweeping behind east kebun
+  [71.5, -43.5, 2.2],   // NE outer bend
+  [75.5, -26.0, 2.4],   // Outer meander east of kebun
+  [70.2, -10.5, 2.05],  // Inward meander east of kebun
+  [75.8, 7.5, 2.35],    // Outer meander east of Kebun Jagung
+  [69.5, 23.0, 2.25],   // Winding east of kandang
+  [58.5, 35.5, 2.45],   // SE turn westward
+  [42.5, 42.2, 2.55],   // Wide southern meander
+  [30.5, 37.8, 2.15],   // Approach curve to village road bridge
+  [21.2, 40.5, 2.25],   // Under Jembatan Jalan Keluar Desa
+  [10.0, 35.5, 2.35],   // South of village yard & irrigation outfall
+  [-7.5, 31.4, 2.15],   // South of sawah hijau
+  [-27.5, 35.5, 2.55],  // Wide SW meander
+  [-48.5, 30.2, 2.35],  // SW bend
+  [-63.0, 22.4, 2.2],   // Turning north past far-west sawah
+  [-66.8, 5.5, 2.4],    // West meander
+  [-62.4, -14.0, 2.1],  // Inward west bend & Telaga drain confluence
+  [-67.2, -33.0, 2.45], // Outer west bend
+  [-62.5, -51.5, 2.25], // Approaching NW confluence
+  [-54.0, -62.5, 2.55], // NW confluence with north fork
+  [-71.5, -68.5, 2.75], // Downstream outflow
+  [-92.0, -73.0, 2.9],
+  [-118.0, -82.0, 3.1], // Disappearing into western valley hills
+];
+
+export const NORTH_FORK_ANCHORS: ReadonlyArray<[number, number, number]> = [
+  [12.0, -65.5, 2.1],   // Waterfall plunge pool west spillway
+  [3.0, -61.8, 1.85],   // Flowing toward irrigation weir
+  [-3.2, -62.0, 1.9],   // Bendungan Pintu Air Irigasi Utara
+  [-12.5, -65.0, 2.05], // Meander north of sawah menguning
+  [-27.5, -61.6, 1.8],  // Winding near north tanggul
+  [-41.5, -64.4, 2.0],  // NW S-bend
+  [-54.0, -62.5, 2.15], // Rejoining main river outflow
+];
+
+interface RiverSeg {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  aw: number;
+  bw: number;
+  abx: number;
+  abz: number;
+  lenSq: number;
+}
+
+function sampleCatmullSegs(anchors: ReadonlyArray<[number, number, number]>, stepsPerSpan = 8): RiverSeg[] {
+  const pts: Array<[number, number, number]> = [];
+  const n = anchors.length;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = anchors[Math.max(0, i - 1)];
+    const p1 = anchors[i];
+    const p2 = anchors[i + 1];
+    const p3 = anchors[Math.min(n - 1, i + 2)];
+    for (let s = 0; s < (i === n - 2 ? stepsPerSpan + 1 : stepsPerSpan); s++) {
+      const t = s / stepsPerSpan;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const cm = (v0: number, v1: number, v2: number, v3: number) =>
+        0.5 * (2 * v1 + (-v0 + v2) * t + (2 * v0 - 5 * v1 + 4 * v2 - v3) * t2 + (-v0 + 3 * v1 - 3 * v2 + v3) * t3);
+      pts.push([cm(p0[0], p1[0], p2[0], p3[0]), cm(p0[1], p1[1], p2[1], p3[1]), THREE_LERP(p1[2], p2[2], t)]);
+    }
+  }
+  const segs: RiverSeg[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az, aw] = pts[i];
+    const [bx, bz, bw] = pts[i + 1];
+    const abx = bx - ax;
+    const abz = bz - az;
+    segs.push({ ax, az, bx, bz, aw, bw, abx, abz, lenSq: abx * abx + abz * abz || 1 });
+  }
+  return segs;
+}
+
+const RIVER_SEGS: RiverSeg[] = [...sampleCatmullSegs(MAIN_RIVER_ANCHORS, 6), ...sampleCatmullSegs(NORTH_FORK_ANCHORS, 6)];
+
+/** Returns shortest signed distance to river channel / waterfall plunge pool (< 0 means inside water surface) */
+export function getRiverSignedDist(x: number, z: number): number {
+  let minSigned = Infinity;
+  for (let i = 0; i < RIVER_SEGS.length; i++) {
+    const seg = RIVER_SEGS[i];
+    let t = ((x - seg.ax) * seg.abx + (z - seg.az) * seg.abz) / seg.lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const cx = seg.ax + seg.abx * t;
+    const cz = seg.az + seg.abz * t;
+    const hw = seg.aw + (seg.bw - seg.aw) * t;
+    const signed = Math.hypot(x - cx, z - cz) - hw;
+    if (signed < minSigned) minSigned = signed;
+  }
+
+  // Organic non-circular Waterfall Plunge Pool (Lubuk Air Terjun) centered around (12.0, -66.0)
+  const pdx = x - 12.0;
+  const pdz = z + 66.0;
+  const pang = Math.atan2(pdz, pdx);
+  const poolRad = 4.1 + 0.72 * Math.cos(pang * 2 + 0.5) + 0.45 * Math.sin(pang * 3 - 0.8);
+  const poolSigned = Math.hypot(pdx * 0.92, pdz * 1.08) - poolRad;
+  if (poolSigned < minSigned) minSigned = poolSigned;
+
+  return minSigned;
+}
+
+/** True if point sits on river bed, plunge pool, or north-center waterfall gorge cliff */
+export function isNearRiverOrWaterfall(x: number, z: number, extraMargin = 0): boolean {
+  if (getRiverSignedDist(x, z) < extraMargin) return true;
+  if (x > 6.5 - extraMargin && x < 17.5 + extraMargin && z > -104.0 - extraMargin && z < -64.5 + extraMargin) {
+    return true;
+  }
+  return false;
+}
+
 let terrainSampler: ((x: number, z: number) => number) | null = null;
 
 /** Registers unified world ground/hill elevation sampler so free-roam feet follow slopes seamlessly */
@@ -174,6 +291,12 @@ export function getStudioGroundY(x: number, z: number): number {
   // Village terrace plateau dry ground (level at y = 0.0 across entire smooth front yard)
   if (x >= 5.9 && x <= 35.8 && z >= -8.3 && z <= 28.8) {
     return 0.0;
+  }
+
+  // South River Bridge on Jalan Keluar Desa (x ≈ 21.2, z = 35.8 .. 45.2)
+  if (Math.abs(x - 21.2) <= 2.35 && z >= 35.8 && z <= 45.2) {
+    const t = (z - 35.8) / 9.4;
+    return 0.06 + Math.sin(t * Math.PI) * 0.68;
   }
 
   // Jalan Keluar Desa gentle grade climbing out of the village

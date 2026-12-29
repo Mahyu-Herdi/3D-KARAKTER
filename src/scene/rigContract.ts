@@ -13,8 +13,8 @@ export interface CharacterRigContractParts {
   neckGroup: THREE.Group;
   headGroup: THREE.Group;
   mouthGroup: THREE.Group;
-  leftArm: { shoulderGroup: THREE.Group; elbowGroup: THREE.Group };
-  rightArm: { shoulderGroup: THREE.Group; elbowGroup: THREE.Group };
+  leftArm: { shoulderGroup: THREE.Group; elbowGroup: THREE.Group; hand?: { wristGroup: THREE.Group } };
+  rightArm: { shoulderGroup: THREE.Group; elbowGroup: THREE.Group; hand?: { wristGroup: THREE.Group } };
   leftLeg: { hipJoint: THREE.Group; kneeJoint: THREE.Group; ankleJoint: THREE.Group };
   rightLeg: { hipJoint: THREE.Group; kneeJoint: THREE.Group; ankleJoint: THREE.Group };
 }
@@ -38,6 +38,9 @@ export function normalizeCharacterRig(rig: CharacterRigContractParts): void {
   for (const [side, arm] of [['left', rig.leftArm], ['right', rig.rightArm]] as const) {
     namePart(arm.shoulderGroup, `${id}_${side}_shoulder`, id);
     namePart(arm.elbowGroup, `${id}_${side}_elbow`, id);
+    if (arm.hand) {
+      namePart(arm.hand.wristGroup, `${id}_${side}_wrist`, id);
+    }
   }
 
   for (const [side, leg] of [['left', rig.leftLeg], ['right', rig.rightLeg]] as const) {

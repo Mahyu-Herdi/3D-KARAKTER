@@ -9,6 +9,8 @@ import {
   DoorClosed,
   DoorOpen,
   Droplets,
+  HandFist,
+  HandGrab,
   LogIn,
   LogOut,
   MoveDown,
@@ -37,6 +39,7 @@ interface ExploreHudProps {
   onAnalogChange: (x: number, z: number) => void;
   onVerticalChange: (v: number) => void;
   onJump: () => void;
+  onPickup: () => void;
   onToggleStance: (target: Exclude<ExploreStance, 'stand'>) => void;
   onToggleSprint: () => void;
   onBackpedalChange: (active: boolean) => void;
@@ -71,6 +74,9 @@ function getFootPropActionLabel(prop: ExplorePropId): string | null {
       return 'Tebas';
     case 'tombak':
       return 'Tusuk';
+    case 'none':
+    case 'caping':
+      return 'Pukul';
     default:
       return null;
   }
@@ -105,6 +111,7 @@ export function ExploreHud({
   onAnalogChange,
   onVerticalChange,
   onJump,
+  onPickup,
   onToggleStance,
   onToggleSprint,
   onBackpedalChange,
@@ -287,7 +294,7 @@ export function ExploreHud({
             aria-label="Tombol aksi karakter"
             className="flex flex-col items-end gap-2"
           >
-            {/* Primary Action row: Tool Use (when holding weapon/farm tool) + Jump */}
+            {/* Primary Action row: Tool Use / Punch + Pickup + Jump */}
             <div className="flex items-center gap-1.5">
               {footActionLabel && (
                 <button
@@ -301,7 +308,7 @@ export function ExploreHud({
                   onPointerCancel={() => onToolPressedChange(false)}
                   aria-label={footActionLabel}
                   aria-pressed={toolPressed}
-                  className={`flex h-14 w-16 flex-col items-center justify-center gap-0.5 rounded-2xl border shadow-[0_6px_18px_rgba(15,23,42,0.18)] transition-transform active:scale-95 ${
+                  className={`flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-2xl border shadow-[0_6px_18px_rgba(15,23,42,0.18)] transition-transform active:scale-95 sm:w-16 ${
                     toolPressed
                       ? 'border-amber-300 bg-[#d96b43] text-white'
                       : 'border-amber-500/40 bg-amber-950/90 text-amber-100'
@@ -311,6 +318,8 @@ export function ExploreHud({
                     <Droplets className="h-5 w-5" strokeWidth={2.2} />
                   ) : prop === 'cangkul' || prop === 'sabit' ? (
                     <Sprout className="h-5 w-5" strokeWidth={2.2} />
+                  ) : prop === 'none' || prop === 'caping' ? (
+                    <HandFist className="h-5 w-5" strokeWidth={2.2} />
                   ) : (
                     <Crosshair className="h-5 w-5" strokeWidth={2.2} />
                   )}
@@ -322,10 +331,24 @@ export function ExploreHud({
                 type="button"
                 onPointerDown={(e) => {
                   e.preventDefault();
+                  onPickup();
+                }}
+                aria-label="Ambil"
+                title="Ambil (V)"
+                className="flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-2xl border border-slate-900/15 bg-white text-slate-900 shadow-[0_6px_18px_rgba(15,23,42,0.16)] transition-transform active:scale-95 dark:border-white/20 dark:bg-[#1c222c] dark:text-white dark:shadow-[0_6px_18px_rgba(0,0,0,0.45)] sm:w-16"
+              >
+                <HandGrab className="h-5 w-5 text-[#2c6e7a] dark:text-[#4c9aa8]" strokeWidth={2.2} />
+                <span className="text-[11px] font-semibold">Ambil</span>
+              </button>
+
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
                   onJump();
                 }}
                 aria-label="Loncat"
-                className="flex h-14 w-16 flex-col items-center justify-center gap-0.5 rounded-2xl border border-slate-900/15 bg-white text-slate-900 shadow-[0_6px_18px_rgba(15,23,42,0.16)] transition-transform active:scale-95 dark:border-white/20 dark:bg-[#1c222c] dark:text-white dark:shadow-[0_6px_18px_rgba(0,0,0,0.45)]"
+                className="flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-2xl border border-slate-900/15 bg-white text-slate-900 shadow-[0_6px_18px_rgba(15,23,42,0.16)] transition-transform active:scale-95 dark:border-white/20 dark:bg-[#1c222c] dark:text-white dark:shadow-[0_6px_18px_rgba(0,0,0,0.45)] sm:w-16"
               >
                 <ArrowUpFromLine className="h-5 w-5 text-[#2c6e7a] dark:text-[#4c9aa8]" strokeWidth={2.2} />
                 <span className="text-[11px] font-semibold">Loncat</span>

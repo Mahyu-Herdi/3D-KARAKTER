@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 import type { ProceduralSurfaceMapSet } from './proceduralMaps';
+import {
+  buildSculptedHand,
+  createDomeSleeveGeometry,
+  createDrapedTrouserGeometry,
+  createTailoredCollarGeometry,
+  createTorsoBandGeometry,
+  createTorsoLoftGeometry,
+  type SecondarySpringState,
+} from './smoothHelpers';
 
 export interface SmoothBayuOptions {
   root: THREE.Group;
@@ -134,131 +143,13 @@ function evalTorsoRingPoint(r: number, a: number): { x: number; y: number; z: nu
 }
 
 function createAthleticTorsoGeometry(): THREE.BufferGeometry {
-  const segs = 40;
-  const rows = ATHLETIC_TORSO_LEVELS.length;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  for (let r = 0; r < rows; r++) {
-    const v = r / (rows - 1);
-    for (let s = 0; s <= segs; s++) {
-      const u = s / segs;
-      const pt = evalTorsoRingPoint(r, u * Math.PI * 2);
-      positions.push(pt.x, pt.y, pt.z);
-      uvs.push(u, v);
-    }
-  }
-
-  for (let r = 0; r < rows - 1; r++) {
-    for (let s = 0; s < segs; s++) {
-      const a = r * (segs + 1) + s;
-      const b = a + 1;
-      const c = a + segs + 1;
-      const d = c + 1;
-      indices.push(a, d, b, a, c, d);
-    }
-  }
-
-  const botCenterIdx = positions.length / 3;
-  positions.push(0, ATHLETIC_TORSO_LEVELS[0][0], ATHLETIC_TORSO_LEVELS[0][4]);
-  uvs.push(0.5, 0);
-  for (let s = 0; s < segs; s++) {
-    indices.push(botCenterIdx, s, s + 1);
-  }
-
-  const topStart = (rows - 1) * (segs + 1);
-  const topCenterIdx = positions.length / 3;
-  positions.push(0, ATHLETIC_TORSO_LEVELS[rows - 1][0], ATHLETIC_TORSO_LEVELS[rows - 1][4]);
-  uvs.push(0.5, 1);
-  for (let s = 0; s < segs; s++) {
-    indices.push(topCenterIdx, topStart + s + 1, topStart + s);
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * Builds a seamless t-shirt sleeve whose top smoothly rounds over the shoulder as a
- * continuous dome (zero flat lid, zero sharp tin-can corner from any angle!).
- */
-function createDomeSleeveGeometry(
-  length: number,
-  openRx: number,
-  openRz: number,
-  shoulderRx: number,
-  shoulderRz: number,
-  domeHeight: number,
-  segs = 28,
-): THREE.BufferGeometry {
-  const rings: Array<{ y: number; rx: number; rz: number }> = [];
-  const bodySteps = 4;
-  for (let i = 0; i <= bodySteps; i++) {
-    const t = i / bodySteps;
-    const ease = Math.sin(t * Math.PI * 0.5);
-    rings.push({
-      y: THREE.MathUtils.lerp(-length, 0, t),
-      rx: THREE.MathUtils.lerp(openRx, shoulderRx, ease),
-      rz: THREE.MathUtils.lerp(openRz, shoulderRz, ease),
-    });
-  }
-  const domeSteps = 8;
-  for (let i = 1; i <= domeSteps; i++) {
-    const a = (i / domeSteps) * (Math.PI * 0.495);
-    rings.push({
-      y: Math.sin(a) * domeHeight,
-      rx: Math.max(0.008, Math.cos(a) * shoulderRx),
-      rz: Math.max(0.008, Math.cos(a) * shoulderRz),
-    });
-  }
-
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  for (let r = 0; r < rings.length; r++) {
-    const { y, rx, rz } = rings[r];
-    const v = r / (rings.length - 1);
-    for (let s = 0; s <= segs; s++) {
-      const u = s / segs;
-      const ang = u * Math.PI * 2;
-      positions.push(Math.cos(ang) * rx, y, Math.sin(ang) * rz);
-      uvs.push(u, v);
-    }
-  }
-  for (let r = 0; r < rings.length - 1; r++) {
-    for (let s = 0; s < segs; s++) {
-      const a = r * (segs + 1) + s;
-      const b = a + 1;
-      const c = a + segs + 1;
-      const d = c + 1;
-      indices.push(a, d, b, a, c, d);
-    }
-  }
-  const botCenter = positions.length / 3;
-  positions.push(0, rings[0].y, 0);
-  uvs.push(0.5, 0);
-  for (let s = 0; s < segs; s++) {
-    indices.push(botCenter, s, s + 1);
-  }
-  const lastRow = (rings.length - 1) * (segs + 1);
-  const topCenter = positions.length / 3;
-  positions.push(0, domeHeight, 0);
-  uvs.push(0.5, 1);
-  for (let s = 0; s < segs; s++) {
-    indices.push(topCenter, lastRow + s + 1, lastRow + s);
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
+  return createTorsoLoftGeometry(ATHLETIC_TORSO_LEVELS, 44, {
+    kind: 'tee',
+    foldAmp: 0.0044,
+    collarDip: 0.017,
+    armholeInset: 0.012,
+    hemFlare: 0.004,
+  });
 }
 
 /**
@@ -1063,9 +954,9 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   pelvisMesh.receiveShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  const beltGeo = trackGeo(new THREE.TorusGeometry(0.346, 0.021, 12, 32));
+  const beltGeo = trackGeo(new THREE.TorusGeometry(0.346, 0.015, 12, 36));
   beltGeo.rotateX(Math.PI / 2);
-  beltGeo.scale(1.0, 1.06, 0.568);
+  beltGeo.scale(1.0, 1.45, 0.568);
   const beltMesh = new THREE.Mesh(beltGeo, matBeltLeather);
   beltMesh.position.set(0, 0.092, 0.002);
   beltMesh.castShadow = true;
@@ -1108,22 +999,26 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
 
-  // Crisp flat ribbed hem band clearing top of leather belt & buckle cleanly (zero clipping!)
-  const hemGeo = trackGeo(new THREE.TorusGeometry(0.352, 0.014, 10, 36));
-  hemGeo.rotateX(Math.PI / 2);
-  hemGeo.scale(1.0, 1.0, 0.572);
+  // Crisp flat-woven ribbed hem band clearing top of leather belt & buckle cleanly
+  const hemGeo = trackGeo(createTorsoBandGeometry(ATHLETIC_TORSO_LEVELS, 0.008, 0.044, 0.0042, 44));
   const hemMesh = new THREE.Mesh(hemGeo, matTeeDark);
-  hemMesh.position.set(0, 0.028, 0.004);
   hemMesh.castShadow = true;
   torsoGroup.add(hemMesh);
 
-  // Sculpted crewneck collar
-  const collarGeo = trackGeo(new THREE.TorusGeometry(0.156, 0.022, 12, 32));
-  collarGeo.rotateX(Math.PI / 2);
-  collarGeo.scale(1.07, 1.0, 0.92);
+  // Tailored flat-ribbed crewneck collar following natural collarbone dip
+  const collarGeo = trackGeo(
+    createTailoredCollarGeometry({
+      style: 'crew',
+      rx: 0.168,
+      rz: 0.146,
+      dipFront: 0.017,
+      height: 0.022,
+      thickness: 0.007,
+      zOff: -0.008,
+    }),
+  );
   const collarMesh = new THREE.Mesh(collarGeo, matTeeDark);
-  collarMesh.position.set(0, 0.818, -0.002);
-  collarMesh.rotation.x = 0.09;
+  collarMesh.position.set(0, 0.818, 0);
   collarMesh.castShadow = true;
   torsoGroup.add(collarMesh);
 
@@ -1379,13 +1274,22 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
     },
   ];
 
-  for (const lock of hairLocks) {
+  const bangsPivot = new THREE.Group();
+  bangsPivot.position.set(0, 0.22, 0.14);
+  hairGroup.add(bangsPivot);
+
+  hairLocks.forEach((lock, idx) => {
     const lockGeo = trackGeo(createSculptedHairLockGeometry(lock.samples));
     const lockMesh = new THREE.Mesh(lockGeo, lock.mat);
     lockMesh.castShadow = true;
     lockMesh.receiveShadow = true;
-    hairGroup.add(lockMesh);
-  }
+    if (idx < 4) {
+      lockMesh.position.set(0, -0.22, -0.14);
+      bangsPivot.add(lockMesh);
+    } else {
+      hairGroup.add(lockMesh);
+    }
+  });
 
   // =========================================================================
   // 4. STANDARD RULE-OF-FIFTHS FACE (parallel focused eyes, zero juling!)
@@ -1565,11 +1469,22 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   // =========================================================================
   // 5. ANATOMICAL ARMS, SCULPTED FINGERS & GREEN WRISTWATCH
   // =========================================================================
-  // Seamless dome-shouldered t-shirt sleeve (zero flat lid / zero tin-can corners!)
-  const sleeveGeo = trackGeo(createDomeSleeveGeometry(0.36, 0.126, 0.136, 0.156, 0.172, 0.118, 28));
-  const sleeveHemGeo = trackGeo(new THREE.TorusGeometry(0.128, 0.014, 10, 24));
-  sleeveHemGeo.rotateX(Math.PI / 2);
-  sleeveHemGeo.scale(1.0, 1.0, 1.07);
+  // Tailored t-shirt sleeve with sleek deltoid cap & hollow folded cloth cuff (zero robot ball!)
+  const sleeveGeo = trackGeo(
+    createDomeSleeveGeometry(0.35, 0.122, 0.132, 0.15, 0.164, 0.084, 28, {
+      cuffFold: true,
+      creaseAmp: 0.0038,
+    }),
+  );
+  const sleeveHemGeo = trackGeo(
+    createContouredLimbGeometry(
+      [
+        { y: -0.022, rx: 0.124, rz: 0.134 },
+        { y: 0.006, rx: 0.126, rz: 0.136 },
+      ],
+      28,
+    ),
+  );
 
   // Tapered muscular upper arm (bicep/tricep swell down to slimmer elbow)
   const upperArmGeo = trackGeo(
@@ -1638,18 +1553,18 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
     // Seated cleanly inside the rounded upper torso slope so shoulder flows seamlessly
-    shoulderGroup.position.set(side * 0.412, 0.652, -0.008);
+    shoulderGroup.position.set(side * 0.402, 0.648, -0.008);
     spineGroup.add(shoulderGroup);
 
     const sleeve = new THREE.Mesh(sleeveGeo, matTee);
-    sleeve.position.set(side * 0.018, -0.025, 0);
+    sleeve.position.set(side * 0.014, -0.02, 0);
     sleeve.rotation.z = side * 0.145;
     sleeve.castShadow = true;
     sleeve.receiveShadow = true;
     shoulderGroup.add(sleeve);
 
     const sHem = new THREE.Mesh(sleeveHemGeo, matTeeDark);
-    sHem.position.set(side * 0.07, -0.381, 0);
+    sHem.position.set(side * 0.064, -0.354, 0);
     sHem.rotation.z = side * 0.145;
     shoulderGroup.add(sHem);
 
@@ -1714,45 +1629,24 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
       elbowGroup.add(watchGroup);
     }
 
-    // Natural relaxed human hand (gentle inward angle for fuller 3D read!)
-    const handGroup = new THREE.Group();
-    handGroup.position.set(-side * 0.004, -0.4, 0.008);
-    handGroup.rotation.y = side * -0.26;
-    elbowGroup.add(handGroup);
+    const hand = buildSculptedHand({
+      parent: elbowGroup,
+      side,
+      posY: -0.4,
+      scale: 1.0,
+      trackGeo,
+      matSkin,
+      matSkinDark,
+    });
 
-    const palm = new THREE.Mesh(palmGeo, matSkin);
-    palm.castShadow = true;
-    handGroup.add(palm);
-
-    // 4 sculpted gently curled fingers cascaded along the palm edge
-    const fingerSpecs = [
-      { geo: fingerGeoIndex, z: 0.036, y: -0.146, curl: 0.14 },
-      { geo: fingerGeoMid, z: 0.012, y: -0.154, curl: 0.18 },
-      { geo: fingerGeoRing, z: -0.013, y: -0.148, curl: 0.22 },
-      { geo: fingerGeoPinky, z: -0.036, y: -0.134, curl: 0.25 },
-    ];
-    for (const f of fingerSpecs) {
-      const fMesh = new THREE.Mesh(f.geo, matSkin);
-      fMesh.position.set(-side * 0.01, f.y, f.z);
-      fMesh.rotation.z = side * -f.curl;
-      fMesh.castShadow = true;
-      handGroup.add(fMesh);
-    }
-
-    const thumb = new THREE.Mesh(thumbGeo, matSkinDark);
-    thumb.position.set(-side * 0.016, -0.072, 0.064);
-    thumb.rotation.set(0.55, 0, side * -0.18);
-    thumb.castShadow = true;
-    handGroup.add(thumb);
-
-    return { shoulderGroup, elbowGroup, shoulderY: 0.65 };
+    return { shoulderGroup, elbowGroup, hand, shoulderY: 0.65 };
   };
 
   // =========================================================================
   // 6. ANATOMICAL ADULT LEGS, TAILORED TAUPE CHINOS & SNEAKERS (y = 0.000!)
   // =========================================================================
   const thighGeo = trackGeo(
-    createContouredLimbGeometry(
+    createDrapedTrouserGeometry(
       [
         { y: -0.84, rx: 0.106, rz: 0.11, zOff: 0.008 }, // tucked smoothly inside knee joint
         { y: -0.78, rx: 0.121, rz: 0.125, zOff: 0.009 },
@@ -1763,28 +1657,37 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
         { y: 0.1, rx: 0.134, rz: 0.142, zOff: -0.008 }, // smooth round tuck inside pelvis
       ],
       24,
+      { creaseAmp: 0.0042, cuffFold: false, seed: 1.4 },
     ),
   );
-  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.118, 20, 14));
-  kneeCapGeo.scale(1.01, 1.08, 1.06);
+  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.111, 20, 14));
+  kneeCapGeo.scale(0.99, 1.03, 1.01);
 
   const calfGeo = trackGeo(
-    createContouredLimbGeometry(
+    createDrapedTrouserGeometry(
       [
         { y: -0.775, rx: 0.088, rz: 0.095, zOff: -0.004 }, // tucked cleanly inside sneaker collar
-        { y: -0.68, rx: 0.094, rz: 0.1, zOff: -0.004 }, // slim tailored chino ankle
+        { y: -0.68, rx: 0.096, rz: 0.102, zOff: -0.004 }, // slim tailored chino ankle
         { y: -0.46, rx: 0.112, rz: 0.122, zOff: -0.01 },
         { y: -0.24, rx: 0.126, rz: 0.142, zOff: -0.022 }, // natural calf gastrocnemius curve
         { y: -0.06, rx: 0.12, rz: 0.128, zOff: -0.004 },
-        { y: 0.0, rx: 0.116, rz: 0.12, zOff: 0.004 },
+        { y: 0.0, rx: 0.114, rz: 0.118, zOff: 0.004 },
         { y: 0.055, rx: 0.102, rz: 0.106, zOff: 0.008 }, // smooth round tuck inside knee
       ],
       24,
+      { creaseAmp: 0.004, cuffFold: false, seed: 2.7 },
     ),
   );
-  const cuffGeo = trackGeo(new THREE.TorusGeometry(0.098, 0.02, 12, 24));
-  cuffGeo.rotateX(Math.PI / 2);
-  cuffGeo.scale(1.0, 1.0, 1.06);
+  const cuffGeo = trackGeo(
+    createDrapedTrouserGeometry(
+      [
+        { y: -0.024, rx: 0.098, rz: 0.104, zOff: 0 },
+        { y: 0.022, rx: 0.097, rz: 0.103, zOff: 0 },
+      ],
+      24,
+      { creaseAmp: 0.0022, cuffFold: true, cuffHeight: 0.02, cuffFlare: 0.003 },
+    ),
+  );
 
   const soleShape = createAdultSneakerSoleShape();
   const soleGeo = trackGeo(
@@ -1896,6 +1799,28 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
     return { hipJoint, kneeJoint, ankleJoint };
   };
 
+  const updateSecondaryMotion = (
+    spring: SecondarySpringState,
+    walkWeight: number,
+    swing: number,
+    elapsed: number,
+  ) => {
+    const stridePulse = Math.abs(swing) * walkWeight;
+    bangsPivot.rotation.x = THREE.MathUtils.clamp(
+      spring.bounce * 0.28 + spring.lagForward * 0.08 + stridePulse * 0.035 + Math.sin(elapsed * 2.1) * 0.008,
+      -0.16,
+      0.16,
+    );
+    bangsPivot.rotation.z = THREE.MathUtils.clamp(
+      -spring.lagSide * 0.12 - spring.turnLag * 0.1,
+      -0.14,
+      0.14,
+    );
+    pendant.position.y = 0.678 + Math.max(-0.008, spring.bounce * 0.025 + stridePulse * 0.006);
+    pendant.rotation.x = THREE.MathUtils.clamp(spring.lagForward * 0.18 + stridePulse * 0.06, -0.25, 0.25);
+    pendant.rotation.z = THREE.MathUtils.clamp(-spring.lagSide * 0.22 - spring.turnLag * 0.14, -0.28, 0.28);
+  };
+
   return {
     hipsGroup,
     spineGroup,
@@ -1913,6 +1838,7 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
     mouthCornerLeft,
     mouthCornerRight,
     matBlush,
+    updateSecondaryMotion,
     leftArm: buildArm(1),
     rightArm: buildArm(-1),
     leftLeg: buildLeg(1),

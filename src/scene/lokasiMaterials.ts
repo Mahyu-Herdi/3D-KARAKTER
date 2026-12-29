@@ -60,6 +60,7 @@ export interface LokasiMaterialSet {
   bambooLeafCard: THREE.MeshStandardMaterial;
   bambooCulm: THREE.MeshStandardMaterial;
   shrubCard: THREE.MeshStandardMaterial;
+  waterfallFoam: THREE.MeshStandardMaterial;
   pondWater: THREE.MeshPhysicalMaterial;
   ceramicCream: THREE.MeshPhysicalMaterial;
   rattanShade: THREE.MeshStandardMaterial;
@@ -713,6 +714,44 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
     return t;
   })();
 
+  // Procedural animated whitewater cascade texture for mountain waterfall & weir spillways
+  const waterfallStreamTex = (() => {
+    const [c, ctx] = makeCanvas(256, 256);
+    const baseGrad = ctx.createLinearGradient(0, 0, 256, 0);
+    baseGrad.addColorStop(0.0, 'rgba(130, 185, 200, 0.72)');
+    baseGrad.addColorStop(0.2, 'rgba(205, 232, 238, 0.92)');
+    baseGrad.addColorStop(0.5, 'rgba(232, 245, 248, 0.96)');
+    baseGrad.addColorStop(0.8, 'rgba(200, 228, 235, 0.9)');
+    baseGrad.addColorStop(1.0, 'rgba(130, 185, 200, 0.72)');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Vertical turbulent water ribbons & frothy whitewater droplets
+    for (let i = 0; i < 140; i++) {
+      const s1 = Math.sin(i * 23.17 + 4.1) * 43758.5453;
+      const s2 = Math.sin(i * 51.43 + 1.9) * 43758.5453;
+      const s3 = Math.sin(i * 87.11 + 6.7) * 43758.5453;
+      const u = s1 - Math.floor(s1);
+      const v = s2 - Math.floor(s2);
+      const w = s3 - Math.floor(s3);
+      const sx = 12 + u * 232;
+      const sy = v * 256;
+      const len = 36 + w * 64;
+      const width = 2.0 + (1 - w) * 4.2;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.48)' : 'rgba(145,198,210,0.34)';
+      // Wrap vertically for seamless UV scroll
+      ctx.fillRect(sx, sy, width, len);
+      if (sy + len > 256) ctx.fillRect(sx, sy - 256, width, len);
+    }
+    const t = trackTex(new THREE.CanvasTexture(c));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1, 2.2);
+    t.anisotropy = maxAniso;
+    return t;
+  })();
+
   return {
     mudPath: trackMat(
       new THREE.MeshStandardMaterial({
@@ -1211,6 +1250,20 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
         0.22,
       ),
     ),
+    waterfallFoam: trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xe6f3f6,
+        map: waterfallStreamTex,
+        normalMap: waterRippleTexB,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        transparent: true,
+        opacity: 0.9,
+        roughness: 0.34,
+        metalness: 0.02,
+        envMapIntensity: 0.28,
+        side: THREE.DoubleSide,
+      }),
+    ),
     pondWater: trackMat(
       (() => {
         const wMat = new THREE.MeshPhysicalMaterial({
@@ -1273,6 +1326,7 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
       windTime.value = elapsed;
       waterRippleTex.offset.set(elapsed * 0.018, elapsed * 0.011);
       waterRippleTexB.offset.set(-elapsed * 0.024, elapsed * 0.019);
+      waterfallStreamTex.offset.y = elapsed * 1.15;
     },
 
     dispose() {

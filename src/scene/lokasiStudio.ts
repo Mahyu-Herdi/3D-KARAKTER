@@ -18,7 +18,13 @@ import { buildDuckFlock, buildFlyingBirdFlock } from './lokasiWildlife';
 import { buildDiverseFauna, buildMixedFlora } from './lokasiFloraFauna';
 import { buildKebunTanaman } from './kebunTanaman';
 import { buildRumahBesar } from './rumahBesar';
-import { setStudioTerrainSampler } from './studioCollision';
+import {
+  MAIN_RIVER_ANCHORS,
+  NORTH_FORK_ANCHORS,
+  getRiverSignedDist,
+  isNearRiverOrWaterfall,
+  setStudioTerrainSampler,
+} from './studioCollision';
 
 /**
  * UNIFIED 1-STUDIO ENVIRONMENT ("Studio Desa & Sawah")
@@ -58,43 +64,60 @@ export function buildUnifiedLokasiStudio(
     return Math.hypot(dx, dz);
   };
 
-  /** Raw ground mesh elevation (strictly -0.22 inside flat valley basin so sawah/kebun/yard never clip) */
+  /** Raw ground mesh elevation (strictly -0.22 inside flat valley basin, with carved natural riverbed) */
   const sampleGroundMeshY = (x: number, z: number): number => {
     const dSawah = rectDist(x, z, -59.5, 35.5, -59.5, 25.0);
-    const dYard = rectDist(x, z, 3.0, 40.0, -11.5, 36.0);
+    const dYard = rectDist(x, z, 3.0, 40.0, -11.5, 29.8);
     const dKebun = rectDist(x, z, 34.5, 66.5, -40.0, 29.0);
-    const dRoad = rectDist(x, z, 15.2, 27.2, 25.0, 74.0);
+    const dRoad = rectDist(x, z, 15.8, 26.6, 25.0, 72.0);
     const dBasin = Math.min(dSawah, dYard, dKebun, dRoad);
-    if (dBasin <= 0.0) return -0.22;
 
-    // Gentle organic edge warp only after leaving the flat playable boundary
-    const warpNoise = (mtnNoise(x * 0.028 + 1.9, z * 0.028 - 2.7) - 0.5) * 11.0;
-    const edgeGuard = smoothstep01(0, 10, dBasin);
-    const dOrganic = Math.max(0, dBasin + warpNoise * edgeGuard);
+    let baseY = -0.22;
+    if (dBasin > 0.0) {
+      // Gentle organic edge warp only after leaving the flat playable boundary
+      const warpNoise = (mtnNoise(x * 0.028 + 1.9, z * 0.028 - 2.7) - 0.5) * 11.0;
+      const edgeGuard = smoothstep01(0, 10, dBasin);
+      const dOrganic = Math.max(0, dBasin + warpNoise * edgeGuard);
 
-    // Progressive rise from valley floor into surrounding ridges (no abrupt cliffs or bowls!)
-    const rise = smoothstep01(0, 32, dOrganic);
-    const farRise = smoothstep01(18, 92, dOrganic);
+      // Progressive rise from valley floor into surrounding ridges (no abrupt cliffs or bowls!)
+      const rise = smoothstep01(0, 32, dOrganic);
+      const farRise = smoothstep01(18, 92, dOrganic);
 
-    // Multi-octave rolling hills + natural asymmetric ridges & saddles
-    const macro = mtnNoise(x * 0.017 + 3.1, z * 0.017 - 1.7);
-    const mid = mtnNoise(x * 0.038 - 5.4, z * 0.038 + 2.8);
-    const micro = mtnNoise(x * 0.092 + 11.2, z * 0.092 - 4.3);
-    const ridge = mtnRidgedFbm(x * 0.023 + 7.2, z * 0.023 + 4.9);
+      // Multi-octave rolling hills + natural asymmetric ridges & saddles
+      const macro = mtnNoise(x * 0.017 + 3.1, z * 0.017 - 1.7);
+      const mid = mtnNoise(x * 0.038 - 5.4, z * 0.038 + 2.8);
+      const micro = mtnNoise(x * 0.092 + 11.2, z * 0.092 - 4.3);
+      const ridge = mtnRidgedFbm(x * 0.023 + 7.2, z * 0.023 + 4.9);
 
-    // Directional elevation weighting: taller north foothills stepping naturally into distant volcanoes
-    const northWeight = smoothstep01(-48, -98, z) * 6.8;
-    const flankWeight = Math.max(smoothstep01(-56, -98, x), smoothstep01(64, 104, x)) * 3.8;
-    const southWeight = smoothstep01(34, 88, z) * 2.4;
+      // Directional elevation weighting: taller north foothills stepping naturally into distant volcanoes
+      const northWeight = smoothstep01(-48, -98, z) * 6.8;
+      const flankWeight = Math.max(smoothstep01(-56, -98, x), smoothstep01(64, 104, x)) * 3.8;
+      const southWeight = smoothstep01(34, 88, z) * 2.4;
 
-    const landform = macro * 3.8 + mid * 2.2 + (micro - 0.5) * 0.65 + ridge * 6.4;
-    const h = (landform * (0.48 + farRise * 0.92) + (northWeight + flankWeight + southWeight) * (0.45 + ridge * 0.55)) * rise;
-    return -0.22 + h;
+      const landform = macro * 3.8 + mid * 2.2 + (micro - 0.5) * 0.65 + ridge * 6.4;
+      const h = (landform * (0.48 + farRise * 0.92) + (northWeight + flankWeight + southWeight) * (0.45 + ridge * 0.55)) * rise;
+      baseY = -0.22 + h;
+
+      // Carve natural stepped gorge trench into north-center mountain slope (x ≈ 12, z = -102..-68)
+      if (z < -66 && z > -104 && Math.abs(x - 12.0) < 9.5) {
+        const gorgeT = smoothstep01(9.0, 2.2, Math.abs(x - 12.0)) * smoothstep01(-104, -92, z);
+        const targetGorgeY = z > -74 ? 0.2 : smoothstep01(-74, -96, z) * 10.5;
+        baseY = THREE.MathUtils.lerp(baseY, Math.min(baseY, targetGorgeY), gorgeT * 0.85);
+      }
+    }
+
+    // Carve natural river channel & plunge pool trough cleanly beneath water surface (-0.04m)
+    const rDist = getRiverSignedDist(x, z);
+    if (rDist < 1.8) {
+      const carve = smoothstep01(1.8, -0.35, rDist);
+      return THREE.MathUtils.lerp(baseY, -0.46, carve);
+    }
+    return baseY;
   };
 
   // Single 420×420m continuous terrain mesh with organic ridges & natural slope shading (1 draw call)
   {
-    const terrainGeo = trackGeo(new THREE.PlaneGeometry(420, 420, 128, 128));
+    const terrainGeo = trackGeo(new THREE.PlaneGeometry(420, 420, 144, 144));
     terrainGeo.rotateX(-Math.PI / 2);
     const tPos = terrainGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < tPos.count; i++) {
@@ -104,22 +127,27 @@ export function buildUnifiedLokasiStudio(
     }
     terrainGeo.computeVertexNormals();
 
-    // Subtle vertex-color slope & elevation tint (flat meadow, earthy steep cuts, cool higher ridges)
+    // Subtle vertex-color slope, riverbank mud & elevation tint
     const tNrm = terrainGeo.attributes.normal as THREE.BufferAttribute;
     const colors = new Float32Array(tPos.count * 3);
     const cMeadow = new THREE.Color(0xf4f7ef);
     const cSlope = new THREE.Color(0xb8c59e);
     const cEarth = new THREE.Color(0x9b9272);
     const cRidge = new THREE.Color(0x95ad96);
+    const cBank = new THREE.Color(0x8c7b60);
     const cTmp = new THREE.Color();
     for (let i = 0; i < tPos.count; i++) {
+      const wx = tPos.getX(i);
+      const wz = tPos.getZ(i) - 16;
       const y = tPos.getY(i);
       const ny = Math.max(0, Math.min(1, tNrm.getY(i)));
       const slopeAmt = smoothstep01(0.97, 0.72, ny);
       const elevAmt = smoothstep01(0.3, 10.5, y);
+      const bankAmt = smoothstep01(1.85, -0.1, getRiverSignedDist(wx, wz));
       cTmp.copy(cMeadow).lerp(cSlope, smoothstep01(0.05, 3.2, y) * 0.65);
       cTmp.lerp(cEarth, slopeAmt * 0.62);
       cTmp.lerp(cRidge, elevAmt * 0.45);
+      cTmp.lerp(cBank, bankAmt * 0.78);
       colors[i * 3] = cTmp.r;
       colors[i * 3 + 1] = cTmp.g;
       colors[i * 3 + 2] = cTmp.b;
@@ -220,17 +248,21 @@ export function buildUnifiedLokasiStudio(
   buildBundBar(-19.2, -25.0, 27.6, Math.PI / 2);
   buildBundBar(-2.0, -25.0, 2.0, Math.PI / 2);
   buildBundBar(18.0, -42.5, 34, Math.PI / 2);  // North-east far terrace
-  buildBundBar(-17.0, -42.5, 32, Math.PI / 2); // North-west far terrace
-  buildBundBar(-7.0, -58.5, 84, Math.PI / 2);  // North perimeter tanggul
+  // North-west far terrace z = -42.5 split cleanly around primary irrigation canal x = -3.2
+  buildBundBar(-18.7, -42.5, 28.6, Math.PI / 2);
+  buildBundBar(-1.5, -42.5, 1.0, Math.PI / 2);
+  // North perimeter tanggul z = -58.5 split cleanly around river intake canal x = -3.2
+  buildBundBar(-26.7, -58.5, 44.6, Math.PI / 2);
+  buildBundBar(16.5, -58.5, 37.0, Math.PI / 2);
   buildBundBar(-45.5, -45.5, 28, Math.PI / 2); // Far west gold perimeter
 
-  // Major North-South Longitudinal Dividers
+  // Major North-South Longitudinal Dividers (trimmed cleanly at z = -10.5..-11.4 for cross irrigation channels)
   buildBundBar(-24.5, 8.0, 32, 0);   // Boundary between mid green & far west green
-  buildBundBar(-32.5, -25.5, 35, 0); // Boundary between mid gold & far west gold
+  buildBundBar(-32.5, -26.5, 33, 0); // Boundary between mid gold & far west gold (leaves z=-10..-8 clear for Telaga outflow)
   buildBundBar(1.0, -25.5, 35, 0);   // Center boundary between west gold & east gold
-  buildBundBar(34.5, -25.5, 35, 0);  // East boundary separating sawah from kebun pertanian
+  buildBundBar(34.5, -27.2, 31.6, 0);// East boundary separating sawah from kebun (leaves z=-11.4..-8.5 clear for east feeder)
   buildBundBar(-54.5, 8.0, 32, 0);   // Far west green flank
-  buildBundBar(-58.5, -26.5, 36, 0); // Far west gold flank
+  buildBundBar(-58.5, -27.5, 34, 0); // Far west gold flank (leaves Telaga outflow passage to West River)
 
   // -------------------------------------------------------------------------
   // 2. ZONE 1 — PEMATANG SAWAH (Main Winding Footpath + Cross Connections)
@@ -431,50 +463,614 @@ export function buildUnifiedLokasiStudio(
     }
   };
 
-  // 1) Bridge Drainage Ditch running right UNDER the bamboo bridge (x = 3.9, z = 2.85)!
+  // 1) Bridge Drainage Ditch running right UNDER bamboo bridge (x = 3.9, z = 2.85)
+  //    Connected from north village irrigation junction (-9.8) all the way south into the South River!
   const bridgeCanalPts = [
-    new THREE.Vector3(3.9, 0, 14.5),
-    new THREE.Vector3(3.9, 0, 8.2),
-    new THREE.Vector3(3.9, 0, 2.85),
+    new THREE.Vector3(3.9, 0, -9.8),
     new THREE.Vector3(3.9, 0, -2.5),
-    new THREE.Vector3(3.9, 0, -9.1),
+    new THREE.Vector3(3.9, 0, 2.85),
+    new THREE.Vector3(3.9, 0, 8.5),
+    new THREE.Vector3(4.0, 0, 15.5),
+    new THREE.Vector3(4.3, 0, 24.5),
+    new THREE.Vector3(5.6, 0, 30.8),
+    new THREE.Vector3(7.4, 0, 35.2), // Discharges directly into South River meander!
   ];
-  buildWaterRibbon(bridgeCanalPts, 1.15, 28);
-  // Neat rounded stone edging capping the south end & lining the bridge ditch banks
-  for (let s = 0; s < 5; s++) {
-    const a = (s / 4) * Math.PI;
-    const rx = 3.9 + Math.cos(a) * 1.3;
-    const rz = 14.5 + Math.sin(a) * 0.65;
-    const st = addM(root, trackGeo(new THREE.SphereGeometry(0.24, 10, 8)), m.riverStone, rx, -0.01, rz, 0, s * 0.4, 0, true, true);
-    st.scale.set(1.3, 0.62, 1.0);
+  buildWaterRibbon(bridgeCanalPts, 1.08, 42);
+  const ditchRockGeo = trackGeo(new THREE.IcosahedronGeometry(0.24, 0));
+  const drp = ditchRockGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < drp.count; i++) {
+    const vx = drp.getX(i);
+    const vy = drp.getY(i);
+    const vz = drp.getZ(i);
+    const cutY = Math.max(-0.14, Math.min(0.13, vy * 0.72));
+    drp.setXYZ(i, vx * 1.15, cutY, vz * 1.25);
   }
-  [-1.35, 1.35].forEach((ox) => {
-    for (let z = -6.5; z <= 12.5; z += 3.2) {
-      if (Math.abs(z - 2.85) < 1.6) continue;
-      const st = addM(root, trackGeo(new THREE.SphereGeometry(0.22, 10, 8)), m.riverStone, 3.9 + ox, -0.02, z, 0, z * 0.3, 0, true, true);
-      st.scale.set(1.15, 0.58, 1.4);
+  const flatDitchRockGeo = trackGeo(ditchRockGeo.toNonIndexed());
+  flatDitchRockGeo.computeVertexNormals();
+  ditchRockGeo.dispose();
+
+  [-1.28, 1.28].forEach((ox) => {
+    for (let z = -6.5; z <= 27.5; z += 3.4) {
+      if (Math.abs(z - 2.85) < 1.8) continue;
+      const st = addM(root, flatDitchRockGeo, m.riverStone, 3.95 + ox, -0.02, z, 0.08 * Math.sin(z), z * 0.73, 0, true, true);
+      st.scale.set(1.0 + Math.abs(Math.sin(z)) * 0.35, 0.8, 1.1 + Math.abs(Math.cos(z)) * 0.3);
     }
   });
-  // Culvert stone headwall where bridge ditch meets the north terrace divider behind the house
   buildCanalCulvert(3.9, -8.5, 2.4);
 
-  // 2) Gentle winding golden irrigation canal down the north golden paddies (cleanly aligned with tanggul gaps!)
+  // 2) Logical Connected Irrigation System fed by the North River Intake Weir (-3.2, -62.0):
+  //    a) Primary North-Center Irrigation Canal flowing south through Golden Sawah
   const streamPts = [
-    new THREE.Vector3(-3.9, 0, -8.2),
-    new THREE.Vector3(-2.9, 0, -16.0),
-    new THREE.Vector3(-4.2, 0, -25.0),
+    new THREE.Vector3(-3.2, 0, -62.0), // Connected directly to North River Fork weir!
+    new THREE.Vector3(-3.2, 0, -58.5),
+    new THREE.Vector3(-3.2, 0, -42.5),
     new THREE.Vector3(-3.2, 0, -34.0),
-    new THREE.Vector3(-3.2, 0, -42.2),
+    new THREE.Vector3(-4.2, 0, -25.0),
+    new THREE.Vector3(-2.9, 0, -16.0),
+    new THREE.Vector3(-3.9, 0, -8.2),
+    new THREE.Vector3(-3.9, 0, -9.4),
   ];
-  buildWaterRibbon(streamPts, 0.92, 42);
-  buildCanalCulvert(-3.9, -8.2, 2.3);
+  buildWaterRibbon(streamPts, 0.92, 54);
+  buildCanalCulvert(-3.2, -58.5, 2.3);
+  buildCanalCulvert(-3.2, -42.5, 2.3);
   buildCanalCulvert(-4.2, -25.0, 2.3);
-  // Neat stone & bamboo sluice headwall sealing the north end (no open floating box tip!)
-  addM(root, trackGeo(new THREE.BoxGeometry(2.8, 0.42, 0.45)), m.riverStone, -3.2, 0.02, -42.4, 0, 0, 0, true, true);
-  ([-1.05, 1.05] as const).forEach((ox) => {
-    addM(root, trackGeo(new THREE.CylinderGeometry(0.055, 0.062, 1.15, 8)), m.bambooPole, -3.2 + ox, 0.42, -42.4, 0, 0, 0, true, true);
+  buildCanalCulvert(-3.9, -8.2, 2.3);
+
+  //    b) Bendungan & Pintu Air Utama (Stone check-weir & wooden sluice gate at x = -3.2, z = -61.8)
+  addM(root, trackGeo(new THREE.BoxGeometry(3.6, 0.48, 0.55)), m.riverStone, -3.2, -0.08, -61.2, 0, 0.12, 0, true, true);
+  ([-1.25, 1.25] as const).forEach((ox) => {
+    addM(root, trackGeo(new THREE.CylinderGeometry(0.085, 0.1, 1.45, 8)), m.woodDark, -3.2 + ox, 0.52, -61.2, 0, 0, 0, true, true);
   });
-  addM(root, trackGeo(new THREE.CylinderGeometry(0.048, 0.048, 2.35, 8)), m.bambooPole, -3.2, 0.85, -42.4, 0, 0, Math.PI / 2, true, true);
+  addM(root, trackGeo(new THREE.BoxGeometry(2.75, 0.24, 0.12)), m.woodFurniture, -3.2, 0.95, -61.2, 0, 0, 0, true, true);
+  addM(root, trackGeo(new THREE.BoxGeometry(2.5, 0.34, 0.08)), m.woodDark, -3.2, 0.28, -61.2, 0, 0, 0, true, true);
+
+  //    c) Cross-feeder ditch linking Center Canal (-3.9, -9.2) under pematang to Bridge Ditch (3.9, -9.4)
+  buildWaterRibbon(
+    [
+      new THREE.Vector3(-4.0, 0, -9.3),
+      new THREE.Vector3(0.0, 0, -9.35),
+      new THREE.Vector3(4.1, 0, -9.4),
+    ],
+    0.72,
+    18,
+  );
+  // Subtle wooden plank culvert keeping pematang trail dry across z = -9.35
+  for (let p = -1; p <= 1; p++) {
+    addM(root, trackGeo(new THREE.BoxGeometry(1.85, 0.08, 0.42)), m.woodDark, 0.05, 0.13, -9.35 + p * 0.48, 0, 0, 0, true, true);
+  }
+
+  //    d) West Feeder & Drainage Canal: Center Canal -> Telaga Minum Satwa (-28,-8) -> West River (-63,-11)
+  buildWaterRibbon(
+    [
+      new THREE.Vector3(-4.0, 0, -9.5),
+      new THREE.Vector3(-13.5, 0, -9.6),
+      new THREE.Vector3(-23.0, 0, -8.8),
+      new THREE.Vector3(-28.0, 0, -8.0),
+    ],
+    0.66,
+    24,
+  );
+  buildWaterRibbon(
+    [
+      new THREE.Vector3(-31.8, 0, -8.2),
+      new THREE.Vector3(-44.0, 0, -9.0),
+      new THREE.Vector3(-56.5, 0, -9.5),
+      new THREE.Vector3(-63.4, 0, -11.5), // Drains directly back into West River meander!
+    ],
+    0.74,
+    26,
+  );
+
+  //    e) East Sawah & Kebun Irrigation Branch: North-East River (35.8, -62.5) -> East Corridor -> Village Ditch
+  buildWaterRibbon(
+    [
+      new THREE.Vector3(35.8, 0, -63.0), // Fed from North-East River bend!
+      new THREE.Vector3(36.0, 0, -45.0),
+      new THREE.Vector3(36.2, 0, -26.0),
+      new THREE.Vector3(35.6, 0, -10.4),
+      new THREE.Vector3(21.5, 0, -10.2),
+      new THREE.Vector3(3.9, 0, -9.6), // Connects cleanly into Bridge Ditch!
+    ],
+    0.68,
+    46,
+  );
+
+  // -------------------------------------------------------------------------
+  // 2b. MOUNTAIN WATERFALL, ORGANIC PLUNGE POOL & MEANDERING RIVER AROUND VILLAGE
+  // -------------------------------------------------------------------------
+  // A) Central Mountain Waterfall Gorge behind Rumah Desa (x = 12.0, z = -100 .. -66)
+  const wfGroup = new THREE.Group();
+  wfGroup.name = 'AirTerjunGunungBelakang';
+  root.add(wfGroup);
+
+  // Fractured angular basalt/andesite rock archetypes (cleavage planes + flat bases, never rounded spheres!)
+  const buildFracturedRockGeo = (opts: {
+    planes: ReadonlyArray<[number, number, number, number]>;
+    flatTopY?: number;
+    flatBaseY?: number;
+    shearX?: number;
+    seed: number;
+  }) => {
+    const base = new THREE.IcosahedronGeometry(1.0, 1);
+    const pos = base.attributes.position as THREE.BufferAttribute;
+    const normPlanes = opts.planes.map(([nx, ny, nz, cut]) => {
+      const len = Math.hypot(nx, ny, nz) || 1;
+      return [nx / len, ny / len, nz / len, cut] as const;
+    });
+    for (let i = 0; i < pos.count; i++) {
+      let vx = pos.getX(i);
+      let vy = pos.getY(i);
+      let vz = pos.getZ(i);
+      // Quantized position hash so shared vertices move identically before splitting faces
+      const qx = Math.round(vx * 100);
+      const qy = Math.round(vy * 100);
+      const qz = Math.round(vz * 100);
+      const h = Math.sin(qx * 12.9898 + qy * 78.233 + qz * 37.719 + opts.seed * 53.1) * 43758.5453;
+      const jitter = 0.88 + (h - Math.floor(h)) * 0.24;
+      vx *= jitter;
+      vy *= jitter;
+      vz *= jitter;
+      // Cleavage-plane slicing for crisp natural quarry/cliff facets
+      for (let p = 0; p < normPlanes.length; p++) {
+        const [nx, ny, nz, cut] = normPlanes[p];
+        const d = vx * nx + vy * ny + vz * nz;
+        if (d > cut) {
+          const excess = (d - cut) * 0.86;
+          vx -= nx * excess;
+          vy -= ny * excess;
+          vz -= nz * excess;
+        }
+      }
+      if (opts.flatTopY !== undefined && vy > opts.flatTopY) {
+        vy = opts.flatTopY + (vy - opts.flatTopY) * 0.14;
+      }
+      if (opts.flatBaseY !== undefined && vy < opts.flatBaseY) {
+        vy = opts.flatBaseY + (vy - opts.flatBaseY) * 0.12;
+      }
+      if (opts.shearX) {
+        vx += vy * opts.shearX;
+      }
+      pos.setXYZ(i, vx, vy, vz);
+    }
+    const faceted = trackGeo(base.toNonIndexed());
+    faceted.computeVertexNormals();
+    base.dispose();
+    return faceted;
+  };
+
+  const ledgeSlabGeo = buildFracturedRockGeo({
+    planes: [
+      [0.85, 0.25, 0.35, 0.66],
+      [-0.82, 0.2, 0.4, 0.64],
+      [0.15, 0.18, 0.92, 0.62],
+      [-0.2, 0.28, -0.88, 0.65],
+      [0.45, -0.35, -0.55, 0.68],
+    ],
+    flatTopY: 0.38,
+    flatBaseY: -0.56,
+    shearX: 0.1,
+    seed: 11,
+  });
+  const cliffBlockGeo = buildFracturedRockGeo({
+    planes: [
+      [0.78, 0.42, 0.32, 0.64],
+      [-0.76, 0.38, -0.25, 0.62],
+      [0.24, 0.48, -0.78, 0.6],
+      [-0.3, 0.32, 0.82, 0.66],
+      [0.65, -0.22, -0.52, 0.68],
+      [-0.62, -0.18, 0.56, 0.68],
+    ],
+    flatTopY: 0.58,
+    flatBaseY: -0.68,
+    shearX: -0.09,
+    seed: 29,
+  });
+  const talusWedgeGeo = buildFracturedRockGeo({
+    planes: [
+      [0.68, 0.62, 0.18, 0.58],
+      [-0.72, 0.45, 0.36, 0.6],
+      [0.15, 0.52, 0.78, 0.56],
+      [-0.28, 0.24, -0.85, 0.64],
+      [0.75, -0.25, -0.42, 0.66],
+    ],
+    flatBaseY: -0.62,
+    shearX: 0.15,
+    seed: 47,
+  });
+  const riverBoulderGeo = buildFracturedRockGeo({
+    planes: [
+      [0.8, 0.32, 0.3, 0.62],
+      [-0.76, 0.38, -0.28, 0.62],
+      [0.22, 0.44, 0.76, 0.6],
+      [-0.34, 0.36, -0.74, 0.62],
+    ],
+    flatTopY: 0.44,
+    flatBaseY: -0.52,
+    shearX: 0.06,
+    seed: 73,
+  });
+
+  const dryRockMat = trackMat(m.riverStone.clone());
+  dryRockMat.color.setHex(0xd6dad2);
+  dryRockMat.flatShading = true;
+  dryRockMat.roughness = 0.96;
+  dryRockMat.envMapIntensity = 0.14;
+  dryRockMat.needsUpdate = true;
+
+  const wetRockMat = trackMat(m.riverStone.clone());
+  wetRockMat.color.setHex(0x5a6362);
+  wetRockMat.flatShading = true;
+  wetRockMat.roughness = 0.38;
+  wetRockMat.envMapIntensity = 0.34;
+  wetRockMat.needsUpdate = true;
+
+  const addCliffRock = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    rx: number,
+    ry: number,
+    rz: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    pitch = 0,
+    yaw = 0,
+    roll = 0,
+  ) => {
+    const r = addM(wfGroup, geo, mat, rx, ry, rz, pitch, yaw, roll, true, true);
+    r.scale.set(sx, sy, sz);
+  };
+
+  // Three stepped waterfall bedrock shelves built from overlapping flat fractured slabs
+  // Shelf 1: Upper crest lip (under y ≈ 10.65 cascade launch)
+  addCliffRock(ledgeSlabGeo, wetRockMat, 12.0, 9.75, -90.8, 2.75, 1.35, 2.15, 0.06, 0.08, -0.04);
+  addCliffRock(cliffBlockGeo, dryRockMat, 9.65, 10.35, -91.3, 2.15, 1.7, 2.25, 0.08, 0.42, -0.14);
+  addCliffRock(cliffBlockGeo, dryRockMat, 14.35, 10.25, -91.0, 2.25, 1.6, 2.2, -0.05, -0.38, 0.12);
+
+  // Shelf 2: Mid cascade landing & launch terrace (y ≈ 5.9..6.8)
+  addCliffRock(ledgeSlabGeo, wetRockMat, 11.75, 5.95, -83.1, 3.1, 1.45, 2.35, 0.05, -0.12, 0.04);
+  addCliffRock(ledgeSlabGeo, dryRockMat, 9.3, 6.25, -83.5, 2.2, 1.55, 2.1, 0.09, 0.34, -0.1);
+  addCliffRock(ledgeSlabGeo, dryRockMat, 14.45, 6.1, -82.8, 2.15, 1.4, 2.05, -0.04, -0.45, 0.12);
+  addCliffRock(talusWedgeGeo, wetRockMat, 9.65, 7.15, -83.9, 1.25, 1.05, 1.15, 0.14, 0.65, -0.18);
+
+  // Shelf 3: Lower cascade rocky step before plunge pool (y ≈ 2.4..3.35)
+  addCliffRock(ledgeSlabGeo, wetRockMat, 11.45, 2.6, -75.0, 2.75, 1.3, 2.25, 0.04, 0.14, -0.05);
+  addCliffRock(ledgeSlabGeo, wetRockMat, 13.55, 2.45, -74.6, 2.35, 1.25, 2.1, -0.06, -0.28, 0.08);
+  addCliffRock(cliffBlockGeo, dryRockMat, 8.95, 2.85, -75.5, 2.1, 1.65, 2.2, 0.08, 0.52, -0.12);
+  addCliffRock(cliffBlockGeo, dryRockMat, 15.45, 2.72, -74.5, 2.05, 1.55, 2.15, -0.06, -0.44, 0.1);
+
+  // Asymmetric gorge flanking outcrops anchored into the mountain slope with interlocked wedges
+  const gorgeOutcrops: Array<{ side: -1 | 1; z: number; spread: number; sc: number; tier: number; yaw: number }> = [
+    { side: -1, z: -96.2, spread: 3.1, sc: 1.95, tier: 11.2, yaw: 0.4 },
+    { side: 1, z: -95.4, spread: 3.3, sc: 2.05, tier: 10.9, yaw: -0.55 },
+    { side: -1, z: -92.0, spread: 3.6, sc: 2.15, tier: 9.4, yaw: 1.1 },
+    { side: 1, z: -89.8, spread: 3.45, sc: 2.1, tier: 8.4, yaw: -0.9 },
+    { side: -1, z: -86.6, spread: 3.75, sc: 2.2, tier: 7.0, yaw: 0.72 },
+    { side: 1, z: -85.1, spread: 3.9, sc: 2.25, tier: 6.3, yaw: -1.25 },
+    { side: -1, z: -80.4, spread: 4.05, sc: 2.15, tier: 4.4, yaw: 0.35 },
+    { side: 1, z: -79.2, spread: 3.85, sc: 2.3, tier: 3.9, yaw: -0.42 },
+    { side: -1, z: -72.8, spread: 4.35, sc: 2.05, tier: 1.85, yaw: 0.85 },
+    { side: 1, z: -71.9, spread: 4.5, sc: 2.15, tier: 1.65, yaw: -0.78 },
+  ];
+  gorgeOutcrops.forEach((o, idx) => {
+    const bx = 12.0 + o.side * o.spread;
+    const terrainY = sampleGroundMeshY(bx, o.z);
+    const anchorY = Math.max(terrainY + 0.25, o.tier - 0.35);
+    const mat = o.spread < 3.65 ? wetRockMat : dryRockMat;
+    // Heavy base buttress embedded solidly into hillside
+    addCliffRock(
+      cliffBlockGeo,
+      mat,
+      bx,
+      anchorY,
+      o.z,
+      o.sc,
+      o.sc * 0.88,
+      o.sc * 1.12,
+      0.08 * o.side,
+      o.yaw,
+      -0.14 * o.side,
+    );
+    // Secondary wedge stacked logically onto upper/inner shoulder
+    addCliffRock(
+      idx % 2 === 0 ? talusWedgeGeo : ledgeSlabGeo,
+      dryRockMat,
+      bx + o.side * 0.65,
+      anchorY + o.sc * 0.68,
+      o.z - 0.45,
+      o.sc * 0.64,
+      o.sc * 0.56,
+      o.sc * 0.72,
+      0.14,
+      o.yaw + 0.9,
+      -0.2 * o.side,
+    );
+    // Lower inner splash rock wedged at foot of cliff wall
+    if (idx >= 3) {
+      addCliffRock(
+        riverBoulderGeo,
+        wetRockMat,
+        bx - o.side * (o.sc * 0.58),
+        Math.max(0.1, anchorY - o.sc * 0.46),
+        o.z + 0.6,
+        o.sc * 0.46,
+        o.sc * 0.38,
+        o.sc * 0.5,
+        -0.08,
+        o.yaw - 0.6,
+        0.12 * o.side,
+      );
+    }
+  });
+
+  // Highland stream channel feeding the top cliff lip (y = 11.8 .. 10.6)
+  {
+    const topFeedGeo = trackGeo(new THREE.PlaneGeometry(3.2, 13.0, 6, 12));
+    topFeedGeo.rotateX(-Math.PI / 2);
+    const fp = topFeedGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < fp.count; i++) {
+      const lx = fp.getX(i);
+      const lz = fp.getZ(i); // -6.5 (north) .. +6.5 (lip)
+      const nt = (lz + 6.5) / 13.0;
+      const arch = 12.6 - nt * 2.1 - lx * lx * 0.06;
+      fp.setY(i, arch);
+      fp.setX(i, lx + Math.sin(nt * 3.1) * 0.35);
+    }
+    topFeedGeo.computeVertexNormals();
+    addM(wfGroup, topFeedGeo, m.waterfallFoam, 12.0, 0, -96.5, 0, 0, 0, false, true);
+  }
+
+  // Multi-tier curved waterfall curtains dropping gracefully over rock shelves into plunge pool
+  const buildCascadeSheet = (
+    topY: number,
+    botY: number,
+    topZ: number,
+    botZ: number,
+    topW: number,
+    botW: number,
+    xOff: number,
+  ) => {
+    const segU = 10;
+    const segV = 14;
+    const geo = new THREE.PlaneGeometry(1, 1, segU, segV);
+    const p = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) + 0.5; // 0..1 across width
+      const v = 0.5 - p.getY(i); // 0 top .. 1 bottom
+      const width = THREE.MathUtils.lerp(topW, botW, Math.pow(v, 0.8));
+      const x = xOff + (u - 0.5) * width;
+      // Parabolic waterfall arc curving cleanly outward at the top lip & steeper near landing
+      const y = THREE.MathUtils.lerp(topY, botY, Math.pow(v, 1.32));
+      const z = THREE.MathUtils.lerp(topZ, botZ, Math.pow(v, 0.78)) + Math.sin(u * Math.PI) * 0.38;
+      p.setXYZ(i, x, y, z);
+    }
+    geo.computeVertexNormals();
+    trackGeo(geo);
+    addM(wfGroup, geo, m.waterfallFoam, 0, 0, 0, 0, 0, 0, false, true);
+  };
+  buildCascadeSheet(10.65, 6.75, -90.2, -83.4, 3.2, 4.1, 12.0);
+  buildCascadeSheet(6.85, 3.35, -82.4, -75.2, 4.0, 4.8, 11.75);
+  buildCascadeSheet(3.45, -0.14, -74.6, -67.8, 4.6, 5.6, 12.2);
+
+  // Frothy whitewater foam pools at landing shelves & drifting spray mist at plunge pool
+  const foamRingGeo = trackGeo(new THREE.CircleGeometry(1, 18));
+  foamRingGeo.rotateX(-Math.PI / 2);
+  const foamMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: m.mistTex,
+      color: 0xeaf6f9,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  [
+    [11.8, 6.8, -83.0, 2.5, 1.5],
+    [12.1, 3.4, -74.9, 2.8, 1.7],
+    [12.0, -0.01, -67.2, 4.4, 2.6],
+  ].forEach(([fx, fy, fz, sx, sz]) => {
+    const fm = addM(wfGroup, foamRingGeo, foamMat, fx, fy, fz, 0, 0, 0, false, false);
+    fm.scale.set(sx, 1, sz);
+  });
+  const wfSpraySprites: Array<{ sp: THREE.Sprite; bx: number; by: number; bz: number; ph: number }> = [];
+  const wfSprayMat = trackMat(
+    new THREE.SpriteMaterial({
+      map: m.mistTex,
+      color: 0xeef8fa,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    }),
+  );
+  for (let s = 0; s < 5; s++) {
+    const sp = new THREE.Sprite(wfSprayMat);
+    const bx = 10.0 + s * 1.05;
+    const by = 0.85 + (s % 3) * 0.65;
+    const bz = -68.4 + (s % 2) * 1.6;
+    const sc = 4.2 + (s % 2) * 1.4;
+    sp.scale.set(sc, sc * 0.65, 1);
+    sp.position.set(bx, by, bz);
+    wfGroup.add(sp);
+    wfSpraySprites.push({ sp, bx, by, bz, ph: s * 1.3 });
+  }
+
+  // Organic non-circular Waterfall Plunge Pool surface + interlocking shoreline talus stacks
+  {
+    const plungePts: THREE.Vector2[] = [];
+    for (let i = 0; i < 32; i++) {
+      const ang = (i / 32) * Math.PI * 2;
+      const rad = 4.15 + 0.72 * Math.cos(ang * 2 + 0.5) + 0.45 * Math.sin(ang * 3 - 0.8);
+      plungePts.push(new THREE.Vector2(Math.cos(ang) * (rad / 0.92), Math.sin(ang) * (rad / 1.08)));
+    }
+    const plungeGeo = trackGeo(new THREE.ShapeGeometry(new THREE.Shape(plungePts), 24));
+    plungeGeo.rotateX(-Math.PI / 2);
+    addM(root, plungeGeo, m.pondWater, 12.0, -0.036, -66.0, 0, 0, 0, false, true);
+
+    // Interlocking talus stacks flanking the plunge pool rim (leaving east & west spillways open!)
+    const poolStacks: Array<[THREE.BufferGeometry, THREE.Material, number, number, number, number, number, number, number, number, number]> = [
+      // NW shoulder pile: large grounded base block + leaned wedge + water-edge cobbles
+      [cliffBlockGeo, wetRockMat, 7.85, 0.14, -68.55, 1.55, 1.02, 1.42, 0.08, 0.48, -0.14],
+      [talusWedgeGeo, dryRockMat, 7.35, 0.86, -69.15, 1.05, 0.78, 0.96, 0.16, 1.22, -0.22],
+      [riverBoulderGeo, wetRockMat, 8.65, -0.02, -67.75, 0.82, 0.52, 0.76, -0.06, -0.4, 0.1],
+      [riverBoulderGeo, wetRockMat, 7.05, 0.08, -67.45, 0.72, 0.46, 0.68, 0.12, 0.9, -0.08],
+      // NE shoulder pile: broad fractured slab base + twin upper blocks + splash-edge wedges
+      [ledgeSlabGeo, wetRockMat, 16.05, 0.08, -68.35, 1.68, 0.92, 1.45, -0.05, -0.62, 0.12],
+      [cliffBlockGeo, dryRockMat, 16.55, 0.82, -69.05, 1.12, 0.88, 1.05, 0.12, -1.18, 0.18],
+      [talusWedgeGeo, wetRockMat, 15.25, 0.46, -69.25, 0.95, 0.72, 0.88, 0.18, 0.35, 0.15],
+      [riverBoulderGeo, wetRockMat, 15.15, -0.04, -67.35, 0.78, 0.48, 0.72, 0.06, 0.75, -0.09],
+      [riverBoulderGeo, wetRockMat, 16.85, 0.04, -67.1, 0.68, 0.45, 0.65, -0.1, -0.8, 0.12],
+      // West & East outer bank anchors just north of river spillways
+      [cliffBlockGeo, wetRockMat, 7.15, 0.04, -65.4, 1.18, 0.74, 1.08, 0.05, 0.82, -0.1],
+      [riverBoulderGeo, dryRockMat, 6.45, 0.16, -65.9, 0.74, 0.52, 0.72, 0.14, 0.25, -0.16],
+      [ledgeSlabGeo, wetRockMat, 16.95, 0.02, -65.5, 1.24, 0.68, 1.12, -0.06, -0.95, 0.1],
+      [riverBoulderGeo, dryRockMat, 17.65, 0.14, -66.05, 0.76, 0.5, 0.7, -0.12, 0.4, 0.14],
+      // South spillway divider outcrop (low rocky island lip splitting east & west river branches)
+      [ledgeSlabGeo, wetRockMat, 11.75, -0.1, -61.85, 1.35, 0.48, 1.05, 0.04, 0.28, -0.04],
+      [talusWedgeGeo, wetRockMat, 12.65, -0.02, -62.05, 0.86, 0.46, 0.74, -0.08, -0.75, 0.08],
+      [riverBoulderGeo, wetRockMat, 10.95, -0.08, -62.1, 0.66, 0.4, 0.6, 0.1, 1.15, -0.06],
+    ];
+    poolStacks.forEach(([geo, mat, rx, ry, rz, sx, sy, sz, px, py, pz]) => {
+      addCliffRock(geo, mat, rx, ry, rz, sx, sy, sz, px, py, pz);
+    });
+  }
+
+  // B) Meandering River Circling Entire Village (Main Loop + North Fork + Natural Shore Rocks)
+  const buildMeanderRiver = (anchors: ReadonlyArray<[number, number, number]>, segs: number) => {
+    const pts = anchors.map(([ax, az]) => new THREE.Vector3(ax, 0, az));
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const mudVerts: number[] = [];
+    const mudUvs: number[] = [];
+    const mudIdx: number[] = [];
+    const watVerts: number[] = [];
+    const watUvs: number[] = [];
+    const watIdx: number[] = [];
+    const nAnchors = anchors.length - 1;
+    const sampleHalfW = (t: number) => {
+      const scaled = t * nAnchors;
+      const idx = Math.min(nAnchors - 1, Math.floor(scaled));
+      const frac = scaled - idx;
+      return THREE.MathUtils.lerp(anchors[idx][2], anchors[idx + 1][2], frac);
+    };
+    const totalLenEst = curve.getLength();
+    const uvScale = Math.max(12, totalLenEst / 4.2);
+
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const p = curve.getPoint(t);
+      const tan = curve.getTangent(t);
+      const nx = -tan.z;
+      const nz = tan.x;
+      const hw = sampleHalfW(t);
+      const bankProf: Array<[number, number, number]> = [
+        [-hw - 1.15, -0.04, 0],
+        [-hw - 0.15, -0.42, 0.25],
+        [hw + 0.15, -0.42, 0.75],
+        [hw + 1.15, -0.04, 1],
+      ];
+      bankProf.forEach(([o, y, u]) => {
+        mudVerts.push(p.x + nx * o, y, p.z + nz * o);
+        mudUvs.push(u, t * uvScale);
+      });
+      watVerts.push(p.x - nx * (hw + 0.28), -0.038, p.z - nz * (hw + 0.28));
+      watVerts.push(p.x + nx * (hw + 0.28), -0.038, p.z + nz * (hw + 0.28));
+      watUvs.push(0, t * uvScale, 1, t * uvScale);
+    }
+    for (let i = 0; i < segs; i++) {
+      const mr = i * 4;
+      for (let j = 0; j < 3; j++) {
+        const a = mr + j;
+        mudIdx.push(a, a + 1, a + 4, a + 1, a + 5, a + 4);
+      }
+      const wr = i * 2;
+      watIdx.push(wr, wr + 1, wr + 2, wr + 1, wr + 3, wr + 2);
+    }
+    const bedGeo = new THREE.BufferGeometry();
+    bedGeo.setAttribute('position', new THREE.Float32BufferAttribute(mudVerts, 3));
+    bedGeo.setAttribute('uv', new THREE.Float32BufferAttribute(mudUvs, 2));
+    bedGeo.setIndex(mudIdx);
+    bedGeo.computeVertexNormals();
+    addM(root, trackGeo(bedGeo), m.mudBank, 0, 0, 0, 0, 0, 0, false, true);
+
+    const wGeo = new THREE.BufferGeometry();
+    wGeo.setAttribute('position', new THREE.Float32BufferAttribute(watVerts, 3));
+    wGeo.setAttribute('uv', new THREE.Float32BufferAttribute(watUvs, 2));
+    wGeo.setIndex(watIdx);
+    wGeo.computeVertexNormals();
+    addM(root, trackGeo(wGeo), m.pondWater, 0, 0, 0, 0, 0, 0, false, true);
+    return curve;
+  };
+
+  const mainRiverCurve = buildMeanderRiver(MAIN_RIVER_ANCHORS, 150);
+  const northForkCurve = buildMeanderRiver(NORTH_FORK_ANCHORS, 44);
+
+  // Natural fractured angular boulders & companion wedging stones along riverbanks (InstancedMesh = 1 draw call)
+  {
+    const bankRockGeo = riverBoulderGeo.clone();
+    bankRockGeo.scale(0.56, 0.44, 0.52);
+    trackGeo(bankRockGeo);
+
+    const rockPlacements: Array<[number, number, number, number, number, number]> = [];
+    const collectShoreRocks = (curve: THREE.CatmullRomCurve3, anchors: ReadonlyArray<[number, number, number]>, steps: number, seed: number) => {
+      const nAnch = anchors.length - 1;
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps;
+        const p = curve.getPoint(t);
+        const tan = curve.getTangent(t);
+        const nx = -tan.z;
+        const nz = tan.x;
+        const scaled = t * nAnch;
+        const idx = Math.min(nAnch - 1, Math.floor(scaled));
+        const hw = THREE.MathUtils.lerp(anchors[idx][2], anchors[idx + 1][2], scaled - idx);
+        const s = seed + i * 17.3;
+        const h1 = Math.sin(s) * 43758.5453;
+        const u = h1 - Math.floor(h1);
+        const h2 = Math.sin(s * 1.91 + 4.2) * 43758.5453;
+        const v = h2 - Math.floor(h2);
+        const side = i % 2 === 0 ? 1 : -1;
+        const rx = p.x + nx * side * (hw + 0.28 + u * 0.6);
+        const rz = p.z + nz * side * (hw + 0.28 + u * 0.6);
+        // Keep clear of bridge, irrigation weir, irrigation mouths & plunge pool rim stacks
+        if (Math.abs(rx - 21.2) < 3.4 && rz > 35.0 && rz < 46.0) continue;
+        if (Math.hypot(rx + 3.2, rz + 62.0) < 2.4) continue;
+        if (Math.hypot(rx - 7.4, rz - 35.2) < 1.8) continue;
+        if (Math.hypot(rx + 63.4, rz + 11.5) < 1.8) continue;
+        if (Math.hypot(rx - 12.0, rz + 66.0) < 6.4) continue;
+        const sc = 0.7 + u * 0.9;
+        rockPlacements.push([rx, rz, sc, u * Math.PI * 2, i, -0.06]);
+        // Cluster a smaller angular companion stone wedged beside larger shore boulders
+        if (i % 3 === 0) {
+          const ang = v * Math.PI * 2;
+          rockPlacements.push([
+            rx + Math.cos(ang) * (sc * 0.42),
+            rz + Math.sin(ang) * (sc * 0.42),
+            sc * 0.56,
+            (u + v) * Math.PI,
+            i + 7,
+            -0.09,
+          ]);
+        }
+      }
+    };
+    collectShoreRocks(mainRiverCurve, MAIN_RIVER_ANCHORS, 130, 101);
+    collectShoreRocks(northForkCurve, NORTH_FORK_ANCHORS, 38, 509);
+
+    const imRiverRocks = new THREE.InstancedMesh(bankRockGeo, dryRockMat, rockPlacements.length);
+    const rDummy = new THREE.Object3D();
+    rockPlacements.forEach(([rx, rz, sc, ry, idx, baseY], i) => {
+      rDummy.position.set(rx, baseY, rz);
+      rDummy.rotation.set(((idx % 3) - 1) * 0.16, ry, (((idx + 1) % 3) - 1) * 0.14);
+      rDummy.scale.set(sc * (0.88 + (idx % 3) * 0.18), sc * (0.78 + (idx % 2) * 0.2), sc * (0.95 + ((idx + 1) % 3) * 0.12));
+      rDummy.updateMatrix();
+      imRiverRocks.setMatrixAt(i, rDummy.matrix);
+    });
+    imRiverRocks.castShadow = true;
+    imRiverRocks.receiveShadow = true;
+    imRiverRocks.frustumCulled = false;
+    imRiverRocks.instanceMatrix.needsUpdate = true;
+    imRiverRocks.computeBoundingSphere();
+    root.add(imRiverRocks);
+  }
 
   // -------------------------------------------------------------------------
   // 3. ZONE 2 — SAUNG SAWAH (West Raised Embankment overlooking paddies)
@@ -655,15 +1251,16 @@ export function buildUnifiedLokasiStudio(
   const roadWidth = 2.4;
   const roadPts: THREE.Vector3[] = [
     new THREE.Vector3(21.3, 0.02, 6.2),
-    new THREE.Vector3(21.3, 0.02, 14.0),
-    new THREE.Vector3(21.2, 0.024, 24.0),
-    new THREE.Vector3(21.1, 0.036, 34.0),
-    new THREE.Vector3(21.1, 0.052, 44.0),
-    new THREE.Vector3(21.2, 0.072, 54.0),
+    new THREE.Vector3(21.3, 0.02, 15.0),
+    new THREE.Vector3(21.2, 0.024, 26.0),
+    new THREE.Vector3(21.2, 0.06, 35.8),
+    new THREE.Vector3(21.2, 0.74, 40.5), // Arches cleanly over the South River Bridge
+    new THREE.Vector3(21.2, 0.065, 45.2),
+    new THREE.Vector3(21.2, 0.075, 55.0),
     new THREE.Vector3(21.3, 0.092, 65.0),
   ];
   const roadCurve = new THREE.CatmullRomCurve3(roadPts);
-  const roadSegments = 40;
+  const roadSegments = 56;
   const roadVerts: number[] = [];
   const roadUvs: number[] = [];
   const roadIndices: number[] = [];
@@ -709,6 +1306,40 @@ export function buildUnifiedLokasiStudio(
   const roadMesh = new THREE.Mesh(roadGeo, m.cobblePath);
   roadMesh.receiveShadow = true;
   root.add(roadMesh);
+
+  // Jembatan Sungai Desa (Stone abutments, arched timber deck & side railings at x = 21.2, z = 40.5)
+  {
+    const sBridge = new THREE.Group();
+    sBridge.name = 'JembatanSungaiDesa';
+    root.add(sBridge);
+    // Stone bank abutments
+    ([35.7, 45.3] as const).forEach((az) => {
+      addM(sBridge, trackGeo(new THREE.BoxGeometry(3.8, 0.72, 1.05)), m.riverStone, 21.2, -0.08, az, 0, 0, 0, true, true);
+    });
+    // Arched side timber girders & deck planks
+    ([-1.65, 1.65] as const).forEach((ox) => {
+      const beamPts = [
+        new THREE.Vector3(21.2 + ox, 0.02, 35.8),
+        new THREE.Vector3(21.2 + ox, 0.56, 38.2),
+        new THREE.Vector3(21.2 + ox, 0.7, 40.5),
+        new THREE.Vector3(21.2 + ox, 0.56, 42.8),
+        new THREE.Vector3(21.2 + ox, 0.02, 45.2),
+      ];
+      addM(sBridge, trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(beamPts), 16, 0.095, 8, false)), m.woodDark);
+      const railPts = beamPts.map((pt) => new THREE.Vector3(pt.x, pt.y + 0.88, pt.z));
+      addM(sBridge, trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 16, 0.06, 8, false)), m.woodWarm);
+      [36.2, 38.3, 40.5, 42.7, 44.8].forEach((pz) => {
+        const archY = 0.06 + Math.sin(((pz - 35.8) / 9.4) * Math.PI) * 0.68;
+        addM(sBridge, trackGeo(new THREE.CylinderGeometry(0.055, 0.065, 0.92, 8)), m.woodDark, 21.2 + ox, archY + 0.42, pz);
+      });
+    });
+    for (let k = 0; k < 20; k++) {
+      const t = k / 19;
+      const pz = THREE.MathUtils.lerp(36.0, 45.0, t);
+      const archY = 0.03 + Math.sin(((pz - 35.8) / 9.4) * Math.PI) * 0.68;
+      addM(sBridge, trackGeo(new THREE.BoxGeometry(3.25, 0.08, 0.34)), m.woodFurniture, 21.2, archY, pz, 0, 0, 0, true, true);
+    }
+  }
 
   // Roadside Wooden Direction Signpost (x = 22.8, z = 10.5)
   const signGroup = new THREE.Group();
@@ -796,9 +1427,9 @@ export function buildUnifiedLokasiStudio(
   label2.rotation.y = Math.PI;
   signGroup.add(label2);
 
-  // Roadside rustic wooden guide posts marking the road through the pass
+  // Roadside rustic wooden guide posts marking the road outside the river bridge
   const guidePostGeo = trackGeo(new THREE.CylinderGeometry(0.045, 0.055, 0.95, 8));
-  [18, 26, 34, 42, 50, 58].forEach((gz, gidx) => {
+  [18, 26, 34, 48, 56].forEach((gz, gidx) => {
     const gy = 0.01 + ((gz - 18) / 40) * 0.07;
     // Left marker
     const gPostL = new THREE.Mesh(guidePostGeo, m.woodDark);
@@ -921,10 +1552,11 @@ export function buildUnifiedLokasiStudio(
 
   const isExcludedGreen = (x: number, z: number) => {
     if (isNearMainPath(x, z, 0.85)) return true;
+    if (isNearRiverOrWaterfall(x, z, 0.9)) return true;
     // West stepping stones to Saung Sawah
     if (x > -7.6 && x < -0.5 && z > 0.35 && z < 3.05) return true;
     // Bamboo footbridge + bridge drainage ditch + east stepping stones
-    if (x > 2.25 && x < 5.55 && z > -9.3 && z < 15.3) return true;
+    if (x > 2.25 && x < 5.75 && z > -10.5 && z < 25.0) return true;
     if (x > 0.5 && x < 12.8 && Math.abs(z - 2.85) < 1.35) return true;
     // Saung embankment
     if (Math.hypot((x + 8.4) / 6.0, (z + 1.2) / 4.6) < 1.0) return true;
@@ -939,17 +1571,20 @@ export function buildUnifiedLokasiStudio(
 
   const isExcludedGold = (x: number, z: number) => {
     if (isNearMainPath(x, z, 0.92)) return true;
-    // Terrace divider & village back edge
-    if (z > -9.2) return true;
-    // Winding north irrigation canal (matches streamPts directly)
-    if (z > -42.8 && z < -7.8 && Math.abs(x - getStreamCenterX(z)) < 1.55) return true;
-    // Telaga Minum Satwa water pond & bank clearance
-    if (Math.hypot(x + 28, z + 8) < 5.6) return true;
+    if (isNearRiverOrWaterfall(x, z, 0.95)) return true;
+    // Terrace divider, cross-feeder & village back irrigation edge (z = -8.2..-11.2)
+    if (z > -11.3) return true;
+    // Winding primary north irrigation canal from weir (-62.0) down to (-8.2)
+    if (z > -62.5 && z < -7.8 && Math.abs(x - getStreamCenterX(z)) < 1.55) return true;
+    // East sawah-kebun edge feeder canal (x ≈ 35.8)
+    if (x > 33.8) return true;
+    // Telaga Minum Satwa non-circular pond & bank clearance
+    if (Math.hypot((x + 28) / 6.2, (z + 8) / 5.1) < 1.0) return true;
     // Actual north sawah bunds
     if (
       Math.abs(z + 25.0) < 0.85 ||
       Math.abs(z + 42.5) < 0.85 ||
-      Math.abs(z + 45.5) < 0.85 && x < -32.0 ||
+      (Math.abs(z + 45.5) < 0.85 && x < -32.0) ||
       Math.abs(z + 58.5) < 0.85 ||
       Math.abs(x + 32.5) < 0.85 ||
       Math.abs(x - 1.0) < 0.85 ||
@@ -1109,12 +1744,12 @@ export function buildUnifiedLokasiStudio(
   // House yard, sawah, kebun, kandang & Jalan Keluar Desa stay flat and level;
   // surrounding hills follow exact FBM/ridged terrain mesh so nothing floats or sinks.
   const getTerrainOrHillY = (x: number, z: number): number => {
-    // Keep front of house & spacious expanded front yard completely flat & smooth
-    if (x > 3.0 && x < 40.0 && z > -11.5 && z < 36.0) {
+    // Keep front of house & spacious expanded front yard flat & smooth (clear of South River z > 29.8)
+    if (x > 3.0 && x < 40.0 && z > -11.5 && z < 29.8 && getRiverSignedDist(x, z) > 1.5) {
       return -0.01;
     }
-    // Jalan Keluar Desa pass: smooth gentle grade exiting the valley through the southern hill pass
-    if (Math.abs(x - 21.2) < 5.8 && z >= 26.0 && z <= 70.0) {
+    // Jalan Keluar Desa pass: follow South River bridge approaches cleanly, or sample riverbed under bridge
+    if (Math.abs(x - 21.2) < 5.8 && z >= 26.0 && z <= 70.0 && getRiverSignedDist(x, z) > 1.8) {
       return -0.01 + ((z - 26.0) / 44.0) * 0.08;
     }
     return sampleGroundMeshY(x, z);
@@ -1158,6 +1793,7 @@ export function buildUnifiedLokasiStudio(
       if (x > 4 && x < 38 && z > -10 && z < 30) continue;
       if (Math.abs(x) < 3.6 && z > -42 && z < 20) continue;
       if (Math.abs(x - 21.2) < 4.2 && z >= 20 && z <= 68) continue;
+      if (isNearRiverOrWaterfall(x, z, 2.1)) continue;
       const sc = 0.72 + w * 0.92;
       const ry = w * Math.PI * 2;
       cemaraPlacements.push([x, z, sc, ry]);
@@ -1448,10 +2084,15 @@ export function buildUnifiedLokasiStudio(
         mt.sprite.position.x = mt.bx + Math.sin(elapsed * mt.speed + mt.phase) * 0.75;
         mt.sprite.position.y = mt.by + Math.cos(elapsed * mt.speed * 0.8 + mt.phase) * 0.35;
       });
-      // Drift volumetric ground mist gently across the valley
+      // Drift volumetric ground mist & waterfall spray mist gently
       mistLayers.forEach((ml) => {
         ml.mesh.position.x = ml.bx + Math.sin(elapsed * 0.08 + ml.phase) * ml.drift;
         ml.mesh.position.z = ml.bz + Math.cos(elapsed * 0.06 + ml.phase) * ml.drift * 0.6;
+      });
+      wfSpraySprites.forEach((ws) => {
+        ws.sp.position.x = ws.bx + Math.sin(elapsed * 0.55 + ws.ph) * 0.65;
+        ws.sp.position.y = ws.by + Math.sin(elapsed * 0.85 + ws.ph) * 0.25;
+        ws.sp.position.z = ws.bz + Math.cos(elapsed * 0.45 + ws.ph) * 0.45;
       });
       // Animate fireflies only when visible (Sore / Malam)
       if (fireflyMat.opacity > 0.01) {

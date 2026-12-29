@@ -4,16 +4,21 @@ import {
   buildSculptedHand,
   buildSmoothEars,
   buildSmoothGlasses,
+  computeSkirtClothDeform,
   createConformalTorsoPanelGeometry,
   createContouredLimbGeometry,
   createDomeSleeveGeometry,
+  createDrapedTrouserGeometry,
   createHairCapGeometry,
   createSculptedHairLockGeometry,
   createSculptedHeadGeometry,
   createSneakerSoleShape,
+  createTailoredCollarGeometry,
   createTorsoBandGeometry,
   createTorsoLoftGeometry,
   makeHeadEvaluator,
+  type SecondarySpringState,
+  type SkirtLegPose,
   type SmoothCharOptions,
   type TorsoLevel,
 } from './smoothHelpers';
@@ -565,9 +570,9 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
   hipsGroup.add(pelvisMesh);
 
   // Denim waistband positioned cleanly beneath t-shirt hem
-  const waistBandGeo = trackGeo(new THREE.TorusGeometry(0.276, 0.019, 10, 32));
+  const waistBandGeo = trackGeo(new THREE.TorusGeometry(0.276, 0.013, 10, 32));
   waistBandGeo.rotateX(Math.PI / 2);
-  waistBandGeo.scale(1.0, 1.0, 0.59);
+  waistBandGeo.scale(1.0, 1.4, 0.59);
   const waistBand = new THREE.Mesh(waistBandGeo, matShortsDark);
   waistBand.position.set(0, 0.082, 0.003);
   waistBand.castShadow = true;
@@ -646,7 +651,17 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
   const torsoGroup = new THREE.Group();
   spineGroup.add(torsoGroup);
 
-  const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(TORSO, 36)), matShirt);
+  const torsoMesh = new THREE.Mesh(
+    trackGeo(
+      createTorsoLoftGeometry(TORSO, 38, {
+        kind: 'tee',
+        foldAmp: 0.0042,
+        collarDip: 0.014,
+        armholeInset: 0.01,
+      }),
+    ),
+    matShirt,
+  );
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
@@ -657,19 +672,23 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
   const subBand = new THREE.Mesh(trackGeo(createTorsoBandGeometry(TORSO, 0.33, 0.365, 0.004, 36)), matShirtDark);
   torsoGroup.add(subBand);
 
-  const hemRingGeo = trackGeo(new THREE.TorusGeometry(0.28, 0.014, 10, 32));
-  hemRingGeo.rotateX(Math.PI / 2);
-  hemRingGeo.scale(1.0, 1.0, 0.6);
+  const hemRingGeo = trackGeo(createTorsoBandGeometry(TORSO, 0.008, 0.042, 0.004, 36));
   const hemRing = new THREE.Mesh(hemRingGeo, matShirtDark);
-  hemRing.position.set(0, 0.028, 0.004);
   torsoGroup.add(hemRing);
 
-  const collarGeo = trackGeo(new THREE.TorusGeometry(0.135, 0.019, 12, 32));
-  collarGeo.rotateX(Math.PI / 2);
-  collarGeo.scale(1.06, 1.0, 0.9);
+  const collarGeo = trackGeo(
+    createTailoredCollarGeometry({
+      style: 'crew',
+      rx: 0.142,
+      rz: 0.122,
+      dipFront: 0.014,
+      height: 0.02,
+      thickness: 0.0065,
+      zOff: -0.006,
+    }),
+  );
   const collar = new THREE.Mesh(collarGeo, matShirtDark);
-  collar.position.set(0, 0.668, -0.004);
-  collar.rotation.x = 0.08;
+  collar.position.set(0, 0.668, 0);
   torsoGroup.add(collar);
 
   // Chest pocket
@@ -830,11 +849,16 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
     },
   ];
 
+  const mohawkPivot = new THREE.Group();
+  mohawkPivot.position.set(0, 0.24, 0);
+  hairGroup.add(mohawkPivot);
+
   for (const tuft of mohawkTufts) {
     const mesh = new THREE.Mesh(trackGeo(createMohawkTuftGeometry(tuft)), matHairVertex);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    hairGroup.add(mesh);
+    mesh.position.set(0, -0.24, 0);
+    mohawkPivot.add(mesh);
   }
 
   // Flanking layered side-crest tufts + neat short temple sideburns
@@ -905,10 +929,23 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
     browThickness: 0.015,
   });
 
-  // Arms: short dome green sleeves + bare slim youth arms
-  const sleeveGeo = trackGeo(createDomeSleeveGeometry(0.22, 0.095, 0.102, 0.118, 0.126, 0.095, 24));
-  const sleeveHemGeo = trackGeo(new THREE.TorusGeometry(0.097, 0.011, 8, 22));
-  sleeveHemGeo.rotateX(Math.PI / 2);
+  // Arms: short tailored green sleeves with hollow cuffs + bare slim youth arms
+  const sleeveGeo = trackGeo(
+    createDomeSleeveGeometry(0.215, 0.092, 0.098, 0.114, 0.122, 0.062, 24, {
+      cuffFold: true,
+      creaseAmp: 0.0032,
+    }),
+  );
+  const sleeveHemGeo = trackGeo(
+    createDrapedTrouserGeometry(
+      [
+        { y: -0.015, rx: 0.094, rz: 0.1 },
+        { y: 0.008, rx: 0.095, rz: 0.101 },
+      ],
+      24,
+      { creaseAmp: 0.0018, cuffFold: false },
+    ),
+  );
   const upperArmGeo = trackGeo(
     createContouredLimbGeometry(
       [
@@ -933,17 +970,17 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.302, 0.54, -0.006);
+    shoulderGroup.position.set(side * 0.296, 0.538, -0.006);
     spineGroup.add(shoulderGroup);
 
     const sleeve = new THREE.Mesh(sleeveGeo, matShirt);
-    sleeve.position.set(side * 0.014, -0.015, 0);
+    sleeve.position.set(side * 0.012, -0.012, 0);
     sleeve.rotation.z = side * 0.15;
     sleeve.castShadow = true;
     shoulderGroup.add(sleeve);
 
     const sHem = new THREE.Mesh(sleeveHemGeo, matShirtDark);
-    sHem.position.set(side * 0.046, -0.232, 0);
+    sHem.position.set(side * 0.044, -0.214, 0);
     sHem.rotation.z = side * 0.15;
     shoulderGroup.add(sHem);
 
@@ -962,13 +999,13 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
     forearm.castShadow = true;
     elbowGroup.add(forearm);
 
-    buildSculptedHand({ parent: elbowGroup, side, posY: -0.34, scale: 0.84, trackGeo, matSkin, matSkinDark });
-    return { shoulderGroup, elbowGroup, shoulderY: 0.54 };
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.34, scale: 0.84, trackGeo, matSkin, matSkinDark });
+    return { shoulderGroup, elbowGroup, hand, shoulderY: 0.54 };
   };
 
   // Legs: contoured denim shorts + folded cuff + inner leg opening + bare calves + BACKWARDS GREEN FLIP-FLOPS!
   const thighShortGeo = trackGeo(
-    createContouredLimbGeometry(
+    createDrapedTrouserGeometry(
       [
         { y: -0.35, rx: 0.115, rz: 0.12 },
         { y: -0.2, rx: 0.12, rz: 0.125 },
@@ -977,12 +1014,20 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
         { y: 0.07, rx: 0.096, rz: 0.1 },
       ],
       24,
+      { creaseAmp: 0.0038, cuffFold: true, cuffHeight: 0.024, cuffFlare: 0.004, seed: 1.5 },
     ),
   );
-  const shortHemGeo = trackGeo(new THREE.TorusGeometry(0.116, 0.015, 10, 26));
-  shortHemGeo.rotateX(Math.PI / 2);
-  shortHemGeo.scale(1.0, 1.0, 1.043);
-  const shortInnerGeo = trackGeo(new THREE.CylinderGeometry(0.112, 0.112, 0.014, 24));
+  const shortHemGeo = trackGeo(
+    createDrapedTrouserGeometry(
+      [
+        { y: -0.014, rx: 0.117, rz: 0.122 },
+        { y: 0.014, rx: 0.116, rz: 0.121 },
+      ],
+      24,
+      { creaseAmp: 0.002, cuffFold: false },
+    ),
+  );
+  const shortInnerGeo = trackGeo(new THREE.CylinderGeometry(0.105, 0.105, 0.01, 24));
   shortInnerGeo.scale(1.0, 1.0, 1.043);
 
   const sideCargoShape = new THREE.Shape();
@@ -1024,7 +1069,8 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
       20,
     ),
   );
-  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.08, 16, 14));
+  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.075, 16, 14));
+  kneeCapGeo.scale(0.98, 1.0, 1.02);
   const sandalSoleShape = createSneakerSoleShape(0.086, -0.15, 0.24);
   const sandalSoleGeo = trackGeo(
     new THREE.ExtrudeGeometry(sandalSoleShape, {
@@ -1156,6 +1202,21 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
     return { hipJoint, kneeJoint, ankleJoint };
   };
 
+  const updateSecondaryMotion = (
+    spring: SecondarySpringState,
+    walkWeight: number,
+    swing: number,
+    elapsed: number,
+  ) => {
+    const stride = Math.abs(swing) * walkWeight;
+    mohawkPivot.rotation.x = THREE.MathUtils.clamp(
+      -spring.lagForward * 0.1 + spring.bounce * 0.24 + stride * 0.03 + Math.sin(elapsed * 2.6) * 0.006,
+      -0.15,
+      0.15,
+    );
+    mohawkPivot.rotation.z = THREE.MathUtils.clamp(-spring.lagSide * 0.12 - spring.turnLag * 0.1, -0.14, 0.14);
+  };
+
   return {
     hipsGroup,
     spineGroup,
@@ -1164,6 +1225,7 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
     headGroup,
     ...face,
     matBlush,
+    updateSecondaryMotion,
     leftArm: buildArm(1),
     rightArm: buildArm(-1),
     leftLeg: buildLeg(1),
@@ -1230,9 +1292,9 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   pelvisMesh.receiveShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  const beltGeo = trackGeo(new THREE.TorusGeometry(0.396, 0.022, 10, 32));
+  const beltGeo = trackGeo(new THREE.TorusGeometry(0.396, 0.015, 10, 32));
   beltGeo.rotateX(Math.PI / 2);
-  beltGeo.scale(1.0, 1.06, 0.565);
+  beltGeo.scale(1.0, 1.45, 0.565);
   const belt = new THREE.Mesh(beltGeo, matOvershirtDark);
   belt.position.set(0, 0.092, 0.004);
   hipsGroup.add(belt);
@@ -1271,7 +1333,17 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   innerTeeHem.castShadow = true;
   torsoGroup.add(innerTeeHem);
 
-  const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(TORSO, 40)), matOvershirt);
+  const torsoMesh = new THREE.Mesh(
+    trackGeo(
+      createTorsoLoftGeometry(TORSO, 40, {
+        kind: 'shirt',
+        foldAmp: 0.0048,
+        collarDip: 0.018,
+        armholeInset: 0.012,
+      }),
+    ),
+    matOvershirt,
+  );
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
@@ -1307,13 +1379,22 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   chestPkt.position.set(0.28, 0.58, 0);
   torsoGroup.add(chestPkt);
 
-  // Overshirt relaxed collar
-  const collarGeo = trackGeo(new THREE.TorusGeometry(0.185, 0.025, 12, 32));
-  collarGeo.rotateX(Math.PI / 2);
-  collarGeo.scale(1.08, 1.0, 0.9);
+  // Tailored open overshirt collar with splayed collar points
+  const collarGeo = trackGeo(
+    createTailoredCollarGeometry({
+      style: 'openShirt',
+      rx: 0.195,
+      rz: 0.158,
+      dipFront: 0.018,
+      height: 0.036,
+      thickness: 0.008,
+      zOff: -0.006,
+      slitWidth: 0.34,
+    }),
+  );
   const collar = new THREE.Mesh(collarGeo, matOvershirtDark);
-  collar.position.set(0, 0.9, -0.004);
-  collar.rotation.x = 0.09;
+  collar.position.set(0, 0.896, 0);
+  collar.castShadow = true;
   torsoGroup.add(collar);
 
   // Silver chain necklace + sunglasses tucked on collar
@@ -1376,10 +1457,14 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     }),
   );
   toteGeo.rotateY(Math.PI / 2);
+  const toteBagPivot = new THREE.Group();
+  toteBagPivot.position.set(0.46, 0.22, -0.04);
+  toteGroup.add(toteBagPivot);
+
   const toteBag = new THREE.Mesh(toteGeo, matTote);
-  toteBag.position.set(0.46, 0.05, -0.06);
+  toteBag.position.set(0, -0.17, -0.02);
   toteBag.castShadow = true;
-  toteGroup.add(toteBag);
+  toteBagPivot.add(toteBag);
 
   // Neck & Head
   const neckGroup = new THREE.Group();
@@ -1476,11 +1561,20 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
       ],
     },
   ];
-  for (const lk of oppaLocks) {
+  const bangsPivot = new THREE.Group();
+  bangsPivot.position.set(0, 0.2, 0.15);
+  hairGroup.add(bangsPivot);
+
+  oppaLocks.forEach((lk, idx) => {
     const m = new THREE.Mesh(trackGeo(createSculptedHairLockGeometry(evalOppaHead, lk.samples)), lk.mat);
     m.castShadow = true;
-    hairGroup.add(m);
-  }
+    if (idx < 2) {
+      m.position.set(0, -0.2, -0.15);
+      bangsPivot.add(m);
+    } else {
+      hairGroup.add(m);
+    }
+  });
 
   const face = buildSculptedFace({
     headGroup,
@@ -1496,31 +1590,45 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     sharedFaceMats,
   });
 
-  // Drop-shoulder long overshirt sleeves + wristwatch
-  const sleeveUpperGeo = trackGeo(createDomeSleeveGeometry(0.38, 0.142, 0.15, 0.184, 0.195, 0.13, 28));
+  // Drop-shoulder long overshirt sleeves (sleek shoulder cap + hollow cuffs) & wristwatch
+  const sleeveUpperGeo = trackGeo(
+    createDomeSleeveGeometry(0.38, 0.142, 0.15, 0.172, 0.184, 0.088, 28, {
+      cuffFold: false,
+      creaseAmp: 0.004,
+    }),
+  );
   const sleeveForearmGeo = trackGeo(
-    createContouredLimbGeometry(
+    createDrapedTrouserGeometry(
       [
         { y: -0.34, rx: 0.125, rz: 0.13 },
         { y: -0.18, rx: 0.136, rz: 0.142 },
         { y: 0.04, rx: 0.14, rz: 0.146 },
       ],
-      22,
+      24,
+      { creaseAmp: 0.004, cuffFold: true, cuffHeight: 0.026, cuffFlare: 0.004, seed: 2.2 },
     ),
   );
-  const cuffRingGeo = trackGeo(new THREE.TorusGeometry(0.125, 0.018, 10, 24));
-  cuffRingGeo.rotateX(Math.PI / 2);
+  const cuffRingGeo = trackGeo(
+    createDrapedTrouserGeometry(
+      [
+        { y: -0.02, rx: 0.128, rz: 0.133 },
+        { y: 0.02, rx: 0.127, rz: 0.132 },
+      ],
+      24,
+      { creaseAmp: 0.0022, cuffFold: false },
+    ),
+  );
   const wristGeo = trackGeo(new THREE.CylinderGeometry(0.054, 0.05, 0.08, 18));
   const watchBandGeo = trackGeo(new THREE.TorusGeometry(0.055, 0.009, 8, 24));
   watchBandGeo.rotateX(Math.PI / 2);
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.455, 0.72, -0.008);
+    shoulderGroup.position.set(side * 0.448, 0.715, -0.008);
     spineGroup.add(shoulderGroup);
 
     const sleeve = new THREE.Mesh(sleeveUpperGeo, matOvershirt);
-    sleeve.position.set(side * 0.02, -0.025, 0);
+    sleeve.position.set(side * 0.016, -0.02, 0);
     sleeve.rotation.z = side * 0.14;
     sleeve.castShadow = true;
     shoulderGroup.add(sleeve);
@@ -1551,13 +1659,13 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
       elbowGroup.add(faceDial);
     }
 
-    buildSculptedHand({ parent: elbowGroup, side, posY: -0.41, scale: 1.06, trackGeo, matSkin, matSkinDark });
-    return { shoulderGroup, elbowGroup, shoulderY: 0.72 };
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.41, scale: 1.06, trackGeo, matSkin, matSkinDark });
+    return { shoulderGroup, elbowGroup, hand, shoulderY: 0.72 };
   };
 
   // Wide-leg baggy khaki cargo pants & chunky retro dad sneakers
   const thighGeo = trackGeo(
-    createContouredLimbGeometry(
+    createDrapedTrouserGeometry(
       [
         { y: -0.88, rx: 0.155, rz: 0.16, zOff: 0.008 },
         { y: -0.5, rx: 0.19, rz: 0.198, zOff: 0.012 },
@@ -1565,16 +1673,18 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
         { y: 0.1, rx: 0.16, rz: 0.168, zOff: -0.008 },
       ],
       26,
+      { creaseAmp: 0.0048, cuffFold: false, seed: 3.3 },
     ),
   );
   const calfGeo = trackGeo(
-    createContouredLimbGeometry(
+    createDrapedTrouserGeometry(
       [
         { y: -0.78, rx: 0.14, rz: 0.148, zOff: -0.004 },
         { y: -0.42, rx: 0.168, rz: 0.175, zOff: -0.01 },
         { y: 0.04, rx: 0.154, rz: 0.16, zOff: 0.006 },
       ],
       26,
+      { creaseAmp: 0.0046, cuffFold: false, seed: 4.1 },
     ),
   );
   const cargoPktShape = new THREE.Shape();
@@ -1609,10 +1719,18 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     calf.castShadow = true;
     kneeJoint.add(calf);
 
-    const ankleCuffGeo = trackGeo(new THREE.TorusGeometry(0.145, 0.024, 10, 24));
-    ankleCuffGeo.rotateX(Math.PI / 2);
+    const ankleCuffGeo = trackGeo(
+      createDrapedTrouserGeometry(
+        [
+          { y: -0.022, rx: 0.143, rz: 0.151 },
+          { y: 0.022, rx: 0.142, rz: 0.15 },
+        ],
+        24,
+        { creaseAmp: 0.0025, cuffFold: true, cuffHeight: 0.02, cuffFlare: 0.004 },
+      ),
+    );
     const ankleCuff = new THREE.Mesh(ankleCuffGeo, matCargoDark);
-    ankleCuff.position.y = -0.74;
+    ankleCuff.position.y = -0.72;
     kneeJoint.add(ankleCuff);
 
     const ankleJoint = new THREE.Group();
@@ -1636,6 +1754,29 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     return { hipJoint, kneeJoint, ankleJoint };
   };
 
+  const updateSecondaryMotion = (
+    spring: SecondarySpringState,
+    walkWeight: number,
+    swing: number,
+    elapsed: number,
+  ) => {
+    const stride = Math.abs(swing) * walkWeight;
+    bangsPivot.rotation.x = THREE.MathUtils.clamp(
+      spring.bounce * 0.28 + spring.lagForward * 0.09 + stride * 0.035 + Math.sin(elapsed * 2.0) * 0.008,
+      -0.16,
+      0.16,
+    );
+    bangsPivot.rotation.z = THREE.MathUtils.clamp(-spring.lagSide * 0.12 - spring.turnLag * 0.1, -0.14, 0.14);
+
+    // Tote bag gently lags stride acceleration & torso turns
+    toteBagPivot.rotation.x = THREE.MathUtils.clamp(-spring.lagForward * 0.24 - stride * 0.06, -0.24, 0.24);
+    toteBagPivot.rotation.z = THREE.MathUtils.clamp(
+      Math.max(-0.08, -spring.lagSide * 0.18 + spring.turnLag * 0.12 + stride * 0.04),
+      -0.12,
+      0.24,
+    );
+  };
+
   return {
     hipsGroup,
     spineGroup,
@@ -1644,6 +1785,7 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     headGroup,
     ...face,
     matBlush,
+    updateSecondaryMotion,
     leftArm: buildArm(1),
     rightArm: buildArm(-1),
     leftLeg: buildLeg(1),
@@ -1882,7 +2024,14 @@ function createSarungStrideUpdater(
   geometries: THREE.BufferGeometry[],
   topY: number,
   botY: number,
-): (walkWeight: number, swing: number) => void {
+  waistPinY = 0.02,
+): (
+  walkWeight: number,
+  swing: number,
+  spring?: SecondarySpringState,
+  elapsed?: number,
+  legPose?: SkirtLegPose,
+) => void {
   const height = Math.max(0.1, topY - botY);
   const snapshots = geometries.map((geo) => {
     const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -1894,12 +2043,35 @@ function createSarungStrideUpdater(
   });
   let isDeformed = false;
 
-  return (walkWeight: number, swing: number) => {
-    if (walkWeight < 0.002 && !isDeformed) return;
+  return (
+    walkWeight: number,
+    swing: number,
+    spring?: SecondarySpringState,
+    elapsed = 0,
+    legPose?: SkirtLegPose,
+  ) => {
+    const lagFwd = spring?.lagForward ?? 0;
+    const lagSide = spring?.lagSide ?? 0;
+    const turnLag = spring?.turnLag ?? 0;
+    const bounce = spring?.bounce ?? 0;
+    const poseEnergy = legPose
+      ? Math.abs(legPose.lHipX) +
+        Math.abs(legPose.rHipX) +
+        legPose.crouchWeight +
+        legPose.airWeight +
+        legPose.proneWeight
+      : 0;
+    const energy =
+      walkWeight + Math.abs(lagFwd) + Math.abs(lagSide) + Math.abs(turnLag) + Math.abs(bounce) + poseEnergy;
+    if (energy < 0.002 && !isDeformed) return;
+
     const activeWalk = walkWeight < 0.002 ? 0 : walkWeight;
     const absSwing = Math.abs(swing);
-    const zExpand = activeWalk * (0.2 + absSwing * 0.14);
-    const xExpand = activeWalk * 0.03;
+    const airWeight = legPose?.airWeight ?? 0;
+    const zExpand = activeWalk * (0.2 + absSwing * 0.14) + Math.abs(lagFwd) * 0.11;
+    const xExpand = activeWalk * 0.03 + Math.abs(turnLag) * 0.075 + Math.abs(lagSide) * 0.07;
+    const inertiaZ = -lagFwd * 0.11;
+    const inertiaX = -lagSide * 0.1 + turnLag * 0.05;
 
     for (const { pos, base } of snapshots) {
       const arr = pos.array as Float32Array;
@@ -1912,13 +2084,40 @@ function createSarungStrideUpdater(
         const sideFactor = THREE.MathUtils.clamp(bx / 0.21, -1, 1);
         // leftLeg (+X) goes -Z when swing > 0; rightLeg (-X) goes +Z
         const legPushZ = -sideFactor * swing;
-        arr[i] = bx * (1 + drape * xExpand);
-        arr[i + 1] = by;
-        arr[i + 2] = bz * (1 + drape * zExpand) + drape * activeWalk * (legPushZ * 0.105);
+        const ang = Math.atan2(bz, bx);
+        const foldRipple =
+          Math.sin(ang * 4.0 + elapsed * 2.8) *
+          (0.004 + Math.min(0.011, (Math.abs(lagFwd) + Math.abs(lagSide)) * 0.022));
+        const deformed = legPose
+          ? computeSkirtClothDeform({
+              bx,
+              byHips: by,
+              bz,
+              pose: legPose,
+              waistPinY,
+              legHalfX: 0.155,
+              extraKneePush: 0.048,
+              depthPadScale: 0.54,
+            })
+          : { x: bx, y: by, z: bz, poseBlend: 0 };
+        const walkPushAtten = 1 - deformed.poseBlend;
+        const airFlare = airWeight * 0.08 * drape;
+        const airFlutter = airWeight * Math.sin(ang * 4.0 + elapsed * 6.8) * 0.009 * drape;
+        const liftY =
+          drape * (activeWalk * walkPushAtten * 0.014 + Math.abs(lagFwd) * 0.018 + airWeight * 0.022 - bounce * 0.045);
+        arr[i] =
+          deformed.x * (1 + drape * (xExpand + airFlare * 0.45)) +
+          drape * (inertiaX + Math.cos(ang) * foldRipple) +
+          Math.cos(ang) * airFlutter;
+        arr[i + 1] = deformed.y + liftY;
+        arr[i + 2] =
+          deformed.z * (1 + drape * (zExpand * walkPushAtten + airFlare)) +
+          drape * (activeWalk * walkPushAtten * (legPushZ * 0.105) + inertiaZ + Math.sin(ang) * foldRipple) +
+          Math.sin(ang) * airFlutter;
       }
       pos.needsUpdate = true;
     }
-    isDeformed = activeWalk > 0;
+    isDeformed = energy >= 0.002;
   };
 }
 
@@ -2071,7 +2270,7 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   const sarungGoldHem = new THREE.Mesh(sarungGoldHemGeo, matGold);
   sarungGroup.add(sarungGoldHem);
 
-  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungGoldHemGeo], 0.18, -1.39);
+  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungGoldHemGeo], 0.18, -1.39, 0.02);
 
   // Tailored kemeja koko torso worn cleanly over upper sarung waist
   const TORSO: readonly TorsoLevel[] = [
@@ -2092,38 +2291,65 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   const torsoGroup = new THREE.Group();
   spineGroup.add(torsoGroup);
 
-  const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(TORSO, 40)), matShirt);
+  const torsoMesh = new THREE.Mesh(
+    trackGeo(
+      createTorsoLoftGeometry(TORSO, 40, {
+        kind: 'shirt',
+        foldAmp: 0.0044,
+        collarDip: 0.008,
+        armholeInset: 0.011,
+      }),
+    ),
+    matShirt,
+  );
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
 
-  // Gold hem border + mandarin koko collar + button placket
-  const hemGeo = trackGeo(new THREE.TorusGeometry(0.356, 0.016, 10, 36));
-  hemGeo.rotateX(Math.PI / 2);
-  hemGeo.scale(1.0, 1.0, 0.575);
+  // Tailored gold hem border + real slit mandarin koko collar + button placket
+  const hemGeo = trackGeo(createTorsoBandGeometry(TORSO, 0.006, 0.04, 0.0042, 40));
   const hem = new THREE.Mesh(hemGeo, matShirtDark);
-  hem.position.set(0, 0.025, 0.004);
   torsoGroup.add(hem);
 
-  const goldHemGeo = trackGeo(new THREE.TorusGeometry(0.362, 0.007, 8, 36));
-  goldHemGeo.rotateX(Math.PI / 2);
-  goldHemGeo.scale(1.0, 1.0, 0.575);
+  const goldHemGeo = trackGeo(createTorsoBandGeometry(TORSO, 0.004, 0.016, 0.0055, 40));
   const goldHem = new THREE.Mesh(goldHemGeo, matGold);
-  goldHem.position.set(0, 0.01, 0.004);
   torsoGroup.add(goldHem);
 
   const mandarinCollar = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.162, 0.168, 0.068, 28, 1, false)),
+    trackGeo(
+      createTailoredCollarGeometry({
+        style: 'mandarin',
+        rx: 0.172,
+        rz: 0.146,
+        dipFront: 0.008,
+        height: 0.046,
+        thickness: 0.008,
+        zOff: -0.008,
+        slitWidth: 0.16,
+      }),
+    ),
     matShirt,
   );
-  mandarinCollar.scale.set(1.06, 1, 0.92);
-  mandarinCollar.position.set(0, 0.825, -0.004);
+  mandarinCollar.position.set(0, 0.808, 0);
+  mandarinCollar.castShadow = true;
   torsoGroup.add(mandarinCollar);
 
-  const collarGold = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.168, 0.008, 8, 28)), matGold);
-  collarGold.rotation.x = Math.PI / 2;
-  collarGold.scale.set(1.06, 0.92, 1.0);
-  collarGold.position.set(0, 0.794, -0.004);
+  const collarGold = new THREE.Mesh(
+    trackGeo(
+      createTailoredCollarGeometry({
+        style: 'mandarin',
+        rx: 0.174,
+        rz: 0.148,
+        dipFront: 0.008,
+        height: 0.01,
+        thickness: 0.0085,
+        zOff: -0.008,
+        slitWidth: 0.16,
+      }),
+    ),
+    matGold,
+  );
+  collarGold.position.set(0, 0.806, 0);
   torsoGroup.add(collarGold);
 
   const placket = new THREE.Mesh(
@@ -2231,29 +2457,52 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
     sharedFaceMats,
   });
 
-  // Long cream koko sleeves + black wristwatch
-  const upperSleeveGeo = trackGeo(createDomeSleeveGeometry(0.38, 0.118, 0.125, 0.148, 0.158, 0.11, 28));
+  // Long cream koko sleeves (sleek shoulder cap + folded hollow cuffs) + black wristwatch
+  const upperSleeveGeo = trackGeo(
+    createDomeSleeveGeometry(0.38, 0.118, 0.125, 0.144, 0.154, 0.076, 28, {
+      cuffFold: false,
+      creaseAmp: 0.0036,
+    }),
+  );
   const forearmSleeveGeo = trackGeo(
-    createContouredLimbGeometry(
+    createDrapedTrouserGeometry(
       [
         { y: -0.32, rx: 0.088, rz: 0.092 },
         { y: -0.14, rx: 0.104, rz: 0.108 },
         { y: 0.04, rx: 0.112, rz: 0.116 },
       ],
-      22,
+      24,
+      { creaseAmp: 0.0035, cuffFold: true, cuffHeight: 0.024, cuffFlare: 0.0035, seed: 2.8 },
     ),
   );
-  const cuffGeo = trackGeo(new THREE.TorusGeometry(0.09, 0.014, 8, 22));
-  cuffGeo.rotateX(Math.PI / 2);
+  const cuffGeo = trackGeo(
+    createDrapedTrouserGeometry(
+      [
+        { y: -0.014, rx: 0.092, rz: 0.096 },
+        { y: 0.014, rx: 0.091, rz: 0.095 },
+      ],
+      24,
+      { creaseAmp: 0.002, cuffFold: false },
+    ),
+  );
+  const cuffGoldGeo = trackGeo(
+    createContouredLimbGeometry(
+      [
+        { y: -0.005, rx: 0.093, rz: 0.097 },
+        { y: 0.005, rx: 0.093, rz: 0.097 },
+      ],
+      24,
+    ),
+  );
   const wristGeo = trackGeo(new THREE.CylinderGeometry(0.046, 0.042, 0.08, 18));
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.39, 0.64, -0.008);
+    shoulderGroup.position.set(side * 0.384, 0.635, -0.008);
     spineGroup.add(shoulderGroup);
 
     const uSleeve = new THREE.Mesh(upperSleeveGeo, matShirt);
-    uSleeve.position.set(side * 0.016, -0.02, 0);
+    uSleeve.position.set(side * 0.014, -0.018, 0);
     uSleeve.rotation.z = side * 0.14;
     uSleeve.castShadow = true;
     shoulderGroup.add(uSleeve);
@@ -2267,12 +2516,11 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
     elbowGroup.add(fSleeve);
 
     const cuff = new THREE.Mesh(cuffGeo, matShirtDark);
-    cuff.position.y = -0.315;
+    cuff.position.y = -0.312;
     elbowGroup.add(cuff);
 
-    const cuffGold = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.092, 0.006, 8, 22)), matGold);
-    cuffGold.rotation.x = Math.PI / 2;
-    cuffGold.position.y = -0.295;
+    const cuffGold = new THREE.Mesh(cuffGoldGeo, matGold);
+    cuffGold.position.y = -0.296;
     elbowGroup.add(cuffGold);
 
     const wrist = new THREE.Mesh(wristGeo, matSkinDark);
@@ -2294,8 +2542,8 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
       watchGroup.add(wCase);
     }
 
-    buildSculptedHand({ parent: elbowGroup, side, posY: -0.395, scale: 0.96, trackGeo, matSkin, matSkinDark });
-    return { shoulderGroup, elbowGroup, shoulderY: 0.64 };
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.395, scale: 0.96, trackGeo, matSkin, matSkinDark });
+    return { shoulderGroup, elbowGroup, hand, shoulderY: 0.64 };
   };
 
   // Articulated inner legs inside wrapped sarung + exposed lower shins/ankles + leather selop
@@ -2520,10 +2768,10 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
   roll.receiveShadow = true;
   hipsGroup.add(roll);
 
-  // Subtle folded tuck shadow ring beneath the rolled sarung waist
-  const rollUnderCrease = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.362, 0.009, 8, 40)), matSarungFold);
+  // Subtle folded tuck shadow crease beneath the rolled sarung waist
+  const rollUnderCrease = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.362, 0.006, 8, 40)), matSarungFold);
   rollUnderCrease.rotation.x = Math.PI / 2;
-  rollUnderCrease.scale.set(1.0, 0.6, 1.0);
+  rollUnderCrease.scale.set(1.0, 0.6, 1.4);
   rollUnderCrease.position.set(0, 0.092, 0.009);
   hipsGroup.add(rollUnderCrease);
 
@@ -2555,7 +2803,7 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
   const sarungHemCord = new THREE.Mesh(sarungHemCordGeo, matSarungFold);
   sarungGroup.add(sarungHemCord);
 
-  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungHemCordGeo], 0.118, -1.31);
+  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungHemCordGeo], 0.118, -1.31, 0.04);
 
   // Relaxed elder torso tucked cleanly inside rolled sarung waist + warm belly contour
   const TORSO: readonly TorsoLevel[] = [
@@ -2575,7 +2823,17 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
   const torsoGroup = new THREE.Group();
   spineGroup.add(torsoGroup);
 
-  const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(TORSO, 40)), matSinglet);
+  const torsoMesh = new THREE.Mesh(
+    trackGeo(
+      createTorsoLoftGeometry(TORSO, 40, {
+        kind: 'singlet',
+        foldAmp: 0.0046,
+        collarDip: 0.018,
+        armholeInset: 0.018,
+      }),
+    ),
+    matSinglet,
+  );
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
@@ -2595,14 +2853,14 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
     new THREE.Vector3(0.135, 0.62, 0.195),
     new THREE.Vector3(0.14, 0.76, 0.04),
   ]);
-  torsoGroup.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(uNeckCurve, 26, 0.014, 8, false)), matSingletTrim));
+  torsoGroup.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(uNeckCurve, 26, 0.011, 8, false)), matSingletTrim));
 
-  // Bare upper-outer shoulders so sleeveless singlet reads cleanly
-  const shoulderCapGeo = trackGeo(new THREE.SphereGeometry(0.118, 18, 14));
-  shoulderCapGeo.scale(0.95, 1.05, 1.05);
+  // Tucked anatomical shoulder sockets so sleeveless singlet armholes flow naturally (zero protruding balls!)
+  const shoulderCapGeo = trackGeo(new THREE.SphereGeometry(0.092, 18, 14));
+  shoulderCapGeo.scale(0.86, 0.96, 0.96);
   ([1, -1] as const).forEach((s) => {
     const cap = new THREE.Mesh(shoulderCapGeo, matSkin);
-    cap.position.set(s * 0.34, 0.64, -0.006);
+    cap.position.set(s * 0.326, 0.622, -0.006);
     cap.castShadow = true;
     torsoGroup.add(cap);
   });
@@ -2700,13 +2958,14 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
   });
   buildSmoothGlasses({ faceGroup: face.faceGroup, trackGeo, matFrame: matGlasses });
 
-  // Bare elder arms (sleeveless!)
+  // Bare elder arms with contoured deltoid transition (sleeveless!)
   const upperArmGeo = trackGeo(
     createContouredLimbGeometry(
       [
         { y: -0.24, rx: 0.072, rz: 0.074 },
         { y: -0.06, rx: 0.082, rz: 0.085 },
         { y: 0.14, rx: 0.088, rz: 0.09 },
+        { y: 0.21, rx: 0.068, rz: 0.072 },
       ],
       20,
     ),
@@ -2743,8 +3002,8 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
     forearm.castShadow = true;
     elbowGroup.add(forearm);
 
-    buildSculptedHand({ parent: elbowGroup, side, posY: -0.36, scale: 0.94, trackGeo, matSkin, matSkinDark });
-    return { shoulderGroup, elbowGroup, shoulderY: 0.61 };
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.36, scale: 0.94, trackGeo, matSkin, matSkinDark });
+    return { shoulderGroup, elbowGroup, hand, shoulderY: 0.61 };
   };
 
   // Articulated inner legs inside wrapped plaid sarung + exposed aged lower shins/ankles + leather selop
@@ -3074,9 +3333,9 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   pelvisMesh.receiveShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  const waistBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.344, 0.02, 10, 32)), matCargoDark);
+  const waistBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.344, 0.014, 10, 32)), matCargoDark);
   waistBand.rotation.x = Math.PI / 2;
-  waistBand.scale.set(1.0, 0.57, 1.0);
+  waistBand.scale.set(1.0, 0.57, 1.45);
   waistBand.position.set(0, 0.094, 0.004);
   waistBand.castShadow = true;
   hipsGroup.add(waistBand);
@@ -3140,7 +3399,17 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   const torsoGroup = new THREE.Group();
   spineGroup.add(torsoGroup);
 
-  const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(TORSO, 40)), matJerseyRed);
+  const torsoMesh = new THREE.Mesh(
+    trackGeo(
+      createTorsoLoftGeometry(TORSO, 40, {
+        kind: 'tee',
+        foldAmp: 0.0044,
+        collarDip: 0.016,
+        armholeInset: 0.012,
+      }),
+    ),
+    matJerseyRed,
+  );
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
@@ -3165,10 +3434,21 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   backPrint.rotation.y = Math.PI;
   torsoGroup.add(backPrint);
 
-  const collar = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.156, 0.022, 12, 32)), matJerseyWhite);
-  collar.rotation.x = Math.PI / 2 + 0.09;
-  collar.scale.set(1.07, 0.92, 1.0);
-  collar.position.set(0, 0.82, -0.002);
+  const collar = new THREE.Mesh(
+    trackGeo(
+      createTailoredCollarGeometry({
+        style: 'crew',
+        rx: 0.168,
+        rz: 0.146,
+        dipFront: 0.016,
+        height: 0.022,
+        thickness: 0.007,
+        zOff: -0.008,
+      }),
+    ),
+    matJerseyWhite,
+  );
+  collar.position.set(0, 0.818, 0);
   torsoGroup.add(collar);
 
   // Neck & Head + Rambut Cepak Mekar
@@ -3377,10 +3657,22 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
     sharedFaceMats,
   });
 
-  // Short football jersey sleeves + bare arms + white wristwatch
-  const sleeveGeo = trackGeo(createDomeSleeveGeometry(0.32, 0.122, 0.13, 0.154, 0.168, 0.116, 28));
-  const sleeveBandGeo = trackGeo(new THREE.TorusGeometry(0.124, 0.014, 10, 24));
-  sleeveBandGeo.rotateX(Math.PI / 2);
+  // Short football jersey sleeves (tailored shoulder cap + hollow cuffs) + bare arms + white wristwatch
+  const sleeveGeo = trackGeo(
+    createDomeSleeveGeometry(0.315, 0.12, 0.128, 0.148, 0.162, 0.082, 28, {
+      cuffFold: true,
+      creaseAmp: 0.0036,
+    }),
+  );
+  const sleeveBandGeo = trackGeo(
+    createContouredLimbGeometry(
+      [
+        { y: -0.015, rx: 0.124, rz: 0.132 },
+        { y: 0.015, rx: 0.126, rz: 0.134 },
+      ],
+      28,
+    ),
+  );
   const upperArmGeo = trackGeo(
     createContouredLimbGeometry(
       [
@@ -3405,22 +3697,22 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.41, 0.652, -0.008);
+    shoulderGroup.position.set(side * 0.402, 0.648, -0.008);
     spineGroup.add(shoulderGroup);
 
     const sleeve = new THREE.Mesh(sleeveGeo, matJerseyBlack);
-    sleeve.position.set(side * 0.018, -0.025, 0);
+    sleeve.position.set(side * 0.014, -0.02, 0);
     sleeve.rotation.z = side * 0.145;
     sleeve.castShadow = true;
     shoulderGroup.add(sleeve);
 
     const redBand = new THREE.Mesh(sleeveBandGeo, matJerseyRed);
-    redBand.position.set(side * 0.056, -0.28, 0);
+    redBand.position.set(side * 0.052, -0.268, 0);
     redBand.rotation.z = side * 0.145;
     shoulderGroup.add(redBand);
 
     const whiteBand = new THREE.Mesh(sleeveBandGeo, matJerseyWhite);
-    whiteBand.position.set(side * 0.066, -0.34, 0);
+    whiteBand.position.set(side * 0.06, -0.32, 0);
     whiteBand.rotation.z = side * 0.145;
     shoulderGroup.add(whiteBand);
 
@@ -3458,13 +3750,13 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
       watchGroup.add(wDial);
     }
 
-    buildSculptedHand({ parent: elbowGroup, side, posY: -0.4, scale: 1.0, trackGeo, matSkin, matSkinDark });
-    return { shoulderGroup, elbowGroup, shoulderY: 0.65 };
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.4, scale: 1.0, trackGeo, matSkin, matSkinDark });
+    return { shoulderGroup, elbowGroup, hand, shoulderY: 0.65 };
   };
 
-  // Black cargo pants (contoured thighs, knee cap articulation, symmetrical outer cargo pockets & cuffs) + white sneakers
+  // Black cargo pants (draped thighs & calves, smooth knee articulation, cargo pockets & folded cuffs)
   const thighGeo = trackGeo(
-    createContouredLimbGeometry(
+    createDrapedTrouserGeometry(
       [
         { y: -0.84, rx: 0.122, rz: 0.126, zOff: 0.008 },
         { y: -0.62, rx: 0.148, rz: 0.158, zOff: 0.012 },
@@ -3474,28 +3766,37 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
         { y: 0.1, rx: 0.132, rz: 0.142, zOff: -0.008 },
       ],
       24,
+      { creaseAmp: 0.0044, cuffFold: false, seed: 2.3 },
     ),
   );
-  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.126, 20, 14));
-  kneeCapGeo.scale(1.01, 1.08, 1.06);
+  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.118, 20, 14));
+  kneeCapGeo.scale(0.99, 1.02, 1.01);
 
   const calfGeo = trackGeo(
-    createContouredLimbGeometry(
+    createDrapedTrouserGeometry(
       [
         { y: -0.775, rx: 0.094, rz: 0.102, zOff: -0.004 },
         { y: -0.68, rx: 0.102, rz: 0.108, zOff: -0.004 },
         { y: -0.46, rx: 0.12, rz: 0.13, zOff: -0.01 },
         { y: -0.24, rx: 0.13, rz: 0.144, zOff: -0.018 },
         { y: -0.06, rx: 0.126, rz: 0.134, zOff: -0.004 },
-        { y: 0.0, rx: 0.122, rz: 0.126, zOff: 0.004 },
+        { y: 0.0, rx: 0.12, rz: 0.124, zOff: 0.004 },
         { y: 0.055, rx: 0.106, rz: 0.11, zOff: 0.008 },
       ],
       24,
+      { creaseAmp: 0.0042, cuffFold: false, seed: 3.5 },
     ),
   );
-  const cuffGeo = trackGeo(new THREE.TorusGeometry(0.105, 0.019, 10, 24));
-  cuffGeo.rotateX(Math.PI / 2);
-  cuffGeo.scale(1.0, 1.0, 1.06);
+  const cuffGeo = trackGeo(
+    createDrapedTrouserGeometry(
+      [
+        { y: -0.022, rx: 0.105, rz: 0.111 },
+        { y: 0.022, rx: 0.104, rz: 0.11 },
+      ],
+      24,
+      { creaseAmp: 0.0022, cuffFold: true, cuffHeight: 0.02, cuffFlare: 0.0035 },
+    ),
+  );
 
   // Centered bellows cargo pocket + beveled top pocket flap (symmetrical on both left & right thighs!)
   const pktShape = new THREE.Shape();
@@ -3771,7 +4072,7 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   const batikHemCord = new THREE.Mesh(batikHemCordGeo, matBatikDark);
   batikSkirtGroup.add(batikHemCord);
 
-  const updateSarung = createSarungStrideUpdater([batikOuterGeo, batikInnerGeo, batikHemCordGeo], 0.14, -1.26);
+  const updateSarung = createSarungStrideUpdater([batikOuterGeo, batikInnerGeo, batikHemCordGeo], 0.14, -1.26, 0.02);
 
   // Kebaya kutubaru torso + flared peplum mounted TOGETHER on torsoGroup so hunched spine never breaks waist!
   const TORSO: readonly TorsoLevel[] = [
@@ -3791,21 +4092,32 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   const torsoGroup = new THREE.Group();
   spineGroup.add(torsoGroup);
 
-  const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(TORSO, 40)), matKebaya);
+  const torsoMesh = new THREE.Mesh(
+    trackGeo(
+      createTorsoLoftGeometry(TORSO, 40, {
+        kind: 'bodice',
+        foldAmp: 0.0042,
+        collarDip: 0.016,
+        armholeInset: 0.01,
+      }),
+    ),
+    matKebaya,
+  );
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
 
-  // Flared kebaya peplum skirt + lace trim moving seamlessly with hunched torso over batik skirt
+  // Flared kebaya peplum skirt + contoured lace trim moving seamlessly with hunched torso over batik skirt
   const peplumMesh = new THREE.Mesh(
     trackGeo(
-      createContouredLimbGeometry(
+      createDrapedTrouserGeometry(
         [
           { y: -0.11, rx: 0.384, rz: 0.242, zOff: 0.028 },
           { y: -0.03, rx: 0.358, rz: 0.214, zOff: 0.016 },
           { y: 0.045, rx: 0.334, rz: 0.192, zOff: 0.004 },
         ],
         36,
+        { creaseAmp: 0.0045, cuffFold: true, cuffHeight: 0.018, cuffFlare: 0.004, seed: 1.9 },
       ),
     ),
     matKebaya,
@@ -3814,10 +4126,20 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   peplumMesh.receiveShadow = true;
   torsoGroup.add(peplumMesh);
 
-  const peplumLace = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.384, 0.011, 8, 36)), matLace);
-  peplumLace.rotation.x = Math.PI / 2;
-  peplumLace.scale.set(1.0, 0.63, 1.0);
-  peplumLace.position.set(0, -0.108, 0.028);
+  const peplumLace = new THREE.Mesh(
+    trackGeo(
+      createDrapedTrouserGeometry(
+        [
+          { y: -0.01, rx: 0.386, rz: 0.244 },
+          { y: 0.01, rx: 0.382, rz: 0.24 },
+        ],
+        36,
+        { creaseAmp: 0.0035, cuffFold: false },
+      ),
+    ),
+    matLace,
+  );
+  peplumLace.position.set(0, -0.105, 0.028);
   torsoGroup.add(peplumLace);
 
   // Kutubaru cream lace bef + 3 gold brooches
@@ -3834,9 +4156,21 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
     torsoGroup.add(brooch);
   }
 
-  const collar = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.165, 0.018, 10, 30)), matKebayaDark);
-  collar.rotation.x = Math.PI / 2 + 0.12;
-  collar.position.set(0, 0.745, 0.012);
+  const collar = new THREE.Mesh(
+    trackGeo(
+      createTailoredCollarGeometry({
+        style: 'scoop',
+        rx: 0.175,
+        rz: 0.145,
+        dipFront: 0.02,
+        height: 0.02,
+        thickness: 0.0065,
+        zOff: 0.005,
+      }),
+    ),
+    matKebayaDark,
+  );
+  collar.position.set(0, 0.742, 0);
   torsoGroup.add(collar);
 
   // Draped cream selendang over left shoulder (+X side)
@@ -3847,11 +4181,16 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
     new THREE.Vector3(0.23, 0.52, -0.222),
     new THREE.Vector3(0.22, 0.2, -0.205),
   ];
+  const shawlPivot = new THREE.Group();
+  shawlPivot.name = 'WaLimahShawl';
+  shawlPivot.userData.optionalAsset = 'shawl';
+  shawlPivot.position.set(0.24, 0.72, 0.0);
+  torsoGroup.add(shawlPivot);
+
   const shawl = new THREE.Mesh(trackGeo(createSmoothStrapRibbon(shawlPts, 0.14, 0.022, 32)), matShawl);
-  shawl.name = 'WaLimahShawl';
-  shawl.userData.optionalAsset = 'shawl';
+  shawl.position.set(-0.24, -0.72, 0.0);
   shawl.castShadow = true;
-  torsoGroup.add(shawl);
+  shawlPivot.add(shawl);
 
   // Neck & Head + Sanggul / Konde
   const neckGroup = new THREE.Group();
@@ -3941,16 +4280,22 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   });
   buildSmoothGlasses({ faceGroup: face.faceGroup, trackGeo, matFrame: matGlasses, matBridge: matBrass });
 
-  // 3/4 kebaya sleeves + lace cuffs + exposed wrists + gold bangle on right wrist
-  const sleeveGeo = trackGeo(createDomeSleeveGeometry(0.34, 0.108, 0.114, 0.136, 0.144, 0.102, 26));
+  // 3/4 kebaya sleeves (sleek shoulder cap + folded hollow cuffs + flat lace trim) & gold bangle
+  const sleeveGeo = trackGeo(
+    createDomeSleeveGeometry(0.335, 0.108, 0.114, 0.132, 0.14, 0.072, 26, {
+      cuffFold: false,
+      creaseAmp: 0.0034,
+    }),
+  );
   const forearmSleeveGeo = trackGeo(
-    createContouredLimbGeometry(
+    createDrapedTrouserGeometry(
       [
         { y: -0.22, rx: 0.088, rz: 0.092 },
         { y: -0.1, rx: 0.098, rz: 0.102 },
         { y: 0.03, rx: 0.104, rz: 0.108 },
       ],
-      20,
+      22,
+      { creaseAmp: 0.0032, cuffFold: true, cuffHeight: 0.022, cuffFlare: 0.0035, seed: 2.9 },
     ),
   );
   const forearmSkinGeo = trackGeo(
@@ -3962,14 +4307,24 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
       18,
     ),
   );
+  const cuffLaceGeo = trackGeo(
+    createDrapedTrouserGeometry(
+      [
+        { y: -0.012, rx: 0.091, rz: 0.095 },
+        { y: 0.012, rx: 0.09, rz: 0.094 },
+      ],
+      22,
+      { creaseAmp: 0.002, cuffFold: false },
+    ),
+  );
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.335, 0.6, 0.005);
+    shoulderGroup.position.set(side * 0.33, 0.595, 0.005);
     spineGroup.add(shoulderGroup);
 
     const sleeve = new THREE.Mesh(sleeveGeo, matKebaya);
-    sleeve.position.set(side * 0.015, -0.02, 0);
+    sleeve.position.set(side * 0.012, -0.016, 0);
     sleeve.rotation.z = side * 0.15;
     sleeve.castShadow = true;
     shoulderGroup.add(sleeve);
@@ -3982,9 +4337,8 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
     fSleeve.castShadow = true;
     elbowGroup.add(fSleeve);
 
-    const cuffLace = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.09, 0.013, 8, 20)), matLace);
-    cuffLace.rotation.x = Math.PI / 2;
-    cuffLace.position.y = -0.215;
+    const cuffLace = new THREE.Mesh(cuffLaceGeo, matLace);
+    cuffLace.position.y = -0.214;
     elbowGroup.add(cuffLace);
 
     const fSkin = new THREE.Mesh(forearmSkinGeo, matSkin);
@@ -3998,8 +4352,8 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
       elbowGroup.add(bangle);
     }
 
-    buildSculptedHand({ parent: elbowGroup, side, posY: -0.36, scale: 0.9, trackGeo, matSkin, matSkinDark });
-    return { shoulderGroup, elbowGroup, shoulderY: 0.6 };
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.36, scale: 0.9, trackGeo, matSkin, matSkinDark });
+    return { shoulderGroup, elbowGroup, hand, shoulderY: 0.6 };
   };
 
   // Articulated inner legs inside wrapped batik skirt + exposed lower ankles + leather selop
@@ -4069,9 +4423,31 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
     return { hipJoint, kneeJoint, ankleJoint };
   };
 
+  const updateSecondaryMotion = (
+    spring: SecondarySpringState,
+    walkWeight: number,
+    swing: number,
+    elapsed: number,
+  ) => {
+    const stride = Math.abs(swing) * walkWeight;
+    shawlPivot.rotation.x = THREE.MathUtils.clamp(
+      -spring.lagForward * 0.12 - stride * 0.045 + Math.sin(elapsed * 2.1) * 0.01,
+      -0.14,
+      0.14,
+    );
+    shawlPivot.rotation.z = THREE.MathUtils.clamp(
+      -spring.lagSide * 0.09 - spring.turnLag * 0.07,
+      -0.1,
+      0.1,
+    );
+    bun.position.y = -0.02 + spring.bounce * 0.018;
+    innerBun.position.y = -0.02 + spring.bounce * 0.022;
+  };
+
   return {
     hipsGroup,
     updateSarung,
+    updateSecondaryMotion,
     spineGroup,
     torsoGroup,
     neckGroup,

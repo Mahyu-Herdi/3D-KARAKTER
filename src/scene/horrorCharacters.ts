@@ -4,11 +4,14 @@ import {
   createConformalTorsoPanelGeometry,
   createContouredLimbGeometry,
   createDomeSleeveGeometry,
+  createDrapedTrouserGeometry,
   createHairCapGeometry,
   createSculptedHairLockGeometry,
   createSculptedHeadGeometry,
+  createTailoredCollarGeometry,
   createTorsoLoftGeometry,
   makeHeadEvaluator,
+  type LimbRing,
   type TorsoLevel,
 } from './smoothHelpers';
 import type { Expression, HorrorCharacterId, Pose } from './types';
@@ -377,7 +380,42 @@ export function buildHorrorGroup(
     return mesh;
   };
 
-  // Helper: smooth rope ring + center knot for Pocong
+  // Helper: gathered kafan shroud geometry with pinch pleats around rope bindings
+  const createPinchedShroudGeometry = (
+    rings: LimbRing[],
+    pinchYs: number[],
+    segs = 36,
+    seed = 1.1,
+  ): THREE.BufferGeometry => {
+    const geo = createDrapedTrouserGeometry(rings, segs, {
+      creaseAmp: 0.0085,
+      cuffFold: false,
+      cuffFlare: 0,
+      seed,
+    });
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const rHoriz = Math.hypot(x, z);
+      if (rHoriz < 0.005) continue;
+      const ang = Math.atan2(z, x);
+      let pleat = 0;
+      for (const py of pinchYs) {
+        const dy = y - py;
+        const w = Math.exp(-(dy * dy) / 0.018);
+        pleat += Math.cos(ang * 9 + seed + dy * 4) * 0.012 * w;
+      }
+      const nx = x / rHoriz;
+      const nz = z / rHoriz;
+      pos.setXYZ(i, x + nx * pleat, y, z + nz * pleat);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  // Helper: braided rope ring + center knot for Pocong
   const addRopeBinding = (
     parent: THREE.Object3D,
     y: number,
@@ -386,26 +424,29 @@ export function buildHorrorGroup(
     knotZ: number,
     mat: THREE.Material,
   ) => {
-    const ringGeo = trackGeo(new THREE.TorusGeometry(rx, 0.036, 12, 32));
-    ringGeo.rotateX(Math.PI / 2);
-    ringGeo.scale(1, 1, rz / rx);
-    const ring = new THREE.Mesh(ringGeo, mat);
-    ring.position.set(0, y, 0);
-    ring.castShadow = true;
-    parent.add(ring);
+    [-0.012, 0.012].forEach((dy, idx) => {
+      const ringGeo = trackGeo(new THREE.TorusGeometry(rx, 0.017, 10, 32));
+      ringGeo.rotateX(Math.PI / 2);
+      ringGeo.scale(1, 1, rz / rx);
+      const ring = new THREE.Mesh(ringGeo, mat);
+      ring.position.set(0, y + dy, 0);
+      ring.rotation.z = idx === 0 ? 0.025 : -0.022;
+      ring.castShadow = true;
+      parent.add(ring);
+    });
 
-    const knot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.052, 14, 10)), mat);
-    knot.scale.set(1.2, 0.85, 0.9);
+    const knot = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.044, 14, 10)), mat);
+    knot.scale.set(1.15, 0.82, 0.85);
     knot.position.set(0, y, knotZ);
     parent.add(knot);
 
     ([-1, 1] as const).forEach((s) => {
       const c = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, y, knotZ),
-        new THREE.Vector3(s * 0.075, y - 0.04, knotZ + 0.03),
-        new THREE.Vector3(s * 0.11, y - 0.105, knotZ + 0.01),
+        new THREE.Vector3(s * 0.072, y - 0.042, knotZ + 0.028),
+        new THREE.Vector3(s * 0.105, y - 0.105, knotZ + 0.008),
       ]);
-      const tail = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(c, 10, 0.016, 8, false)), mat);
+      const tail = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(c, 10, 0.014, 8, false)), mat);
       parent.add(tail);
     });
   };
@@ -444,9 +485,9 @@ export function buildHorrorGroup(
     const bodyPivot = new THREE.Group();
     root.add(bodyPivot);
 
-    // Lower bound legs wrapped tightly in pinched kafan silhouette (grounded flush at y = 0)
+    // Lower bound legs wrapped tightly in pinched & pleated kafan silhouette (grounded flush at y = 0)
     const lowerShroudGeo = trackGeo(
-      createContouredLimbGeometry(
+      createPinchedShroudGeometry(
         [
           { y: 0.0, rx: 0.31, rz: 0.23 },
           { y: 0.11, rx: 0.35, rz: 0.25 },
@@ -455,7 +496,9 @@ export function buildHorrorGroup(
           { y: 0.72, rx: 0.3, rz: 0.21 }, // knee tie pinch
           { y: 0.88, rx: 0.41, rz: 0.27 },
         ],
-        36,
+        [0.22, 0.72],
+        38,
+        1.4,
       ),
     );
     const lowerShroud = new THREE.Mesh(lowerShroudGeo, matKafan);
@@ -464,16 +507,16 @@ export function buildHorrorGroup(
     bodyPivot.add(lowerShroud);
 
     // Mud-caked ankle & knee rope bindings
-    addRopeBinding(bodyPivot, 0.22, 0.275, 0.205, 0.21, matRope);
-    addRopeBinding(bodyPivot, 0.72, 0.305, 0.215, 0.22, matRope);
+    addRopeBinding(bodyPivot, 0.22, 0.272, 0.202, 0.208, matRope);
+    addRopeBinding(bodyPivot, 0.72, 0.302, 0.212, 0.218, matRope);
 
-    // Upper wrapped torso (arms bound tightly inside cocoon)
+    // Upper wrapped torso (arms bound tightly inside cocoon with gathered folds)
     const torsoGroup = new THREE.Group();
     torsoGroup.position.set(0, 0.88, 0);
     bodyPivot.add(torsoGroup);
 
     const upperShroudGeo = trackGeo(
-      createContouredLimbGeometry(
+      createPinchedShroudGeometry(
         [
           { y: 0.0, rx: 0.41, rz: 0.27 },
           { y: 0.1, rx: 0.36, rz: 0.24 }, // waist rope pinch
@@ -482,7 +525,9 @@ export function buildHorrorGroup(
           { y: 0.96, rx: 0.27, rz: 0.21 }, // neck pinch
           { y: 1.04, rx: 0.28, rz: 0.22 },
         ],
-        36,
+        [0.1, 0.96],
+        38,
+        2.7,
       ),
     );
     const upperShroud = new THREE.Mesh(upperShroudGeo, matKafan);
@@ -490,16 +535,30 @@ export function buildHorrorGroup(
     upperShroud.receiveShadow = true;
     torsoGroup.add(upperShroud);
 
-    addRopeBinding(torsoGroup, 0.1, 0.365, 0.245, 0.25, matRope);
-    addRopeBinding(torsoGroup, 0.97, 0.275, 0.215, 0.22, matRope);
+    addRopeBinding(torsoGroup, 0.1, 0.362, 0.242, 0.248, matRope);
+    addRopeBinding(torsoGroup, 0.97, 0.272, 0.212, 0.218, matRope);
 
-    // Head cocooned tightly inside dirty kafan
+    // Head cocooned tightly inside dirty creased kafan
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 1.02, 0);
     torsoGroup.add(headGroup);
 
     const hoodGeo = trackGeo(new THREE.SphereGeometry(0.47, 36, 28));
     hoodGeo.scale(0.96, 1.05, 0.94);
+    const hoodPos = hoodGeo.attributes.position;
+    for (let i = 0; i < hoodPos.count; i++) {
+      const hx = hoodPos.getX(i);
+      const hy = hoodPos.getY(i);
+      const hz = hoodPos.getZ(i);
+      if (hy > 0.15) {
+        const ang = Math.atan2(hz, hx);
+        const topW = THREE.MathUtils.smoothstep(hy, 0.15, 0.46);
+        const pleat = Math.cos(ang * 8 + hy * 4) * 0.011 * topW;
+        const rh = Math.hypot(hx, hz) || 1;
+        hoodPos.setXYZ(i, hx + (hx / rh) * pleat, hy, hz + (hz / rh) * pleat);
+      }
+    }
+    hoodGeo.computeVertexNormals();
     const hood = new THREE.Mesh(hoodGeo, matKafan);
     hood.position.set(0, 0.46, -0.02);
     hood.castShadow = true;
@@ -546,26 +605,38 @@ export function buildHorrorGroup(
     mouth.position.set(0, 0.21, 0.425);
     headGroup.add(mouth);
 
-    // Top tied kafan knot + bunched cloth tuft
+    // Top tied kafan knot + bunched fluted cloth tuft (gathered fabric instead of toy cones)
     addRopeBinding(headGroup, 0.92, 0.21, 0.2, 0.2, matRope);
 
-    const tuftL = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.16, 0.38, 18)), matKafan);
-    tuftL.scale.set(0.85, 1, 0.72);
-    tuftL.position.set(-0.08, 1.11, -0.01);
-    tuftL.rotation.z = 0.22;
+    const makeTuftGeo = (h: number, rTop: number, seed: number) =>
+      trackGeo(
+        createDrapedTrouserGeometry(
+          [
+            { y: 0.0, rx: 0.075, rz: 0.068 },
+            { y: h * 0.32, rx: rTop * 0.85, rz: rTop * 0.62, zOff: -0.01 },
+            { y: h * 0.72, rx: rTop, rz: rTop * 0.7, zOff: -0.025 },
+            { y: h, rx: rTop * 0.68, rz: rTop * 0.45, zOff: -0.045 },
+          ],
+          22,
+          { creaseAmp: 0.022, cuffFold: false, jaggedBottom: false, seed },
+        ),
+      );
+
+    const tuftL = new THREE.Mesh(makeTuftGeo(0.34, 0.135, 1.3), matKafan);
+    tuftL.position.set(-0.07, 0.91, -0.01);
+    tuftL.rotation.z = 0.24;
     tuftL.castShadow = true;
     headGroup.add(tuftL);
 
-    const tuftR = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.15, 0.42, 18)), matKafan);
-    tuftR.scale.set(0.85, 1, 0.72);
-    tuftR.position.set(0.08, 1.13, 0.01);
-    tuftR.rotation.z = -0.2;
+    const tuftR = new THREE.Mesh(makeTuftGeo(0.38, 0.128, 3.7), matKafan);
+    tuftR.position.set(0.075, 0.91, 0.01);
+    tuftR.rotation.z = -0.22;
     tuftR.castShadow = true;
     headGroup.add(tuftR);
 
-    const tuftBack = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.13, 0.3, 16)), matKafanDark);
-    tuftBack.position.set(0, 1.08, -0.07);
-    tuftBack.rotation.x = -0.28;
+    const tuftBack = new THREE.Mesh(makeTuftGeo(0.28, 0.115, 5.4), matKafanDark);
+    tuftBack.position.set(0, 0.9, -0.06);
+    tuftBack.rotation.x = -0.3;
     headGroup.add(tuftBack);
 
     return {
@@ -657,16 +728,18 @@ export function buildHorrorGroup(
     const floatPivot = new THREE.Group();
     root.add(floatPivot);
 
-    // Long flowing tattered gown hovering above ground
+    // Long flowing tattered gown with deep vertical drapery folds hovering above ground
     const skirtGeo = trackGeo(
-      createContouredLimbGeometry(
+      createDrapedTrouserGeometry(
         [
-          { y: 0.24, rx: 0.56, rz: 0.38 },
-          { y: 0.52, rx: 0.5, rz: 0.34 },
-          { y: 0.9, rx: 0.43, rz: 0.28 },
+          { y: 0.16, rx: 0.58, rz: 0.4 },
+          { y: 0.34, rx: 0.54, rz: 0.36 },
+          { y: 0.58, rx: 0.48, rz: 0.32 },
+          { y: 0.92, rx: 0.42, rz: 0.27 },
           { y: 1.32, rx: 0.34, rz: 0.22 },
         ],
-        36,
+        40,
+        { creaseAmp: 0.015, cuffFold: false, jaggedBottom: true, seed: 4.1 },
       ),
     );
     const skirt = new THREE.Mesh(skirtGeo, matDress);
@@ -674,22 +747,23 @@ export function buildHorrorGroup(
     skirt.receiveShadow = true;
     floatPivot.add(skirt);
 
-    // Flowing jagged tattered strips around bottom hem
-    for (let i = 0; i < 8; i++) {
-      const ang = (i / 8) * Math.PI * 2;
-      const hx = Math.cos(ang) * 0.46;
-      const hz = Math.sin(ang) * 0.31;
-      const stripGeo = trackGeo(new THREE.ConeGeometry(0.14, 0.42 + (i % 3) * 0.11, 12));
-      stripGeo.rotateX(Math.PI);
-      stripGeo.scale(1, 1, 0.32);
-      const strip = new THREE.Mesh(stripGeo, i % 2 === 0 ? matDressMud : matDress);
-      strip.position.set(hx, 0.24, hz);
-      strip.rotation.y = -ang + Math.PI / 2;
-      strip.rotation.x = 0.08;
-      floatPivot.add(strip);
-    }
+    // Layered muddy tattered underskirt & swaying cloth strips around hem
+    const innerTatterGeo = trackGeo(
+      createDrapedTrouserGeometry(
+        [
+          { y: 0.09, rx: 0.55, rz: 0.37 },
+          { y: 0.28, rx: 0.51, rz: 0.34 },
+          { y: 0.46, rx: 0.46, rz: 0.31 },
+        ],
+        34,
+        { creaseAmp: 0.019, cuffFold: false, jaggedBottom: true, seed: 9.7 },
+      ),
+    );
+    const innerTatter = new THREE.Mesh(innerTatterGeo, matDressMud);
+    innerTatter.castShadow = true;
+    floatPivot.add(innerTatter);
 
-    // Slender haunted torso
+    // Slender haunted torso with draped gown folds & scoop neckline
     const KUNTI_TORSO: readonly TorsoLevel[] = [
       [0.0, 0.34, 0.21, 2.2, 0],
       [0.24, 0.31, 0.19, 2.15, 0.01],
@@ -702,10 +776,37 @@ export function buildHorrorGroup(
     torsoGroup.position.set(0, 1.3, 0);
     floatPivot.add(torsoGroup);
 
-    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(KUNTI_TORSO, 36)), matDress);
+    const torsoMesh = new THREE.Mesh(
+      trackGeo(
+        createTorsoLoftGeometry(KUNTI_TORSO, 36, {
+          kind: 'gown',
+          foldAmp: 0.0085,
+          collarDip: 0.02,
+          hemLip: false,
+        }),
+      ),
+      matDress,
+    );
     torsoMesh.castShadow = true;
     torsoMesh.receiveShadow = true;
     torsoGroup.add(torsoMesh);
+
+    const kuntiCollar = new THREE.Mesh(
+      trackGeo(
+        createTailoredCollarGeometry({
+          style: 'scoop',
+          rx: 0.148,
+          rz: 0.125,
+          dipFront: 0.028,
+          height: 0.018,
+          thickness: 0.006,
+          zOff: -0.005,
+        }),
+      ),
+      matDressMud,
+    );
+    kuntiCollar.position.y = 0.87;
+    torsoGroup.add(kuntiCollar);
 
     // Conformal chest blood stains
     const stain1 = new THREE.Mesh(
@@ -839,16 +940,24 @@ export function buildHorrorGroup(
       hairGroup.add(lockMesh);
     }
 
-    // Thin bony outstretched pale arms with dark claws
-    const sleeveGeo = trackGeo(createDomeSleeveGeometry(0.46, 0.105, 0.11, 0.125, 0.13, 0.1, 24));
+    // Thin bony outstretched pale arms with draped frayed sleeves & dark claws
+    const sleeveGeo = trackGeo(
+      createDomeSleeveGeometry(0.46, 0.105, 0.11, 0.125, 0.13, 0.08, 26, {
+        cuffFold: false,
+        creaseAmp: 0.0055,
+        jagged: true,
+        seed: 4.2,
+      }),
+    );
     const forearmGeo = trackGeo(
-      createContouredLimbGeometry(
+      createDrapedTrouserGeometry(
         [
-          { y: -0.38, rx: 0.068, rz: 0.065 },
-          { y: -0.18, rx: 0.082, rz: 0.08 },
-          { y: 0.02, rx: 0.095, rz: 0.095 },
+          { y: -0.38, rx: 0.072, rz: 0.068 },
+          { y: -0.18, rx: 0.086, rz: 0.082 },
+          { y: 0.02, rx: 0.098, rz: 0.098 },
         ],
-        20,
+        22,
+        { creaseAmp: 0.0042, cuffFold: false, jaggedBottom: true, seed: 2.3 },
       ),
     );
     const buildArm = (side: 1 | -1) => {
@@ -971,13 +1080,14 @@ export function buildHorrorGroup(
 
     const pelvisMesh = new THREE.Mesh(
       trackGeo(
-        createContouredLimbGeometry(
+        createDrapedTrouserGeometry(
           [
             { y: -0.12, rx: 0.24, rz: 0.18 },
             { y: 0.02, rx: 0.42, rz: 0.24 },
             { y: 0.14, rx: 0.41, rz: 0.23 },
           ],
-          30,
+          32,
+          { creaseAmp: 0.005, cuffFold: false, seed: 1.9 },
         ),
       ),
       matPants,
@@ -997,10 +1107,37 @@ export function buildHorrorGroup(
       [0.88, 0.28, 0.17, 2.0, -0.01],
       [0.92, 0.15, 0.13, 1.98, -0.008],
     ];
-    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(ZOMBIE_TORSO, 36)), matShirt);
+    const torsoMesh = new THREE.Mesh(
+      trackGeo(
+        createTorsoLoftGeometry(ZOMBIE_TORSO, 36, {
+          kind: 'shirt',
+          foldAmp: 0.0072,
+          collarDip: 0.02,
+          hemLip: false,
+        }),
+      ),
+      matShirt,
+    );
     torsoMesh.castShadow = true;
     torsoMesh.receiveShadow = true;
     spineGroup.add(torsoMesh);
+
+    const zombieCollar = new THREE.Mesh(
+      trackGeo(
+        createTailoredCollarGeometry({
+          style: 'openShirt',
+          rx: 0.158,
+          rz: 0.136,
+          height: 0.032,
+          dipFront: 0.022,
+          thickness: 0.0075,
+          zOff: -0.008,
+        }),
+      ),
+      matShirt,
+    );
+    zombieCollar.position.y = 0.905;
+    spineGroup.add(zombieCollar);
 
     // Exposed bloody chest wound + curved ivory ribs peeking through torn shirt!
     const wound = new THREE.Mesh(
@@ -1021,14 +1158,23 @@ export function buildHorrorGroup(
       spineGroup.add(rib);
     });
 
-    // Jagged torn shirt hem flaps
-    [-0.28, 0.22].forEach((tx, idx) => {
-      const flap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.11, 0.22, 10)), matShirt);
-      flap.rotation.x = Math.PI;
-      flap.scale.set(1.1, 1, 0.35);
-      flap.position.set(tx, -0.04 - idx * 0.02, 0.23);
-      spineGroup.add(flap);
-    });
+    // Ragged untucked shirt hem draped over waist
+    const tornShirtHem = new THREE.Mesh(
+      trackGeo(
+        createDrapedTrouserGeometry(
+          [
+            { y: -0.14, rx: 0.43, rz: 0.25 },
+            { y: -0.05, rx: 0.42, rz: 0.245 },
+            { y: 0.04, rx: 0.415, rz: 0.235 },
+          ],
+          36,
+          { creaseAmp: 0.012, cuffFold: false, jaggedBottom: true, seed: 6.8 },
+        ),
+      ),
+      matShirt,
+    );
+    tornShirtHem.castShadow = true;
+    spineGroup.add(tornShirtHem);
 
     // Neck
     const neckMesh = new THREE.Mesh(
@@ -1131,8 +1277,15 @@ export function buildHorrorGroup(
     smear.position.set(-0.13, -0.09, 0.145);
     jaw.add(smear);
 
-    // Arms with torn sleeves & bloody grabbing hands
-    const sleeveGeo = trackGeo(createDomeSleeveGeometry(0.32, 0.13, 0.14, 0.16, 0.16, 0.12, 22));
+    // Arms with torn frayed sleeves & bloody grabbing hands
+    const sleeveGeo = trackGeo(
+      createDomeSleeveGeometry(0.32, 0.13, 0.14, 0.155, 0.155, 0.09, 24, {
+        cuffFold: false,
+        creaseAmp: 0.0065,
+        jagged: true,
+        seed: 7.4,
+      }),
+    );
     const forearmGeo = trackGeo(
       createContouredLimbGeometry(
         [
@@ -1170,25 +1323,29 @@ export function buildHorrorGroup(
     const armL = buildArm(1);
     const armR = buildArm(-1);
 
-    // Legs: left trouser full, right trouser torn revealing rotting green shin, bare bruised feet at y = 0
+    // Legs: left trouser full creased cloth, right trouser torn jagged revealing rotting shin
     const fullLegGeo = trackGeo(
-      createContouredLimbGeometry(
+      createDrapedTrouserGeometry(
         [
           { y: -0.82, rx: 0.145, rz: 0.15 },
-          { y: -0.45, rx: 0.17, rz: 0.178 },
+          { y: -0.58, rx: 0.162, rz: 0.17 },
+          { y: -0.4, rx: 0.17, rz: 0.178 },
+          { y: -0.22, rx: 0.18, rz: 0.188 },
           { y: -0.05, rx: 0.185, rz: 0.195 },
         ],
-        24,
+        26,
+        { creaseAmp: 0.006, cuffFold: true, jaggedBottom: true, seed: 3.1 },
       ),
     );
     const tornThighGeo = trackGeo(
-      createContouredLimbGeometry(
+      createDrapedTrouserGeometry(
         [
           { y: -0.48, rx: 0.165, rz: 0.172 },
           { y: -0.25, rx: 0.18, rz: 0.188 },
           { y: -0.05, rx: 0.185, rz: 0.195 },
         ],
-        24,
+        26,
+        { creaseAmp: 0.006, cuffFold: false, jaggedBottom: true, seed: 5.7 },
       ),
     );
     const bareShinGeo = trackGeo(
@@ -1316,15 +1473,18 @@ export function buildHorrorGroup(
     const crawlPivot = new THREE.Group();
     root.add(crawlPivot);
 
-    // Dragging skirt & sprawled rear legs flat on the ground
+    // Dragging creased uniform skirt & sprawled rear legs flat on the ground
     const rearSkirtGeo = trackGeo(
-      createContouredLimbGeometry(
+      createDrapedTrouserGeometry(
         [
-          { y: -0.45, rx: 0.48, rz: 0.22 },
-          { y: 0.0, rx: 0.44, rz: 0.2 },
+          { y: -0.46, rx: 0.49, rz: 0.23 },
+          { y: -0.22, rx: 0.47, rz: 0.22 },
+          { y: 0.04, rx: 0.43, rz: 0.2 },
+          { y: 0.28, rx: 0.39, rz: 0.19 },
           { y: 0.45, rx: 0.36, rz: 0.18 },
         ],
-        28,
+        32,
+        { creaseAmp: 0.011, cuffFold: false, jaggedBottom: true, seed: 8.2 },
       ),
     );
     rearSkirtGeo.rotateX(Math.PI / 2);
@@ -1365,7 +1525,7 @@ export function buildHorrorGroup(
       crawlPivot.add(heel);
     });
 
-    // Hunched scrub torso
+    // Hunched tailored scrub torso with V-neck collar
     const SUSTER_TORSO: readonly TorsoLevel[] = [
       [0.0, 0.38, 0.21, 2.2, 0],
       [0.24, 0.36, 0.2, 2.15, 0.01],
@@ -1381,10 +1541,37 @@ export function buildHorrorGroup(
     torsoTilt.rotation.x = 0.24;
     torsoGroup.add(torsoTilt);
 
-    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(SUSTER_TORSO, 32)), matScrub);
+    const torsoMesh = new THREE.Mesh(
+      trackGeo(
+        createTorsoLoftGeometry(SUSTER_TORSO, 34, {
+          kind: 'shirt',
+          foldAmp: 0.005,
+          collarDip: 0.022,
+          hemLip: false,
+        }),
+      ),
+      matScrub,
+    );
     torsoMesh.castShadow = true;
     torsoMesh.receiveShadow = true;
     torsoTilt.add(torsoMesh);
+
+    const susterCollar = new THREE.Mesh(
+      trackGeo(
+        createTailoredCollarGeometry({
+          style: 'vneck',
+          rx: 0.16,
+          rz: 0.135,
+          dipFront: 0.048,
+          height: 0.02,
+          thickness: 0.0065,
+          zOff: -0.005,
+        }),
+      ),
+      matScrub,
+    );
+    susterCollar.position.y = 0.76;
+    torsoTilt.add(susterCollar);
 
     // Bloody nurse cross emblem on chest
     const crossV = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.036, 0.18, 6, 10)), matBloodFresh);
@@ -1491,8 +1678,14 @@ export function buildHorrorGroup(
     headGroup.add(mouth);
     addCurvedFang(headGroup, [0.11, 0.18, 0.32], [0.01, -0.07, 0.01], [0.02, -0.15, 0], 0.018, matBloodFresh);
 
-    // Reaching arms dragging along floor
-    const susterSleeveGeo = trackGeo(createDomeSleeveGeometry(0.46, 0.1, 0.105, 0.12, 0.125, 0.095, 22));
+    // Reaching arms dragging along floor with tailored scrub sleeves
+    const susterSleeveGeo = trackGeo(
+      createDomeSleeveGeometry(0.46, 0.1, 0.105, 0.12, 0.125, 0.08, 24, {
+        cuffFold: true,
+        creaseAmp: 0.0048,
+        seed: 2.9,
+      }),
+    );
     const susterForearmGeo = trackGeo(
       createContouredLimbGeometry(
         [
@@ -1666,7 +1859,10 @@ export function buildHorrorGroup(
     spineGroup.position.set(0, 1.16, 0);
     bodyPivot.add(spineGroup);
 
-    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(ALIEN_TORSO, 32)), matSkin);
+    const torsoMesh = new THREE.Mesh(
+      trackGeo(createTorsoLoftGeometry(ALIEN_TORSO, 32, { kind: 'bare' })),
+      matSkin,
+    );
     torsoMesh.castShadow = true;
     spineGroup.add(torsoMesh);
 
@@ -2161,7 +2357,10 @@ export function buildHorrorGroup(
     spineGroup.position.set(0, 0.08, -0.06);
     hipsGroup.add(spineGroup);
 
-    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(KONG_TORSO, 36)), matFur);
+    const torsoMesh = new THREE.Mesh(
+      trackGeo(createTorsoLoftGeometry(KONG_TORSO, 36, { kind: 'bare' })),
+      matFur,
+    );
     torsoMesh.castShadow = true;
     torsoMesh.receiveShadow = true;
     spineGroup.add(torsoMesh);
@@ -2419,16 +2618,18 @@ export function buildHorrorGroup(
     const legL = buildLeg(1);
     const legR = buildLeg(-1);
 
-    // Contoured sagging diaper
+    // Contoured sagging pleated cloth diaper + flat woven waist band
     const diaperMesh = new THREE.Mesh(
       trackGeo(
-        createContouredLimbGeometry(
+        createDrapedTrouserGeometry(
           [
             { y: -0.06, rx: 0.2, rz: 0.16 },
-            { y: 0.06, rx: 0.29, rz: 0.22 },
+            { y: 0.04, rx: 0.28, rz: 0.215 },
+            { y: 0.12, rx: 0.285, rz: 0.22 },
             { y: 0.17, rx: 0.27, rz: 0.21 },
           ],
-          28,
+          30,
+          { creaseAmp: 0.0085, cuffFold: false, seed: 6.1 },
         ),
       ),
       matDiaper,
@@ -2436,14 +2637,21 @@ export function buildHorrorGroup(
     diaperMesh.castShadow = true;
     hipsGroup.add(diaperMesh);
 
-    const bandGeo = trackGeo(new THREE.TorusGeometry(0.27, 0.024, 10, 28));
-    bandGeo.rotateX(Math.PI / 2);
-    bandGeo.scale(1, 1, 0.78);
+    const bandGeo = trackGeo(
+      createDrapedTrouserGeometry(
+        [
+          { y: -0.015, rx: 0.278, rz: 0.218 },
+          { y: 0.018, rx: 0.274, rz: 0.214 },
+        ],
+        28,
+        { creaseAmp: 0.003, cuffFold: false, seed: 1.5 },
+      ),
+    );
     const band = new THREE.Mesh(bandGeo, matDiaperBand);
     band.position.y = 0.155;
     hipsGroup.add(band);
 
-    // Plump little baby torso
+    // Plump little bare baby torso
     const TUYUL_TORSO: readonly TorsoLevel[] = [
       [0.0, 0.26, 0.2, 2.15, 0.01],
       [0.14, 0.27, 0.22, 2.1, 0.03], // round baby belly
@@ -2454,7 +2662,10 @@ export function buildHorrorGroup(
     spineGroup.position.set(0, 0.16, 0);
     hipsGroup.add(spineGroup);
 
-    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(TUYUL_TORSO, 30)), matSkin);
+    const torsoMesh = new THREE.Mesh(
+      trackGeo(createTorsoLoftGeometry(TUYUL_TORSO, 30, { kind: 'bare' })),
+      matSkin,
+    );
     torsoMesh.castShadow = true;
     spineGroup.add(torsoMesh);
 
@@ -2743,34 +2954,51 @@ export function buildHorrorGroup(
     const legL = buildLeg(1);
     const legR = buildLeg(-1);
 
-    // Tattered contoured dark loincloth
+    // Tattered contoured heavy coarse loincloth wrap + draped front/back cloth panels
     const loinWrap = new THREE.Mesh(
       trackGeo(
-        createContouredLimbGeometry(
+        createDrapedTrouserGeometry(
           [
-            { y: -0.22, rx: 0.96, rz: 0.56 },
+            { y: -0.24, rx: 0.96, rz: 0.56 },
+            { y: -0.04, rx: 0.97, rz: 0.57 },
             { y: 0.14, rx: 0.98, rz: 0.58 },
           ],
-          32,
+          34,
+          { creaseAmp: 0.015, cuffFold: false, jaggedBottom: true, seed: 9.4 },
         ),
       ),
       matHideDark,
     );
     hipsGroup.add(loinWrap);
 
-    const loinFlapF = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.56, 0.62, 16)), matLoin);
-    loinFlapF.rotation.x = Math.PI;
-    loinFlapF.scale.set(1.15, 1, 0.22);
-    loinFlapF.position.set(0, -0.2, 0.56);
+    const makeLoinPanelGeo = (w: number, h: number, seed: number) => {
+      const g = trackGeo(
+        createDrapedTrouserGeometry(
+          [
+            { y: -h, rx: w * 0.62, rz: 0.14 },
+            { y: -h * 0.5, rx: w * 0.85, rz: 0.15 },
+            { y: 0.0, rx: w, rz: 0.14 },
+          ],
+          24,
+          { creaseAmp: 0.018, cuffFold: false, jaggedBottom: true, seed },
+        ),
+      );
+      g.scale(1, 1, 0.45);
+      return g;
+    };
+    const loinFlapF = new THREE.Mesh(makeLoinPanelGeo(0.56, 0.58, 3.2), matLoin);
+    loinFlapF.position.set(0, 0.08, 0.54);
+    loinFlapF.rotation.x = -0.08;
+    loinFlapF.castShadow = true;
     hipsGroup.add(loinFlapF);
 
-    const loinFlapB = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.54, 0.58, 16)), matLoin);
-    loinFlapB.rotation.x = Math.PI;
-    loinFlapB.scale.set(1.15, 1, 0.22);
-    loinFlapB.position.set(0, -0.18, -0.56);
+    const loinFlapB = new THREE.Mesh(makeLoinPanelGeo(0.54, 0.54, 7.6), matLoin);
+    loinFlapB.position.set(0, 0.08, -0.54);
+    loinFlapB.rotation.x = 0.08;
+    loinFlapB.castShadow = true;
     hipsGroup.add(loinFlapB);
 
-    // Towering hunched torso with dorsal bone spikes
+    // Towering hunched bare hide torso with dorsal bone spikes
     const MAOP_TORSO: readonly TorsoLevel[] = [
       [0.0, 0.94, 0.58, 2.2, -0.04],
       [0.48, 1.06, 0.66, 2.15, 0.03],
@@ -2783,7 +3011,10 @@ export function buildHorrorGroup(
     spineGroup.position.set(0, 0.12, -0.06);
     hipsGroup.add(spineGroup);
 
-    const torsoMesh = new THREE.Mesh(trackGeo(createTorsoLoftGeometry(MAOP_TORSO, 38)), matHide);
+    const torsoMesh = new THREE.Mesh(
+      trackGeo(createTorsoLoftGeometry(MAOP_TORSO, 38, { kind: 'bare' })),
+      matHide,
+    );
     torsoMesh.castShadow = true;
     torsoMesh.receiveShadow = true;
     spineGroup.add(torsoMesh);

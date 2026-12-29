@@ -161,6 +161,7 @@ export interface CharacterController {
   ) => void;
   setExploreStance?: (stance: ExploreStance) => void;
   triggerExploreJump?: () => void;
+  triggerExplorePickup?: () => void;
   setExploreToolPressed?: (pressed: boolean) => void;
   setExploreMachineWorking?: (working: boolean) => void;
   dismountExploreVehicle?: () => void;

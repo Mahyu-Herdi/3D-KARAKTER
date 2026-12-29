@@ -211,6 +211,32 @@ export default function App() {
         return;
       }
 
+      if (inExplore && veh === 'foot' && e.code === 'KeyV' && !e.repeat) {
+        e.preventDefault();
+        setExploreStance((prev) => {
+          if (prev === 'prone') {
+            controllerRef.current?.setExploreStance?.('stand');
+            return 'stand';
+          }
+          return prev;
+        });
+        controllerRef.current?.triggerExplorePickup?.();
+        return;
+      }
+
+      if (inExplore && veh === 'foot' && e.code === 'KeyV' && !e.repeat) {
+        e.preventDefault();
+        setExploreStance((prev) => {
+          if (prev === 'prone') {
+            controllerRef.current?.setExploreStance?.('stand');
+            return 'stand';
+          }
+          return prev;
+        });
+        controllerRef.current?.triggerExplorePickup?.();
+        return;
+      }
+
       if (inExplore && veh === 'foot' && e.code === 'KeyC' && !e.repeat) {
         e.preventDefault();
         setExploreStance((prev) => {
@@ -505,6 +531,28 @@ export default function App() {
     controllerRef.current?.triggerExploreJump?.();
   };
 
+  const handleExplorePickup = () => {
+    setExploreStance((prev) => {
+      if (prev === 'prone') {
+        controllerRef.current?.setExploreStance?.('stand');
+        return 'stand';
+      }
+      return prev;
+    });
+    controllerRef.current?.triggerExplorePickup?.();
+  };
+
+  const handleExplorePickup = () => {
+    setExploreStance((prev) => {
+      if (prev === 'prone') {
+        controllerRef.current?.setExploreStance?.('stand');
+        return 'stand';
+      }
+      return prev;
+    });
+    controllerRef.current?.triggerExplorePickup?.();
+  };
+
   const handleToggleStance = (target: Exclude<ExploreStance, 'stand'>) => {
     setExploreStance((prev) => {
       const next: ExploreStance = prev === target ? 'stand' : target;
@@ -729,7 +777,7 @@ export default function App() {
           ? exploreVehicle === 'roket' || exploreVehicle === 'ufo' || exploreVehicle === 'drone'
             ? 'Analog / WASD terbang · Space naik · C turun · G kerja alat · F turun kendaraan · gulir untuk zoom'
             : exploreVehicle === 'foot'
-              ? 'Analog / WASD jalan · Space loncat · C jongkok · Z tiarap · G pakai alat · F naik · gulir zoom'
+              ? 'Analog / WASD jalan · Space loncat · C jongkok · Z tiarap · G pukul/alat · V ambil · F naik · gulir zoom'
               : exploreVehicle === 'traktor' ||
                   exploreVehicle === 'transplanter' ||
                   exploreVehicle === 'harvester'
@@ -760,6 +808,7 @@ export default function App() {
           onAnalogChange={handleAnalogChange}
           onVerticalChange={handleVerticalChange}
           onJump={handleExploreJump}
+          onPickup={handleExplorePickup}
           onToggleStance={handleToggleStance}
           onToggleSprint={handleToggleSprint}
           onBackpedalChange={handleBackpedalChange}

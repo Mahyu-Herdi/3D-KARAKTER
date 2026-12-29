@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 import type { ProceduralSurfaceMapSet } from './proceduralMaps';
+import {
+  buildSculptedHand,
+  computeSkirtClothDeform,
+  createDrapedTrouserGeometry,
+  createTorsoBandGeometry,
+  createTorsoLoftGeometry,
+  type SecondarySpringState,
+  type SkirtLegPose,
+} from './smoothHelpers';
 
 export interface SmoothRismaOptions {
   root: THREE.Group;
@@ -327,53 +336,12 @@ function evalBodiceSurfaceZ(targetX: number, targetY: number, isFront: boolean):
 }
 
 function createGamisBodiceGeometry(): THREE.BufferGeometry {
-  const segs = 48;
-  const rows = RISMA_GAMIS_BODICE_LEVELS.length;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  for (let r = 0; r < rows; r++) {
-    const v = r / (rows - 1);
-    for (let s = 0; s <= segs; s++) {
-      const u = s / segs;
-      const pt = evalBodiceRingPoint(r, u * Math.PI * 2);
-      positions.push(pt.x, pt.y, pt.z);
-      uvs.push(u, v);
-    }
-  }
-
-  for (let r = 0; r < rows - 1; r++) {
-    for (let s = 0; s < segs; s++) {
-      const a = r * (segs + 1) + s;
-      const b = a + 1;
-      const c = a + segs + 1;
-      const d = c + 1;
-      indices.push(a, d, b, a, c, d);
-    }
-  }
-
-  const botCenterIdx = positions.length / 3;
-  positions.push(0, RISMA_GAMIS_BODICE_LEVELS[0][0], RISMA_GAMIS_BODICE_LEVELS[0][4]);
-  uvs.push(0.5, 0);
-  for (let s = 0; s < segs; s++) {
-    indices.push(botCenterIdx, s, s + 1);
-  }
-
-  const topStart = (rows - 1) * (segs + 1);
-  const topCenterIdx = positions.length / 3;
-  positions.push(0, RISMA_GAMIS_BODICE_LEVELS[rows - 1][0], RISMA_GAMIS_BODICE_LEVELS[rows - 1][4]);
-  uvs.push(0.5, 1);
-  for (let s = 0; s < segs; s++) {
-    indices.push(topCenterIdx, topStart + s + 1, topStart + s);
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
+  return createTorsoLoftGeometry(RISMA_GAMIS_BODICE_LEVELS, 48, {
+    kind: 'bodice',
+    foldAmp: 0.0038,
+    collarDip: 0.012,
+    armholeInset: 0.011,
+  });
 }
 
 /**
@@ -523,7 +491,14 @@ function createGamisSkirtHemRimGeometry(): THREE.BufferGeometry {
 
 function createGamisSkirtStrideUpdater(
   geometries: THREE.BufferGeometry[],
-): (walkWeight: number, swing: number) => void {
+): (
+  walkWeight: number,
+  swing: number,
+  spring?: SecondarySpringState,
+  crouchWeight?: number,
+  elapsed?: number,
+  legPose?: SkirtLegPose,
+) => void {
   const topLockedY = -0.04;
   const botY = -1.49;
   const height = topLockedY - botY;
@@ -536,12 +511,42 @@ function createGamisSkirtStrideUpdater(
   });
   let isDeformed = false;
 
-  return (walkWeight: number, swing: number) => {
-    if (walkWeight < 0.002 && !isDeformed) return;
+  return (
+    walkWeight: number,
+    swing: number,
+    spring?: SecondarySpringState,
+    crouchWeight = 0,
+    elapsed = 0,
+    legPose?: SkirtLegPose,
+  ) => {
+    const lagFwd = spring?.lagForward ?? 0;
+    const lagSide = spring?.lagSide ?? 0;
+    const turnLag = spring?.turnLag ?? 0;
+    const bounce = spring?.bounce ?? 0;
+    const poseEnergy = legPose
+      ? Math.abs(legPose.lHipX) +
+        Math.abs(legPose.rHipX) +
+        legPose.crouchWeight +
+        legPose.airWeight +
+        legPose.proneWeight
+      : 0;
+    const motionEnergy =
+      walkWeight +
+      Math.abs(lagFwd) +
+      Math.abs(lagSide) +
+      Math.abs(turnLag) +
+      Math.abs(bounce) +
+      crouchWeight +
+      poseEnergy;
+    if (motionEnergy < 0.002 && !isDeformed) return;
+
     const activeWalk = walkWeight < 0.002 ? 0 : walkWeight;
     const absSwing = Math.abs(swing);
-    const zExpand = activeWalk * (0.24 + absSwing * 0.16);
-    const xExpand = activeWalk * 0.03;
+    const airWeight = legPose?.airWeight ?? 0;
+    const zExpand = activeWalk * (0.24 + absSwing * 0.16) + Math.abs(lagFwd) * 0.12;
+    const xExpand = activeWalk * 0.035 + Math.abs(turnLag) * 0.09 + Math.abs(lagSide) * 0.08;
+    const inertiaZ = -lagFwd * 0.13;
+    const inertiaX = -lagSide * 0.12 + turnLag * 0.06;
 
     for (const { pos, base } of snapshots) {
       const arr = pos.array as Float32Array;
@@ -553,13 +558,43 @@ function createGamisSkirtStrideUpdater(
         const drape = Math.pow(t, 1.25);
         const sideFactor = THREE.MathUtils.clamp(bx / 0.22, -1, 1);
         const legPushZ = -sideFactor * swing;
-        arr[i] = bx * (1 + drape * xExpand);
-        arr[i + 1] = by;
-        arr[i + 2] = bz * (1 + drape * zExpand) + drape * activeWalk * (legPushZ * 0.11);
+        const ang = Math.atan2(bz, bx);
+        const pleatRipple =
+          Math.sin(ang * 5.0 + elapsed * 3.1 - activeWalk * 1.4) *
+          (0.007 + Math.min(0.014, (Math.abs(lagFwd) + Math.abs(lagSide)) * 0.028));
+        const deformed = legPose
+          ? computeSkirtClothDeform({
+              bx,
+              byHips: by + 0.08,
+              bz,
+              pose: legPose,
+              waistPinY: 0.02,
+              legHalfX: 0.145,
+              extraKneePush: 0.052,
+            })
+          : { x: bx, y: by + 0.08, z: bz, poseBlend: 0 };
+        const walkPushAtten = 1 - deformed.poseBlend;
+        const airFlare = airWeight * 0.095 * drape;
+        const airFlutter = airWeight * Math.sin(ang * 5.0 + elapsed * 7.2) * 0.011 * drape;
+        const liftY =
+          drape *
+          (activeWalk * walkPushAtten * 0.018 +
+            (Math.abs(lagFwd) + Math.abs(turnLag)) * 0.022 +
+            airWeight * 0.028 -
+            bounce * 0.055);
+        arr[i] =
+          deformed.x * (1 + drape * (xExpand + airFlare * 0.5)) +
+          drape * (inertiaX + Math.cos(ang) * pleatRipple) +
+          Math.cos(ang) * airFlutter;
+        arr[i + 1] = deformed.y - 0.08 + liftY;
+        arr[i + 2] =
+          deformed.z * (1 + drape * (zExpand * walkPushAtten + airFlare)) +
+          drape * (activeWalk * walkPushAtten * (legPushZ * 0.11) + inertiaZ + Math.sin(ang) * pleatRipple) +
+          Math.sin(ang) * airFlutter;
       }
       pos.needsUpdate = true;
     }
-    isDeformed = activeWalk > 0;
+    isDeformed = motionEnergy >= 0.002;
   };
 }
 
@@ -701,27 +736,31 @@ function createDomeSleeveGeometry(
   domeHeight: number,
   segs = 36,
 ): THREE.BufferGeometry {
-  const rings: Array<{ y: number; rx: number; rz: number; xShift: number }> = [];
-  const bodySteps = 6;
+  const effDome = Math.min(domeHeight, Math.max(shoulderRx, shoulderRz) * 0.64);
+  const rings: Array<{ y: number; rx: number; rz: number; xShift: number; tBody: number }> = [];
+  const bodySteps = 8;
   for (let i = 0; i <= bodySteps; i++) {
     const t = i / bodySteps;
-    const ease = Math.sin(t * Math.PI * 0.5);
+    const ease = Math.pow(Math.sin(t * Math.PI * 0.5), 0.92);
     rings.push({
       y: THREE.MathUtils.lerp(-length, 0, t),
       rx: THREE.MathUtils.lerp(openRx, shoulderRx, ease),
       rz: THREE.MathUtils.lerp(openRz, shoulderRz, ease),
-      xShift: -side * Math.pow(t, 1.5) * 0.015,
+      xShift: -side * Math.pow(t, 1.4) * 0.016,
+      tBody: t,
     });
   }
-  const domeSteps = 12;
+  const domeSteps = 10;
   for (let i = 1; i <= domeSteps; i++) {
     const t = i / domeSteps;
     const a = t * (Math.PI * 0.495);
+    const radScale = Math.pow(Math.cos(a), 0.94);
     rings.push({
-      y: Math.sin(a) * domeHeight,
-      rx: Math.max(0.008, Math.cos(a) * shoulderRx),
-      rz: Math.max(0.008, Math.cos(a) * shoulderRz),
-      xShift: -side * (0.015 + Math.pow(t, 0.9) * 0.055),
+      y: Math.pow(Math.sin(a), 0.85) * effDome,
+      rx: Math.max(0.008, radScale * shoulderRx),
+      rz: Math.max(0.008, radScale * shoulderRz),
+      xShift: -side * (0.016 + Math.pow(t, 0.9) * 0.052),
+      tBody: 1,
     });
   }
 
@@ -729,12 +768,14 @@ function createDomeSleeveGeometry(
   const uvs: number[] = [];
   const indices: number[] = [];
   for (let r = 0; r < rings.length; r++) {
-    const { y, rx, rz, xShift } = rings[r];
+    const { y, rx, rz, xShift, tBody } = rings[r];
     const v = r / (rings.length - 1);
     for (let s = 0; s <= segs; s++) {
       const u = s / segs;
       const ang = u * Math.PI * 2;
-      positions.push(Math.cos(ang) * rx + xShift, y, Math.sin(ang) * rz);
+      const foldMask = tBody < 0.98 ? Math.sin(Math.max(0.08, tBody) * Math.PI) : 0;
+      const fold = (Math.sin(ang * 4 + tBody * 5.2) * 0.003 + Math.cos(ang * 6 - tBody * 4.0) * 0.0014) * foldMask;
+      positions.push(Math.cos(ang) * (rx + fold) + xShift, y, Math.sin(ang) * (rz + fold));
       uvs.push(u, v);
     }
   }
@@ -1147,12 +1188,9 @@ export function buildSmoothRismaRigParts(opts: SmoothRismaOptions) {
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
 
-  // Subtle gathered waist seam band + delicate fabric tie (replaces clunky ochre belt & satchel)
-  const waistSeamGeo = trackGeo(new THREE.TorusGeometry(0.258, 0.011, 14, 44));
-  waistSeamGeo.rotateX(Math.PI / 2);
-  waistSeamGeo.scale(1.0, 1.0, 0.655);
+  // Contoured gathered waist sash band + delicate fabric tie
+  const waistSeamGeo = trackGeo(createTorsoBandGeometry(RISMA_GAMIS_BODICE_LEVELS, 0.03, 0.06, 0.0042, 44));
   const waistSeamMesh = new THREE.Mesh(waistSeamGeo, matGamisDark);
-  waistSeamMesh.position.set(0, 0.045, 0.004);
   waistSeamMesh.castShadow = true;
   torsoGroup.add(waistSeamMesh);
 
@@ -1437,27 +1475,52 @@ export function buildSmoothRismaRigParts(opts: SmoothRismaOptions) {
   mouthCornerRight.add(cR);
 
   // =========================================================================
-  // 5. ROUNDED SLOPING LONG GAMIS SLEEVES & SCULPTED HANDS
+  // 5. TAILORED LONG GAMIS SLEEVES (HOLLOW CUFFS, NO SEGMENTED RINGS) & HANDS
   // =========================================================================
-  const upperSleeveGeoL = trackGeo(createDomeSleeveGeometry(1, 0.285, 0.072, 0.076, 0.088, 0.098, 0.105, 36));
-  const upperSleeveGeoR = trackGeo(createDomeSleeveGeometry(-1, 0.285, 0.072, 0.076, 0.088, 0.098, 0.105, 36));
-  const elbowBandGeo = trackGeo(new THREE.TorusGeometry(0.073, 0.01, 12, 32));
-  elbowBandGeo.rotateX(Math.PI / 2);
-
-  const forearmSleeveGeo = trackGeo(
-    createContouredLimbGeometry(
+  const upperSleeveGeoL = trackGeo(createDomeSleeveGeometry(1, 0.285, 0.072, 0.076, 0.086, 0.094, 0.068, 36));
+  const upperSleeveGeoR = trackGeo(createDomeSleeveGeometry(-1, 0.285, 0.072, 0.076, 0.086, 0.094, 0.068, 36));
+  const elbowBandGeo = trackGeo(
+    createDrapedTrouserGeometry(
       [
-        { y: -0.31, rx: 0.062, rz: 0.066 },
-        { y: -0.15, rx: 0.068, rz: 0.072 },
-        { y: 0.0, rx: 0.072, rz: 0.076 },
+        { y: -0.025, rx: 0.073, rz: 0.077 },
+        { y: 0.025, rx: 0.074, rz: 0.078 },
       ],
-      32,
+      28,
+      { creaseAmp: 0.0022, cuffFold: false },
     ),
   );
-  const wristCuffGeo = trackGeo(new THREE.TorusGeometry(0.065, 0.013, 12, 32));
-  wristCuffGeo.rotateX(Math.PI / 2);
-  const wristTrimGeo = trackGeo(new THREE.TorusGeometry(0.067, 0.008, 10, 32));
-  wristTrimGeo.rotateX(Math.PI / 2);
+
+  const forearmSleeveGeo = trackGeo(
+    createDrapedTrouserGeometry(
+      [
+        { y: -0.31, rx: 0.063, rz: 0.067 },
+        { y: -0.15, rx: 0.068, rz: 0.072 },
+        { y: 0.0, rx: 0.072, rz: 0.076 },
+        { y: 0.032, rx: 0.068, rz: 0.072 },
+      ],
+      32,
+      { creaseAmp: 0.0032, cuffFold: true, cuffHeight: 0.024, cuffFlare: 0.004, seed: 3.1 },
+    ),
+  );
+  const wristCuffGeo = trackGeo(
+    createDrapedTrouserGeometry(
+      [
+        { y: -0.014, rx: 0.067, rz: 0.071 },
+        { y: 0.014, rx: 0.066, rz: 0.07 },
+      ],
+      28,
+      { creaseAmp: 0.0018, cuffFold: false },
+    ),
+  );
+  const wristTrimGeo = trackGeo(
+    createContouredLimbGeometry(
+      [
+        { y: -0.006, rx: 0.068, rz: 0.072 },
+        { y: 0.006, rx: 0.067, rz: 0.071 },
+      ],
+      28,
+    ),
+  );
 
   // Sculpted slender feminine palm + 4 tapered fingers + thumb
   const palmShape = new THREE.Shape();
@@ -1521,36 +1584,17 @@ export function buildSmoothRismaRigParts(opts: SmoothRismaOptions) {
     creamTrim.position.set(0, -0.312, 0);
     elbowGroup.add(creamTrim);
 
-    const handGroup = new THREE.Group();
-    handGroup.position.set(-side * 0.003, -0.325, 0.008);
-    handGroup.rotation.y = side * -0.25;
-    elbowGroup.add(handGroup);
+    const hand = buildSculptedHand({
+      parent: elbowGroup,
+      side,
+      posY: -0.325,
+      scale: 0.88,
+      trackGeo,
+      matSkin,
+      matSkinDark,
+    });
 
-    const palm = new THREE.Mesh(palmGeo, matSkin);
-    palm.castShadow = true;
-    handGroup.add(palm);
-
-    const fingers = [
-      { geo: fIndexGeo, z: 0.029, y: -0.128, curl: 0.14 },
-      { geo: fMidGeo, z: 0.01, y: -0.136, curl: 0.17 },
-      { geo: fRingGeo, z: -0.01, y: -0.13, curl: 0.2 },
-      { geo: fPinkyGeo, z: -0.029, y: -0.118, curl: 0.24 },
-    ];
-    for (const f of fingers) {
-      const mesh = new THREE.Mesh(f.geo, matSkin);
-      mesh.position.set(-side * 0.007, f.y, f.z);
-      mesh.rotation.z = side * -f.curl;
-      mesh.castShadow = true;
-      handGroup.add(mesh);
-    }
-
-    const thumb = new THREE.Mesh(thumbGeo, matSkinDark);
-    thumb.position.set(-side * 0.012, -0.066, 0.052);
-    thumb.rotation.set(0.55, 0, side * -0.18);
-    thumb.castShadow = true;
-    handGroup.add(thumb);
-
-    return { shoulderGroup, elbowGroup, shoulderY: 0.625 };
+    return { shoulderGroup, elbowGroup, hand, shoulderY: 0.625 };
   };
 
   // =========================================================================
@@ -1568,8 +1612,8 @@ export function buildSmoothRismaRigParts(opts: SmoothRismaOptions) {
       32,
     ),
   );
-  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.096, 24, 18));
-  kneeCapGeo.scale(1.0, 1.06, 1.04);
+  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.091, 24, 18));
+  kneeCapGeo.scale(0.98, 1.02, 1.0);
 
   const calfGeo = trackGeo(
     createContouredLimbGeometry(
@@ -1683,10 +1727,29 @@ export function buildSmoothRismaRigParts(opts: SmoothRismaOptions) {
     return { hipJoint, kneeJoint, ankleJoint };
   };
 
+  const updateSecondaryMotion = (
+    spring: SecondarySpringState,
+    walkWeight: number,
+    swing: number,
+    elapsed: number,
+  ) => {
+    const stride = Math.abs(swing) * walkWeight;
+    tieL.rotation.x = -0.14 - spring.lagForward * 0.22 - stride * 0.08 + Math.sin(elapsed * 2.4) * 0.018;
+    tieL.rotation.z = -0.14 - spring.lagSide * 0.22 - spring.turnLag * 0.14;
+    tieR.rotation.x = -0.16 - spring.lagForward * 0.26 - stride * 0.1 + Math.sin(elapsed * 2.4 + 0.6) * 0.02;
+    tieR.rotation.z = 0.1 - spring.lagSide * 0.22 - spring.turnLag * 0.14;
+
+    hijabShawlMesh.rotation.x = THREE.MathUtils.clamp(-spring.lagForward * 0.045 - spring.bounce * 0.06, -0.05, 0.05);
+    hijabShawlMesh.rotation.z = THREE.MathUtils.clamp(-spring.lagSide * 0.045 - spring.turnLag * 0.03, -0.045, 0.045);
+    hijabShawlFoldMesh.rotation.x = hijabShawlMesh.rotation.x * 1.18 + Math.sin(elapsed * 2.0) * 0.006;
+    hijabShawlFoldMesh.rotation.z = hijabShawlMesh.rotation.z * 1.18;
+  };
+
   return {
     hipsGroup,
     gamisSkirtGroup,
     updateGamisSkirt,
+    updateSecondaryMotion,
     spineGroup,
     torsoGroup,
     neckGroup,

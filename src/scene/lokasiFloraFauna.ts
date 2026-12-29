@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { LokasiMaterialSet } from './lokasiMaterials';
+import { isNearRiverOrWaterfall } from './studioCollision';
 
 export type TerrainSampler = (x: number, z: number) => number;
 
@@ -32,6 +33,8 @@ function isClearForFlora(x: number, z: number, allowYardEdge = false): boolean {
   if (!allowYardEdge && x > 5.5 && x < 36.5 && z > -9.2 && z < 29.0) return false;
   // Keep Jalan Keluar Desa country road corridor clear of obstructive trees and bushes
   if (Math.abs(x - 21.2) < 3.2 && z >= 6.0 && z <= 68.0) return false;
+  // Keep meandering river, waterfall plunge pool & gorge cliff unobstructed
+  if (isNearRiverOrWaterfall(x, z, 1.35)) return false;
   return true;
 }
 
@@ -610,8 +613,9 @@ export function buildMixedFlora(
       // Keep north irrigation canal clear of flowers
       if (x > -5.8 && x < -1.4 && z > -43.0 && z < -7.5) continue;
       if (x > 10.4 && x < 25.8 && z > -7.8 && z < 5.6) continue;
-      // Skip center of Telaga Minum Satwa pond
-      if (Math.hypot(x + 28, z + 8) < 5.1) continue;
+      // Skip center of Telaga Minum Satwa pond and river water channels
+      if (Math.hypot((x + 28) / 5.4, (z + 8) / 4.4) < 1.0) continue;
+      if (isNearRiverOrWaterfall(x, z, 0.9)) continue;
       const sc = 0.85 + hash01(s + 4.1) * 0.39;
       const cIdx = k % 3 === 0 ? bedHue : (bedHue + (k % 3)) % flowerColors.length;
       if (k % 3 === 0) {
@@ -722,7 +726,8 @@ export function buildMixedFlora(
       z = zone.z0 + hash01(s + 4.9) * (zone.z1 - zone.z0);
     }
     if (!isClearForFlora(x, z, true)) continue;
-    if (Math.hypot(x + 28, z + 8) < 4.9) continue; // Keep Telaga water clear
+    if (Math.hypot((x + 28) / 5.2, (z + 8) / 4.2) < 1.0) continue; // Keep Telaga water clear
+    if (isNearRiverOrWaterfall(x, z, 0.75)) continue;
     if (x > 1.8 && x < 6.0 && z > -9.2 && z < 15.8) continue; // Keep bridge & ditch clear
     if (x > -5.8 && x < -1.4 && z > -43.0 && z < -7.5) continue; // Keep north canal clear
     if (x > 5.8 && x < 36.2 && z > -8.6 && z < 28.5) continue; // Keep smooth front yard clean
@@ -1710,20 +1715,42 @@ function buildKandangDanAreaSatwa(
   goatPen.add(gRoof);
 
   // 3. TELAGA MINUM SATWA & KUBANGAN AIR KERBAU (Watering Hole at x = -28.0, z = -8.0)
-  //    Upgraded with dual-scrolling animated ripple normals + guarded planar Reflector!
+  //    Organic curved meander shoreline (non-circular!) + animated ripples & Reflector
   const poolGroup = new THREE.Group();
   poolGroup.position.set(-28.0, 0.0, -8.0);
   g.add(poolGroup);
 
-  const poolBasinGeo = trackGeo(new THREE.CylinderGeometry(4.4, 5.6, 0.22, 24));
+  const makePondShape = (scaleR: number): THREE.Shape => {
+    const pts: THREE.Vector2[] = [];
+    const segs = 36;
+    for (let i = 0; i < segs; i++) {
+      const ang = (i / segs) * Math.PI * 2;
+      const radMod = 1.0 + 0.16 * Math.cos(ang * 2 - 0.5) + 0.1 * Math.sin(ang * 3 + 0.9) + 0.05 * Math.cos(ang * 5);
+      const rx = 5.15 * scaleR * radMod;
+      const rz = 4.05 * scaleR * radMod;
+      pts.push(new THREE.Vector2(Math.cos(ang) * rx, Math.sin(ang) * rz));
+    }
+    return new THREE.Shape(pts);
+  };
+
+  const poolBasinGeo = trackGeo(
+    new THREE.ExtrudeGeometry(makePondShape(1.16), {
+      depth: 0.18,
+      bevelEnabled: true,
+      bevelThickness: 0.08,
+      bevelSize: 0.35,
+      bevelSegments: 2,
+    }),
+  );
+  poolBasinGeo.rotateX(Math.PI / 2);
   const poolBasin = new THREE.Mesh(poolBasinGeo, m.mudBank);
-  poolBasin.position.set(0, -0.14, 0);
+  poolBasin.position.set(0, -0.02, 0);
   poolBasin.receiveShadow = true;
   poolGroup.add(poolBasin);
 
   let poolReflector: Reflector | null = null;
   if (!isSoftwareGl) {
-    const reflGeo = trackGeo(new THREE.CircleGeometry(4.65, 28));
+    const reflGeo = trackGeo(new THREE.ShapeGeometry(makePondShape(0.98), 24));
     poolReflector = new Reflector(reflGeo, {
       clipBias: 0.004,
       textureWidth: 512,
@@ -1735,21 +1762,23 @@ function buildKandangDanAreaSatwa(
     poolGroup.add(poolReflector);
   }
 
-  const poolWaterGeo = trackGeo(new THREE.CircleGeometry(4.72, 28));
+  const poolWaterGeo = trackGeo(new THREE.ShapeGeometry(makePondShape(1.0), 24));
   poolWaterGeo.rotateX(-Math.PI / 2);
   const poolWater = new THREE.Mesh(poolWaterGeo, m.pondWater);
-  poolWater.position.set(0, -0.055, 0);
+  poolWater.position.set(0, -0.048, 0);
   poolWater.receiveShadow = true;
   poolGroup.add(poolWater);
 
   const stoneGeo = trackGeo(new THREE.SphereGeometry(0.38, 12, 9));
-  for (let s = 0; s < 14; s++) {
-    const ang = (s / 14) * Math.PI * 2 + 0.3;
-    const rad = 4.5 + ((s * 7) % 5) * 0.18;
+  for (let s = 0; s < 16; s++) {
+    const ang = (s / 16) * Math.PI * 2 + Math.sin(s * 2.1) * 0.12;
+    const radMod = 1.0 + 0.16 * Math.cos(ang * 2 - 0.5) + 0.1 * Math.sin(ang * 3 + 0.9);
+    const rx = 5.15 * 1.02 * radMod + (s % 2) * 0.22;
+    const rz = 4.05 * 1.02 * radMod + (s % 3) * 0.18;
     const st = new THREE.Mesh(stoneGeo, m.riverStone);
-    st.position.set(Math.cos(ang) * rad, 0.02, Math.sin(ang) * rad);
-    st.scale.set(1.25 + (s % 2) * 0.28, 0.58 + (s % 3) * 0.16, 1.05);
-    st.rotation.set((s % 3) * 0.12, s * 0.7, 0);
+    st.position.set(Math.cos(ang) * rx, 0.01, Math.sin(ang) * rz);
+    st.scale.set(1.25 + (s % 3) * 0.24, 0.55 + (s % 2) * 0.2, 1.05 + (s % 2) * 0.22);
+    st.rotation.set((s % 3) * 0.12, ang + 0.5, 0);
     st.castShadow = true;
     st.receiveShadow = true;
     poolGroup.add(st);

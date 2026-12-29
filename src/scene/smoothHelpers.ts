@@ -223,28 +223,127 @@ export function evalTorsoLoftPoint(
   return [x, y, z + zOff];
 }
 
-export function createTorsoLoftGeometry(levels: readonly TorsoLevel[], segs = 40): THREE.BufferGeometry {
+export interface TorsoGarmentOptions {
+  kind?: 'tee' | 'shirt' | 'bodice' | 'singlet' | 'shroud' | 'gown' | 'bare';
+  foldAmp?: number;
+  collarDip?: number;
+  armholeInset?: number;
+  hemLip?: boolean;
+  hemFlare?: number;
+}
+
+export function createTorsoLoftGeometry(
+  levels: readonly TorsoLevel[],
+  segs = 40,
+  garmentOpts?: TorsoGarmentOptions,
+): THREE.BufferGeometry {
+  const kind = garmentOpts?.kind ?? 'tee';
+  const isBare = kind === 'bare';
+  const foldAmp = isBare
+    ? 0
+    : (garmentOpts?.foldAmp ??
+      (kind === 'shroud' ? 0.011 : kind === 'gown' ? 0.008 : kind === 'bodice' ? 0.0042 : 0.0048));
+  const collarDip = isBare
+    ? 0
+    : (garmentOpts?.collarDip ??
+      (kind === 'singlet' ? 0.024 : kind === 'shroud' ? 0 : kind === 'gown' ? 0.016 : 0.014));
+  const armholeInset = isBare
+    ? 0
+    : (garmentOpts?.armholeInset ?? (kind === 'shroud' ? 0 : kind === 'singlet' ? 0.016 : 0.011));
+  const hemLip = !isBare && (garmentOpts?.hemLip ?? false);
+  const hemFlare = isBare ? 0 : (garmentOpts?.hemFlare ?? (hemLip ? 0.011 : 0.003));
+
   const rows = levels.length;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  for (let r = 0; r < rows; r++) {
-    const [y, rx, rz, p, zOff] = levels[r];
-    const v = r / (rows - 1);
+  const pushRing = (
+    yBase: number,
+    rxBase: number,
+    rzBase: number,
+    p: number,
+    zOff: number,
+    v: number,
+    ringIdx: number,
+    radialScale = 1,
+    yShift = 0,
+  ) => {
     for (let s = 0; s <= segs; s++) {
       const u = s / segs;
       const a = u * Math.PI * 2;
       const ca = Math.cos(a);
       const sa = Math.sin(a);
-      const x = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / p) * rx;
-      const z = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / p) * rz + zOff;
-      positions.push(x, y, z);
+      const absCa = Math.abs(ca);
+
+      let x = Math.sign(ca) * Math.pow(absCa, 2 / p) * rxBase * radialScale;
+      let z = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / p) * rzBase * radialScale;
+      let y = yBase + yShift;
+
+      if (!isBare) {
+        // Natural front clavicle & subtle back neck dip on top neckline rings
+        if (collarDip > 0 && ringIdx >= rows - 2) {
+          const w = ringIdx === rows - 1 ? 1.0 : 0.42;
+          const frontNeck = Math.pow(Math.max(0, sa), 1.45);
+          const backNeck = Math.pow(Math.max(0, -sa), 1.7) * 0.24;
+          y -= collarDip * w * (frontNeck + backNeck);
+        }
+
+        // Subtle armhole seam hollow so sleeves tuck smoothly into the torso
+        if (armholeInset > 0 && v > 0.56 && v < 0.92) {
+          const armV = Math.sin(((v - 0.56) / 0.36) * Math.PI);
+          const sideMask = Math.pow(absCa, 2.3);
+          x *= 1 - (armholeInset / Math.max(0.12, rxBase)) * armV * sideMask;
+        }
+
+        // Soft garment drape & tension creases (biased inward on mid-chest/back so prints stay clear)
+        const chestProtect =
+          absCa < 0.68 && Math.abs(sa) > 0.42 && v > 0.24 && v < 0.78 ? 0.22 : 1.0;
+        const sideWeight = 0.35 + 0.65 * Math.pow(absCa, 1.3);
+        const waistCrease =
+          Math.sin(v * 20 + absCa * 5.2) *
+          Math.sin(THREE.MathUtils.clamp(v, 0.05, 0.92) * Math.PI) *
+          foldAmp *
+          sideWeight *
+          chestProtect;
+        const vertDrape =
+          kind === 'shroud' || kind === 'gown'
+            ? Math.sin(a * 9 + v * 4.5) * foldAmp * (1.15 - v * 0.65)
+            : Math.sin(a * 6 - v * 6.0) * foldAmp * 0.48 * (1 - v * 0.5) * chestProtect;
+
+        // Keep mid-chest/back creases strictly non-protruding so conformal logos never z-fight
+        const rawDelta = waistCrease + vertDrape;
+        const delta = chestProtect < 0.5 ? Math.min(0.0012, rawDelta) : rawDelta;
+        const flare = ringIdx === 0 && hemFlare > 0 ? hemFlare : 0;
+
+        const rHoriz = Math.hypot(x, z) || 1;
+        x += (x / rHoriz) * (delta + flare);
+        z += (z / rHoriz) * (delta + flare);
+      }
+
+      positions.push(x, y, z + zOff);
       uvs.push(u, v);
     }
+  };
+
+  let ringCount = 0;
+  if (hemLip) {
+    // Folded underside return lip at bottom hem (real cloth thickness instead of fat torus ring)
+    const [y0, rx0, rz0, p0, zOff0] = levels[0];
+    pushRing(y0, rx0, rz0, p0, zOff0, 0, 0, 0.87, 0.014);
+    ringCount++;
+    pushRing(y0, rx0, rz0, p0, zOff0, 0, 0, 0.985, -0.003);
+    ringCount++;
   }
 
-  for (let r = 0; r < rows - 1; r++) {
+  for (let r = 0; r < rows; r++) {
+    const [y, rx, rz, p, zOff] = levels[r];
+    const v = r / (rows - 1);
+    pushRing(y, rx, rz, p, zOff, v, r);
+    ringCount++;
+  }
+
+  for (let r = 0; r < ringCount - 1; r++) {
     for (let s = 0; s < segs; s++) {
       const a = r * (segs + 1) + s;
       const b = a + 1;
@@ -255,15 +354,16 @@ export function createTorsoLoftGeometry(levels: readonly TorsoLevel[], segs = 40
   }
 
   const botCenter = positions.length / 3;
-  positions.push(0, levels[0][0], levels[0][4]);
+  const botY = hemLip ? levels[0][0] + 0.014 : levels[0][0];
+  positions.push(0, botY, levels[0][4]);
   uvs.push(0.5, 0);
   for (let s = 0; s < segs; s++) {
     indices.push(botCenter, s, s + 1);
   }
 
-  const topStart = (rows - 1) * (segs + 1);
+  const topStart = (ringCount - 1) * (segs + 1);
   const topCenter = positions.length / 3;
-  positions.push(0, levels[rows - 1][0], levels[rows - 1][4]);
+  positions.push(0, levels[rows - 1][0] - collarDip * 0.45, levels[rows - 1][4]);
   uvs.push(0.5, 1);
   for (let s = 0; s < segs; s++) {
     indices.push(topCenter, topStart + s + 1, topStart + s);
@@ -372,6 +472,13 @@ export function createConformalTorsoPanelGeometry(
   return geo;
 }
 
+export interface TailoredSleeveOptions {
+  cuffFold?: boolean;
+  creaseAmp?: number;
+  jagged?: boolean;
+  seed?: number;
+}
+
 export function createDomeSleeveGeometry(
   length: number,
   openRx: number,
@@ -380,42 +487,87 @@ export function createDomeSleeveGeometry(
   shoulderRz: number,
   domeHeight: number,
   segs = 28,
+  opts?: TailoredSleeveOptions,
 ): THREE.BufferGeometry {
-  const rings: Array<{ y: number; rx: number; rz: number }> = [];
-  const bodySteps = 6;
+  const cuffFold = opts?.cuffFold ?? true;
+  const creaseAmp = opts?.creaseAmp ?? 0.0036;
+  const jagged = opts?.jagged ?? false;
+  const seed = opts?.seed ?? 1.3;
+
+  // Sleek tailored deltoid cap (prevents bulky action-figure ball shoulders)
+  const effDome = Math.min(domeHeight, Math.max(shoulderRx, shoulderRz) * 0.56);
+
+  const rings: Array<{ y: number; rx: number; rz: number; tBody: number; isCuffFold?: boolean }> = [];
+
+  if (cuffFold) {
+    const innerDepth = Math.min(0.024, length * 0.24);
+    rings.push({ y: -length + innerDepth, rx: openRx * 0.72, rz: openRz * 0.72, tBody: 0, isCuffFold: true });
+    rings.push({ y: -length - 0.0025, rx: openRx * 0.96, rz: openRz * 0.96, tBody: 0, isCuffFold: true });
+    rings.push({ y: -length - 0.001, rx: openRx + 0.0025, rz: openRz + 0.0025, tBody: 0 });
+  }
+
+  const bodySteps = 8;
   for (let i = 0; i <= bodySteps; i++) {
     const t = i / bodySteps;
-    const ease = Math.sin(t * Math.PI * 0.5);
+    // Natural cloth drape: gentle flare at cuff, smooth taper up to shoulder seam
+    const ease = Math.pow(Math.sin(t * Math.PI * 0.5), 0.92);
+    const cuffRelax = Math.exp(-t * 5.2) * 0.0035;
     rings.push({
       y: THREE.MathUtils.lerp(-length, 0, t),
-      rx: THREE.MathUtils.lerp(openRx, shoulderRx, ease),
-      rz: THREE.MathUtils.lerp(openRz, shoulderRz, ease),
+      rx: THREE.MathUtils.lerp(openRx, shoulderRx, ease) + cuffRelax,
+      rz: THREE.MathUtils.lerp(openRz, shoulderRz, ease) + cuffRelax,
+      tBody: t,
     });
   }
-  const domeSteps = 10;
+
+  const domeSteps = 8;
   for (let i = 1; i <= domeSteps; i++) {
     const t = i / domeSteps;
     const a = t * (Math.PI * 0.495);
+    const radScale = Math.pow(Math.cos(a), 0.94);
     rings.push({
-      y: Math.sin(a) * domeHeight,
-      rx: Math.max(0.008, Math.cos(a) * shoulderRx),
-      rz: Math.max(0.008, Math.cos(a) * shoulderRz),
+      y: Math.pow(Math.sin(a), 0.85) * effDome,
+      rx: Math.max(0.007, radScale * shoulderRx),
+      rz: Math.max(0.007, radScale * shoulderRz),
+      tBody: 1,
     });
   }
 
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
+
   for (let r = 0; r < rings.length; r++) {
-    const { y, rx, rz } = rings[r];
+    const { y, rx, rz, tBody, isCuffFold } = rings[r];
     const v = r / (rings.length - 1);
     for (let s = 0; s <= segs; s++) {
       const u = s / segs;
       const ang = u * Math.PI * 2;
-      positions.push(Math.cos(ang) * rx, y, Math.sin(ang) * rz);
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+
+      let fold = 0;
+      let yWarp = 0;
+      if (!isCuffFold && tBody < 0.98) {
+        const foldMask = Math.sin(Math.max(0.06, tBody) * Math.PI);
+        fold =
+          (Math.sin(ang * 4 + tBody * 5.0 + seed) * 0.65 +
+            Math.cos(ang * 7 - tBody * 3.5) * 0.35) *
+          creaseAmp *
+          foldMask;
+      }
+      if (jagged && tBody < 0.25) {
+        const jagMask = 1 - tBody / 0.25;
+        yWarp =
+          (Math.sin(ang * 5 + seed) * 0.014 + Math.cos(ang * 9 - seed * 1.7) * 0.009) * jagMask;
+        fold += Math.sin(ang * 6 + seed) * 0.004 * jagMask;
+      }
+
+      positions.push(ca * (rx + fold), y + yWarp, sa * (rz + fold));
       uvs.push(u, v);
     }
   }
+
   for (let r = 0; r < rings.length - 1; r++) {
     for (let s = 0; s < segs; s++) {
       const a = r * (segs + 1) + s;
@@ -425,6 +577,7 @@ export function createDomeSleeveGeometry(
       indices.push(a, d, b, a, c, d);
     }
   }
+
   const botCenter = positions.length / 3;
   positions.push(0, rings[0].y, 0);
   uvs.push(0.5, 0);
@@ -432,7 +585,292 @@ export function createDomeSleeveGeometry(
 
   const lastRow = (rings.length - 1) * (segs + 1);
   const topCenter = positions.length / 3;
-  positions.push(0, domeHeight, 0);
+  positions.push(0, effDome, 0);
+  uvs.push(0.5, 1);
+  for (let s = 0; s < segs; s++) indices.push(topCenter, lastRow + s + 1, lastRow + s);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export interface TailoredCollarOptions {
+  style: 'crew' | 'mandarin' | 'openShirt' | 'scoop' | 'vneck';
+  rx: number;
+  rz: number;
+  dipFront?: number;
+  height?: number;
+  thickness?: number;
+  zOff?: number;
+  segs?: number;
+  slitWidth?: number;
+}
+
+/**
+ * Contoured woven collar / neckline trim (flat/folded cloth cross-section, zero donut torus rings).
+ */
+export function createTailoredCollarGeometry(opts: TailoredCollarOptions): THREE.BufferGeometry {
+  const {
+    style,
+    rx,
+    rz,
+    dipFront = style === 'vneck' ? 0.055 : style === 'scoop' ? 0.024 : 0.016,
+    height = style === 'mandarin' ? 0.042 : style === 'openShirt' ? 0.036 : 0.022,
+    thickness = style === 'mandarin' ? 0.008 : 0.007,
+    zOff = -0.006,
+    segs = 44,
+    slitWidth = style === 'mandarin' ? 0.16 : style === 'openShirt' ? 0.34 : 0,
+  } = opts;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  // Cross-section profile points (dr, dy) around the collar ribbon
+  // 5 points from inner-bottom -> outer-bottom -> outer-top -> rounded crest -> inner-top -> inner-bottom
+  const buildSection = (ang: number): Array<[number, number]> => {
+    const frontAng = Math.atan2(Math.cos(ang), Math.sin(ang)); // 0 at +Z front
+    const absFront = Math.abs(frontAng);
+    const frontMask = Math.max(0, Math.sin(ang));
+
+    if (style === 'openShirt') {
+      // Standing collar band at back/sides, folding outward into shirt collar points near front
+      const flap = THREE.MathUtils.smoothstep(frontMask, 0.08, 0.85);
+      const flareOut = flap * 0.028;
+      const pointDrop = THREE.MathUtils.smoothstep(absFront, slitWidth, slitWidth + 0.55);
+      const flapDrop = (1 - pointDrop * 0.45) * flap * 0.026;
+      return [
+        [-thickness * 0.35, 0],
+        [thickness * 0.55, 0],
+        [thickness * 0.75 + flareOut, height * 0.85 - flapDrop],
+        [thickness * 0.25 + flareOut * 0.7, height - flapDrop * 0.8],
+        [-thickness * 0.35, height * 0.75],
+        [-thickness * 0.35, 0],
+      ];
+    }
+
+    return [
+      [-thickness * 0.35, 0],
+      [thickness * 0.65, 0],
+      [thickness * 0.72, height * 0.55],
+      [thickness * 0.15, height],
+      [-thickness * 0.35, height * 0.65],
+      [-thickness * 0.35, 0],
+    ];
+  };
+
+  // Start & end angles (skip front slit when mandarin/openShirt)
+  const startA = Math.PI * 0.5 + slitWidth;
+  const sweep = Math.PI * 2 - slitWidth * 2;
+  const profLen = 6;
+
+  for (let s = 0; s <= segs; s++) {
+    const u = s / segs;
+    const ang = startA + u * sweep;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const frontMask = Math.max(0, sa);
+    const backMask = Math.max(0, -sa);
+
+    const vFactor =
+      style === 'vneck'
+        ? Math.pow(frontMask, 2.2)
+        : Math.pow(frontMask, 1.45);
+    const yBase = -dipFront * vFactor - dipFront * 0.2 * Math.pow(backMask, 1.7);
+
+    // Taper ends smoothly at front opening slit
+    const edgeDist = Math.min(u, 1 - u);
+    const endTaper = slitWidth > 0 ? THREE.MathUtils.smoothstep(edgeDist, 0, 0.08) * 0.85 + 0.15 : 1;
+    const sec = buildSection(ang);
+
+    for (let p = 0; p < profLen; p++) {
+      const [dr, dy] = sec[p];
+      const rX = rx + dr * endTaper;
+      const rZ = rz + dr * endTaper;
+      positions.push(ca * rX, yBase + dy * (0.4 + 0.6 * endTaper), sa * rZ + zOff);
+      uvs.push(u, p / (profLen - 1));
+    }
+  }
+
+  for (let s = 0; s < segs; s++) {
+    for (let p = 0; p < profLen - 1; p++) {
+      const a = s * profLen + p;
+      const b = a + profLen;
+      const c = a + 1;
+      const d = b + 1;
+      indices.push(a, c, d, a, d, b);
+    }
+  }
+
+  // Cap open ends when there is a front slit
+  if (slitWidth > 0) {
+    const capEnd = (baseIdx: number, reverse: boolean) => {
+      let cx = 0;
+      let cy = 0;
+      let cz = 0;
+      for (let p = 0; p < profLen - 1; p++) {
+        cx += positions[(baseIdx + p) * 3];
+        cy += positions[(baseIdx + p) * 3 + 1];
+        cz += positions[(baseIdx + p) * 3 + 2];
+      }
+      const n = profLen - 1;
+      const cIdx = positions.length / 3;
+      positions.push(cx / n, cy / n, cz / n);
+      uvs.push(0.5, 0.5);
+      for (let p = 0; p < n; p++) {
+        const i0 = baseIdx + p;
+        const i1 = baseIdx + ((p + 1) % n);
+        if (reverse) indices.push(cIdx, i1, i0);
+        else indices.push(cIdx, i0, i1);
+      }
+    };
+    capEnd(0, true);
+    capEnd(segs * profLen, false);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export interface DrapedTrouserOptions {
+  creaseAmp?: number;
+  cuffFold?: boolean;
+  cuffHeight?: number;
+  cuffFlare?: number;
+  jaggedBottom?: boolean;
+  seed?: number;
+}
+
+/**
+ * Tailored trouser / shorts leg mesh with subtle knee/thigh fabric folds and an integrated hollow cuff hem.
+ */
+export function createDrapedTrouserGeometry(
+  rings: LimbRing[],
+  segs = 28,
+  opts?: DrapedTrouserOptions,
+): THREE.BufferGeometry {
+  const creaseAmp = opts?.creaseAmp ?? 0.0038;
+  const cuffFold = opts?.cuffFold ?? true;
+  const cuffHeight = opts?.cuffHeight ?? 0.028;
+  const cuffFlare = opts?.cuffFlare ?? 0.0032;
+  const jaggedBottom = opts?.jaggedBottom ?? false;
+  const seed = opts?.seed ?? 2.1;
+
+  const builtRings: Array<{
+    y: number;
+    rx: number;
+    rz: number;
+    xOff: number;
+    zOff: number;
+    v: number;
+    isFold: boolean;
+  }> = [];
+
+  const bot = rings[0];
+  if (cuffFold) {
+    builtRings.push({
+      y: bot.y + cuffHeight,
+      rx: bot.rx * 0.72,
+      rz: bot.rz * 0.72,
+      xOff: bot.xOff ?? 0,
+      zOff: bot.zOff ?? 0,
+      v: 0,
+      isFold: true,
+    });
+    builtRings.push({
+      y: bot.y - 0.003,
+      rx: bot.rx * 0.96,
+      rz: bot.rz * 0.96,
+      xOff: bot.xOff ?? 0,
+      zOff: bot.zOff ?? 0,
+      v: 0,
+      isFold: true,
+    });
+    builtRings.push({
+      y: bot.y - 0.001,
+      rx: bot.rx + cuffFlare,
+      rz: bot.rz + cuffFlare,
+      xOff: bot.xOff ?? 0,
+      zOff: bot.zOff ?? 0,
+      v: 0,
+      isFold: false,
+    });
+  }
+
+  for (let r = 0; r < rings.length; r++) {
+    const ring = rings[r];
+    const v = r / Math.max(1, rings.length - 1);
+    const flare = r === 0 ? cuffFlare * 0.65 : 0;
+    builtRings.push({
+      y: ring.y,
+      rx: ring.rx + flare,
+      rz: ring.rz + flare,
+      xOff: ring.xOff ?? 0,
+      zOff: ring.zOff ?? 0,
+      v,
+      isFold: false,
+    });
+  }
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let r = 0; r < builtRings.length; r++) {
+    const { y, rx, rz, xOff, zOff, v, isFold } = builtRings[r];
+    for (let s = 0; s <= segs; s++) {
+      const u = s / segs;
+      const ang = u * Math.PI * 2;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+
+      let fold = 0;
+      let yWarp = 0;
+      if (!isFold) {
+        const endFade = Math.sin(THREE.MathUtils.clamp(v, 0.05, 0.95) * Math.PI);
+        fold =
+          (Math.sin(ang * 3 + v * 6.5 + seed) * 0.6 +
+            Math.cos(ang * 5 - v * 9.0) * 0.4) *
+          creaseAmp *
+          endFade;
+        if (jaggedBottom && v < 0.28) {
+          const jMask = 1 - v / 0.28;
+          yWarp = (Math.sin(ang * 5 + seed) * 0.018 + Math.cos(ang * 8 - seed) * 0.011) * jMask;
+          fold += Math.sin(ang * 6 + seed) * 0.0045 * jMask;
+        }
+      }
+
+      positions.push(ca * (rx + fold) + xOff, y + yWarp, sa * (rz + fold) + zOff);
+      uvs.push(u, v);
+    }
+  }
+
+  for (let r = 0; r < builtRings.length - 1; r++) {
+    for (let s = 0; s < segs; s++) {
+      const a = r * (segs + 1) + s;
+      const b = a + 1;
+      const c = a + segs + 1;
+      const d = c + 1;
+      indices.push(a, d, b, a, c, d);
+    }
+  }
+
+  const botCenter = positions.length / 3;
+  positions.push(builtRings[0].xOff, builtRings[0].y, builtRings[0].zOff);
+  uvs.push(0.5, 0);
+  for (let s = 0; s < segs; s++) indices.push(botCenter, s, s + 1);
+
+  const lastRow = (builtRings.length - 1) * (segs + 1);
+  const topCenter = positions.length / 3;
+  const top = builtRings[builtRings.length - 1];
+  positions.push(top.xOff, top.y, top.zOff);
   uvs.push(0.5, 1);
   for (let s = 0; s < segs; s++) indices.push(topCenter, lastRow + s + 1, lastRow + s);
 
@@ -915,6 +1353,311 @@ export function buildSculptedFace(opts: {
   };
 }
 
+export interface FingerRig {
+  proximal: THREE.Group;
+  distal: THREE.Group;
+  baseCurl: number;
+}
+
+export interface ThumbRig {
+  base: THREE.Group;
+  distal: THREE.Group;
+  restRotX: number;
+  restRotY: number;
+  restRotZ: number;
+}
+
+export interface HandRig {
+  wristGroup: THREE.Group;
+  palmAnchor: THREE.Group;
+  side: 1 | -1;
+  fingers: FingerRig[];
+  thumb: ThumbRig;
+}
+
+export type HandGripStyle =
+  | 'relaxed'
+  | 'wave'
+  | 'oneHand'
+  | 'pistol'
+  | 'twoHandRifle'
+  | 'twoHandSupport'
+  | 'twoHandTool'
+  | 'handlebar'
+  | 'remote'
+  | 'punch'
+  | 'openReach';
+
+export interface SecondarySpringState {
+  initialized: boolean;
+  prevX: number;
+  prevZ: number;
+  prevRotY: number;
+  prevY: number;
+  velForward: number;
+  velSide: number;
+  velTurn: number;
+  velVert: number;
+  lagForward: number;
+  lagForwardVel: number;
+  lagSide: number;
+  lagSideVel: number;
+  turnLag: number;
+  turnLagVel: number;
+  bounce: number;
+  bounceVel: number;
+}
+
+export function createSecondarySpringState(): SecondarySpringState {
+  return {
+    initialized: false,
+    prevX: 0,
+    prevZ: 0,
+    prevRotY: 0,
+    prevY: 0,
+    velForward: 0,
+    velSide: 0,
+    velTurn: 0,
+    velVert: 0,
+    lagForward: 0,
+    lagForwardVel: 0,
+    lagSide: 0,
+    lagSideVel: 0,
+    turnLag: 0,
+    turnLagVel: 0,
+    bounce: 0,
+    bounceVel: 0,
+  };
+}
+
+function stepSpring(pos: number, vel: number, target: number, stiffness: number, damping: number, dt: number): [number, number] {
+  const force = (target - pos) * stiffness - vel * damping;
+  const nextVel = vel + force * dt;
+  const nextPos = pos + nextVel * dt;
+  return [THREE.MathUtils.clamp(nextPos, -1.6, 1.6), THREE.MathUtils.clamp(nextVel, -12, 12)];
+}
+
+export function stepSecondarySpring(
+  st: SecondarySpringState,
+  x: number,
+  y: number,
+  z: number,
+  rotY: number,
+  dt: number,
+): void {
+  const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
+  if (!st.initialized) {
+    st.initialized = true;
+    st.prevX = x;
+    st.prevY = y;
+    st.prevZ = z;
+    st.prevRotY = rotY;
+    return;
+  }
+
+  const dx = x - st.prevX;
+  const dy = y - st.prevY;
+  const dz = z - st.prevZ;
+  let dRot = rotY - st.prevRotY;
+  while (dRot > Math.PI) dRot -= Math.PI * 2;
+  while (dRot < -Math.PI) dRot += Math.PI * 2;
+
+  st.prevX = x;
+  st.prevY = y;
+  st.prevZ = z;
+  st.prevRotY = rotY;
+
+  const worldVx = dx / safeDt;
+  const worldVz = dz / safeDt;
+  const worldVy = dy / safeDt;
+  const yawRate = dRot / safeDt;
+
+  // Project horizontal world velocity into character local forward (+Z) and lateral (+X) axes
+  const sY = Math.sin(rotY);
+  const cY = Math.cos(rotY);
+  const rawForward = worldVx * sY + worldVz * cY;
+  const rawSide = worldVx * cY - worldVz * sY;
+
+  const blend = 1 - Math.exp(-12 * safeDt);
+  st.velForward = THREE.MathUtils.lerp(st.velForward, THREE.MathUtils.clamp(rawForward, -6, 6), blend);
+  st.velSide = THREE.MathUtils.lerp(st.velSide, THREE.MathUtils.clamp(rawSide, -6, 6), blend);
+  st.velTurn = THREE.MathUtils.lerp(st.velTurn, THREE.MathUtils.clamp(yawRate, -8, 8), blend);
+  st.velVert = THREE.MathUtils.lerp(st.velVert, THREE.MathUtils.clamp(worldVy, -6, 6), blend);
+
+  // Underdamped spring-damper responses for realistic cloth & hair lag/settle
+  [st.lagForward, st.lagForwardVel] = stepSpring(st.lagForward, st.lagForwardVel, THREE.MathUtils.clamp(st.velForward * 0.22, -0.85, 0.85), 54, 7.2, safeDt);
+  [st.lagSide, st.lagSideVel] = stepSpring(st.lagSide, st.lagSideVel, THREE.MathUtils.clamp(st.velSide * 0.24, -0.85, 0.85), 52, 7.0, safeDt);
+  [st.turnLag, st.turnLagVel] = stepSpring(st.turnLag, st.turnLagVel, THREE.MathUtils.clamp(st.velTurn * 0.16, -0.75, 0.75), 48, 6.8, safeDt);
+  [st.bounce, st.bounceVel] = stepSpring(st.bounce, st.bounceVel, THREE.MathUtils.clamp(-st.velVert * 0.09, -0.45, 0.45), 76, 8.2, safeDt);
+}
+
+export interface SkirtLegPose {
+  lHipX: number;
+  lKneeX: number;
+  lHipZ: number;
+  rHipX: number;
+  rKneeX: number;
+  rHipZ: number;
+  crouchWeight: number;
+  airWeight: number;
+  proneWeight: number;
+  thighLen: number;
+  calfLen: number;
+  hipOffsetY?: number;
+}
+
+const evalBentLegCenterline = (
+  hx: number,
+  kx: number,
+  hz: number,
+  d: number,
+  hipOffsetY: number,
+  thighLen: number,
+  calfLen: number,
+) => {
+  const cHz = Math.cos(hz);
+  const sHzAbs = Math.abs(Math.sin(hz));
+  const cHx = Math.cos(hx);
+  const sHx = Math.sin(hx);
+  if (d <= thighLen) {
+    return {
+      y: hipOffsetY - d * cHx * cHz,
+      z: -d * sHx,
+      xSpread: d * cHx * sHzAbs,
+    };
+  }
+  const kneeY = hipOffsetY - thighLen * cHx * cHz;
+  const kneeZ = -thighLen * sHx;
+  const calfPitch = hx + kx;
+  const dCalf = Math.min(calfLen + 0.08, d - thighLen);
+  return {
+    y: kneeY - dCalf * Math.cos(calfPitch) * cHz,
+    z: kneeZ - dCalf * Math.sin(calfPitch),
+    xSpread: (thighLen * cHx + dCalf * Math.cos(calfPitch) * 0.45) * sHzAbs,
+  };
+};
+
+/**
+ * Computes realistic cloth vertex displacement (in hipsGroup space) for sarung, batik jarik,
+ * and long gamis skirts so bent thighs, knees, and calves stay cleanly wrapped during crouch,
+ * jump, prone, and seated poses without legs poking through the fabric.
+ */
+export function computeSkirtClothDeform(opts: {
+  bx: number;
+  byHips: number;
+  bz: number;
+  pose: SkirtLegPose;
+  waistPinY?: number;
+  legHalfX?: number;
+  extraKneePush?: number;
+  depthPadScale?: number;
+}): { x: number; y: number; z: number; poseBlend: number } {
+  const {
+    bx,
+    byHips,
+    bz,
+    pose,
+    waistPinY = 0.02,
+    legHalfX = 0.16,
+    extraKneePush = 0.048,
+    depthPadScale = 0.52,
+  } = opts;
+
+  const hipOffsetY = pose.hipOffsetY ?? -0.04;
+  const maxSwing = Math.max(-pose.lHipX, -pose.rHipX);
+  const rawPoseBlend = Math.max(
+    THREE.MathUtils.smoothstep(pose.crouchWeight + pose.airWeight + pose.proneWeight, 0.0, 0.14),
+    THREE.MathUtils.smoothstep(maxSwing, 0.22, 0.38),
+  );
+  const poseBlend = THREE.MathUtils.clamp(rawPoseBlend, 0, 1);
+
+  if (poseBlend < 0.002) {
+    return { x: bx, y: byHips, z: bz, poseBlend: 0 };
+  }
+
+  // Keep upper waist/roll seam locked so tucked fabric never detaches from waist or bodice
+  const pinMask = THREE.MathUtils.smoothstep(-byHips, -waistPinY, -waistPinY + 0.16);
+  if (pinMask < 0.001) {
+    return { x: bx, y: byHips, z: bz, poseBlend };
+  }
+
+  const dHip = Math.max(0, hipOffsetY - byHips);
+  const lPt = evalBentLegCenterline(
+    pose.lHipX,
+    pose.lKneeX,
+    pose.lHipZ,
+    dHip,
+    hipOffsetY,
+    pose.thighLen,
+    pose.calfLen,
+  );
+  const rPt = evalBentLegCenterline(
+    pose.rHipX,
+    pose.rKneeX,
+    pose.rHipZ,
+    dHip,
+    hipOffsetY,
+    pose.thighLen,
+    pose.calfLen,
+  );
+
+  // Side weight (1 = +X left leg, 0 = -X right leg) + center bridge clearing the forward-most knee
+  const leftWeight = 0.5 + 0.5 * THREE.MathUtils.clamp(bx / legHalfX, -1, 1);
+  const frontWeight = THREE.MathUtils.smoothstep(bz, -0.06, 0.08);
+  const centerMask = Math.exp(-Math.pow(bx / (legHalfX * 1.18), 2));
+
+  const zSide = THREE.MathUtils.lerp(rPt.z, lPt.z, leftWeight);
+  const ySide = THREE.MathUtils.lerp(rPt.y, lPt.y, leftWeight);
+
+  const lMoreFwd = lPt.z >= rPt.z;
+  const zFrontEnv = lMoreFwd ? lPt.z : rPt.z;
+  const yFrontEnv = lMoreFwd ? lPt.y : rPt.y;
+  const lMoreBack = lPt.z <= rPt.z;
+  const zBackEnv = lMoreBack ? lPt.z : rPt.z;
+  const yBackEnv = lMoreBack ? lPt.y : rPt.y;
+
+  const zFrontTarget = THREE.MathUtils.lerp(zSide, zFrontEnv, 0.88 * centerMask);
+  const zBackTarget = THREE.MathUtils.lerp(zSide, zBackEnv, 0.88 * centerMask);
+  const yFrontTarget = THREE.MathUtils.lerp(ySide, yFrontEnv, 0.82 * centerMask);
+  const yBackTarget = THREE.MathUtils.lerp(ySide, yBackEnv, 0.82 * centerMask);
+
+  const zCenterTarget = THREE.MathUtils.lerp(zBackTarget, zFrontTarget, frontWeight);
+  const yTarget = THREE.MathUtils.lerp(yBackTarget, yFrontTarget, frontWeight);
+
+  // Horizontal Z clearance over tilted thighs + curved kneecap drape pad
+  const thighRegion =
+    THREE.MathUtils.smoothstep(dHip, 0.08, 0.28) *
+    (1 - THREE.MathUtils.smoothstep(dHip, pose.thighLen + 0.14, pose.thighLen + 0.44));
+  const maxThighTilt = Math.min(1.18, Math.max(Math.abs(pose.lHipX), Math.abs(pose.rHipX)));
+  const depthScale = 1 + Math.min(0.28, (1 / Math.max(0.55, Math.cos(maxThighTilt)) - 1) * depthPadScale) * thighRegion;
+
+  const kneeMask = Math.exp(-Math.pow((dHip - pose.thighLen) / 0.26, 2));
+  const maxKneeBend = Math.max(0, pose.lKneeX, pose.rKneeX);
+  const kneePush = THREE.MathUtils.clamp(maxKneeBend / 1.35, 0, 1.15) * extraKneePush * kneeMask * frontWeight;
+
+  // Lateral expansion for knee spread in squat & subtle crease gather folds
+  const maxSpread = Math.max(lPt.xSpread, rPt.xSpread);
+  const xScale = 1 + maxSpread * 2.2 + THREE.MathUtils.clamp(maxKneeBend / 1.35, 0, 1.1) * 0.065 * kneeMask;
+  const ang = Math.atan2(bz, bx);
+  const crouchGather =
+    pose.crouchWeight *
+    Math.sin(ang * 6 + dHip * 8.5) *
+    0.0055 *
+    THREE.MathUtils.smoothstep(dHip, 0.08, 0.35);
+
+  const w = poseBlend * pinMask;
+  const targetX = bx * xScale + Math.cos(ang) * crouchGather;
+  const targetY = yTarget;
+  const targetZ = zCenterTarget + bz * depthScale + kneePush + Math.sin(ang) * crouchGather;
+
+  return {
+    x: THREE.MathUtils.lerp(bx, targetX, w),
+    y: THREE.MathUtils.lerp(byHips, targetY, w),
+    z: THREE.MathUtils.lerp(bz, targetZ, w),
+    poseBlend,
+  };
+}
+
 export function buildSculptedHand(opts: {
   parent: THREE.Object3D;
   side: 1 | -1;
@@ -923,58 +1666,427 @@ export function buildSculptedHand(opts: {
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T;
   matSkin: THREE.Material;
   matSkinDark: THREE.Material;
-}) {
+}): HandRig {
   const { parent, side, posY, scale = 1, trackGeo, matSkin, matSkinDark } = opts;
 
   const palmShape = new THREE.Shape();
-  palmShape.moveTo(-0.042, 0.0);
-  palmShape.quadraticCurveTo(-0.052, -0.055, -0.05, -0.102);
-  palmShape.quadraticCurveTo(-0.042, -0.116, 0.0, -0.116);
-  palmShape.quadraticCurveTo(0.046, -0.114, 0.05, -0.094);
-  palmShape.quadraticCurveTo(0.052, -0.045, 0.042, 0.0);
+  palmShape.moveTo(-0.04, 0.0);
+  palmShape.quadraticCurveTo(-0.05, -0.054, -0.048, -0.098);
+  palmShape.quadraticCurveTo(-0.04, -0.112, 0.0, -0.112);
+  palmShape.quadraticCurveTo(0.044, -0.11, 0.048, -0.092);
+  palmShape.quadraticCurveTo(0.05, -0.044, 0.04, 0.0);
   palmShape.closePath();
 
   const palmGeo = trackGeo(
     new THREE.ExtrudeGeometry(palmShape, {
-      depth: 0.032,
+      depth: 0.03,
       bevelEnabled: true,
-      bevelThickness: 0.012,
-      bevelSize: 0.012,
+      bevelThickness: 0.011,
+      bevelSize: 0.011,
       bevelSegments: 3,
     }),
   );
-  palmGeo.translate(0, 0, -0.016);
+  palmGeo.translate(0, 0, -0.015);
   palmGeo.rotateY(Math.PI / 2);
 
-  const handGroup = new THREE.Group();
-  handGroup.position.set(-side * 0.004 * scale, posY, 0.008 * scale);
-  handGroup.rotation.y = side * -0.26;
-  handGroup.scale.setScalar(scale);
-  parent.add(handGroup);
+  const wristGroup = new THREE.Group();
+  wristGroup.position.set(-side * 0.004 * scale, posY, 0.008 * scale);
+  wristGroup.rotation.y = side * -0.26;
+  wristGroup.scale.setScalar(scale);
+  parent.add(wristGroup);
+
+  // Smooth anatomical wrist bridge blending forearm into heel of hand
+  const wristBridge = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.038, 14, 10)), matSkin);
+  wristBridge.scale.set(0.84, 0.68, 1.04);
+  wristBridge.position.set(0, -0.004, 0);
+  wristGroup.add(wristBridge);
 
   const palm = new THREE.Mesh(palmGeo, matSkin);
   palm.castShadow = true;
-  handGroup.add(palm);
+  wristGroup.add(palm);
 
-  const fingers = [
-    { r: 0.0125, len: 0.064, z: 0.036, y: -0.146, curl: 0.14 },
-    { r: 0.013, len: 0.074, z: 0.012, y: -0.154, curl: 0.18 },
-    { r: 0.0122, len: 0.068, z: -0.013, y: -0.148, curl: 0.22 },
-    { r: 0.0108, len: 0.052, z: -0.036, y: -0.134, curl: 0.25 },
+  // Subtle thenar eminence pad for natural palm thickness around thumb base
+  const thenarPad = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.024, 12, 10)), matSkin);
+  thenarPad.scale.set(0.76, 1.25, 0.88);
+  thenarPad.position.set(-side * 0.012, -0.048, 0.034);
+  wristGroup.add(thenarPad);
+
+  const palmAnchor = new THREE.Group();
+  palmAnchor.position.set(-side * 0.032, -0.068, 0.012);
+  wristGroup.add(palmAnchor);
+
+  // 4 articulated 2-segment fingers pivoted at anatomical MCP knuckles
+  const fingerSpecs = [
+    { r: 0.0118, pLen: 0.041, dLen: 0.034, z: 0.035, y: -0.104, curl: 0.14 },
+    { r: 0.0124, pLen: 0.046, dLen: 0.038, z: 0.011, y: -0.108, curl: 0.19 },
+    { r: 0.0116, pLen: 0.043, dLen: 0.035, z: -0.013, y: -0.105, curl: 0.24 },
+    { r: 0.0102, pLen: 0.033, dLen: 0.028, z: -0.035, y: -0.098, curl: 0.30 },
   ];
-  for (const f of fingers) {
-    const fMesh = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(f.r, f.len, 6, 10)), matSkin);
-    fMesh.position.set(-side * 0.01, f.y, f.z);
-    fMesh.rotation.z = side * -f.curl;
-    fMesh.castShadow = true;
-    handGroup.add(fMesh);
+
+  const fingers: FingerRig[] = [];
+  for (const f of fingerSpecs) {
+    const proximal = new THREE.Group();
+    proximal.position.set(-side * 0.003, f.y, f.z);
+    proximal.rotation.z = side * -f.curl;
+    wristGroup.add(proximal);
+
+    const mcpKnuckle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(f.r * 1.04, 10, 8)), matSkin);
+    proximal.add(mcpKnuckle);
+
+    const pSeg = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(f.r, f.pLen * 0.72, 5, 8)), matSkin);
+    pSeg.position.set(0, -f.pLen * 0.5, 0);
+    pSeg.castShadow = true;
+    proximal.add(pSeg);
+
+    const distal = new THREE.Group();
+    distal.position.set(0, -f.pLen, 0);
+    distal.rotation.z = side * -(f.curl * 0.9);
+    proximal.add(distal);
+
+    const pipJoint = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(f.r * 0.94, 8, 8)), matSkinDark);
+    distal.add(pipJoint);
+
+    const dSeg = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(f.r * 0.88, f.dLen * 0.72, 5, 8)), matSkin);
+    dSeg.position.set(0, -f.dLen * 0.5, 0);
+    dSeg.castShadow = true;
+    distal.add(dSeg);
+
+    fingers.push({ proximal, distal, baseCurl: f.curl });
   }
 
-  const thumb = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.0165, 0.058, 8, 12)), matSkinDark);
-  thumb.position.set(-side * 0.016, -0.072, 0.064);
-  thumb.rotation.set(0.55, 0, side * -0.18);
-  thumb.castShadow = true;
-  handGroup.add(thumb);
+  // Opposable 2-segment thumb
+  const thumbBase = new THREE.Group();
+  const restRotX = 0.52;
+  const restRotY = side * 0.14;
+  const restRotZ = side * -0.18;
+  thumbBase.position.set(-side * 0.012, -0.044, 0.044);
+  thumbBase.rotation.set(restRotX, restRotY, restRotZ);
+  wristGroup.add(thumbBase);
+
+  const tProx = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.015, 0.028, 6, 10)), matSkinDark);
+  tProx.position.set(0, -0.022, 0);
+  tProx.castShadow = true;
+  thumbBase.add(tProx);
+
+  const thumbDistal = new THREE.Group();
+  thumbDistal.position.set(0, -0.038, 0);
+  thumbDistal.rotation.z = side * -0.22;
+  thumbBase.add(thumbDistal);
+
+  const tDist = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.0132, 0.024, 6, 10)), matSkin);
+  tDist.position.set(0, -0.018, 0);
+  tDist.castShadow = true;
+  thumbDistal.add(tDist);
+
+  return {
+    wristGroup,
+    palmAnchor,
+    side,
+    fingers,
+    thumb: { base: thumbBase, distal: thumbDistal, restRotX, restRotY, restRotZ },
+  };
+}
+
+export function poseHandAndWrist(
+  hand: HandRig | undefined,
+  style: HandGripStyle,
+  dt: number,
+  triggerPull = 0,
+  sway = 0,
+): void {
+  if (!hand) return;
+  const s = hand.side;
+  const k = 1 - Math.exp(-18 * Math.min(dt, 0.05));
+
+  let wristX = sway * 0.06;
+  let wristY = s * -0.26;
+  let wristZ = s * (0.04 + sway * 0.05);
+
+  let c0 = hand.fingers[0]?.baseCurl ?? 0.14;
+  let c1 = hand.fingers[1]?.baseCurl ?? 0.19;
+  let c2 = hand.fingers[2]?.baseCurl ?? 0.24;
+  let c3 = hand.fingers[3]?.baseCurl ?? 0.3;
+  let dMult = 0.9;
+  let tRotX = hand.thumb.restRotX;
+  let tRotY = hand.thumb.restRotY;
+  let tCurl = 0.18;
+  let tDist = 0.22;
+
+  if (style === 'wave') {
+    wristX = -0.08 + sway * 0.16;
+    wristZ = s * -0.14;
+    c0 = 0.05;
+    c1 = 0.07;
+    c2 = 0.09;
+    c3 = 0.12;
+    dMult = 0.55;
+    tRotX = 0.34;
+    tCurl = 0.08;
+    tDist = 0.1;
+  } else if (style === 'oneHand') {
+    wristX = -0.1 + sway * 0.08;
+    wristY = s * -0.06;
+    wristZ = s * -0.06;
+    c0 = 1.06;
+    c1 = 1.14;
+    c2 = 1.18;
+    c3 = 1.22;
+    dMult = 1.06;
+    tRotX = 0.24;
+    tRotY = s * 0.48;
+    tCurl = 0.74;
+    tDist = 0.58;
+  } else if (style === 'pistol') {
+    wristX = -0.04 + sway * 0.14;
+    wristY = s * -0.02;
+    wristZ = s * -0.04;
+    c0 = 0.54 + triggerPull * 0.46;
+    c1 = 1.12;
+    c2 = 1.18;
+    c3 = 1.22;
+    dMult = 1.05;
+    tRotX = 0.28;
+    tRotY = s * 0.42;
+    tCurl = 0.58;
+    tDist = 0.36;
+  } else if (style === 'twoHandRifle') {
+    wristX = -0.04 + sway * 0.1;
+    wristY = s * -0.02;
+    wristZ = s * -0.03;
+    c0 = 0.5 + triggerPull * 0.48;
+    c1 = 1.1;
+    c2 = 1.16;
+    c3 = 1.2;
+    dMult = 1.05;
+    tRotX = 0.26;
+    tRotY = s * 0.44;
+    tCurl = 0.64;
+    tDist = 0.44;
+  } else if (style === 'twoHandSupport') {
+    // Support hand cradling rifle handguard or hoe shaft cleanly from beneath/side
+    wristX = 0.14 + sway * 0.06;
+    wristY = s * 0.08;
+    wristZ = s * -0.24;
+    c0 = 0.88;
+    c1 = 0.96;
+    c2 = 1.02;
+    c3 = 1.08;
+    dMult = 0.98;
+    tRotX = 0.22;
+    tRotY = s * 0.32;
+    tCurl = 0.56;
+    tDist = 0.38;
+  } else if (style === 'twoHandTool') {
+    wristX = -0.12 + sway * 0.08;
+    wristY = s * -0.05;
+    wristZ = s * -0.08;
+    c0 = 1.1;
+    c1 = 1.16;
+    c2 = 1.2;
+    c3 = 1.24;
+    dMult = 1.08;
+    tRotX = 0.2;
+    tRotY = s * 0.52;
+    tCurl = 0.8;
+    tDist = 0.64;
+  } else if (style === 'handlebar') {
+    wristX = -0.18;
+    wristY = s * -0.1;
+    wristZ = s * -0.22;
+    c0 = 1.02;
+    c1 = 1.06;
+    c2 = 1.1;
+    c3 = 1.14;
+    dMult = 1.02;
+    tRotX = 0.26;
+    tRotY = s * 0.46;
+    tCurl = 0.68;
+    tDist = 0.52;
+  } else if (style === 'remote') {
+    wristX = -0.08;
+    wristY = s * -0.12;
+    wristZ = s * -0.18;
+    c0 = 0.48 + triggerPull * 0.25;
+    c1 = 0.96;
+    c2 = 1.04;
+    c3 = 1.1;
+    dMult = 0.98;
+    tRotX = 0.14;
+    tRotY = s * 0.24;
+    tCurl = 0.38 + sway * 0.14;
+    tDist = 0.3;
+  } else if (style === 'punch') {
+    wristX = 0.0;
+    wristY = s * -0.06;
+    wristZ = s * -0.06;
+    c0 = 1.32;
+    c1 = 1.36;
+    c2 = 1.38;
+    c3 = 1.38;
+    dMult = 1.15;
+    tRotX = 0.18;
+    tRotY = s * 0.62;
+    tCurl = 0.92;
+    tDist = 0.84;
+  } else if (style === 'openReach') {
+    wristX = 0.18;
+    wristY = s * 0.18;
+    wristZ = s * -0.06;
+    c0 = 0.14;
+    c1 = 0.16;
+    c2 = 0.18;
+    c3 = 0.22;
+    dMult = 0.72;
+    tRotX = 0.38;
+    tRotY = s * 0.12;
+    tCurl = 0.16;
+    tDist = 0.18;
+  }
+
+  hand.wristGroup.rotation.x = THREE.MathUtils.lerp(hand.wristGroup.rotation.x, wristX, k);
+  hand.wristGroup.rotation.y = THREE.MathUtils.lerp(hand.wristGroup.rotation.y, wristY, k);
+  hand.wristGroup.rotation.z = THREE.MathUtils.lerp(hand.wristGroup.rotation.z, wristZ, k);
+
+  const curls = [c0, c1, c2, c3];
+  for (let i = 0; i < hand.fingers.length; i++) {
+    const f = hand.fingers[i];
+    const c = curls[i] ?? f.baseCurl;
+    const pTarget = s * -c;
+    const dTarget = s * -(c * dMult);
+    f.proximal.rotation.z = THREE.MathUtils.lerp(f.proximal.rotation.z, pTarget, k);
+    f.distal.rotation.z = THREE.MathUtils.lerp(f.distal.rotation.z, dTarget, k);
+  }
+
+  hand.thumb.base.rotation.x = THREE.MathUtils.lerp(hand.thumb.base.rotation.x, tRotX, k);
+  hand.thumb.base.rotation.y = THREE.MathUtils.lerp(hand.thumb.base.rotation.y, tRotY, k);
+  hand.thumb.base.rotation.z = THREE.MathUtils.lerp(hand.thumb.base.rotation.z, s * -tCurl, k);
+  hand.thumb.distal.rotation.z = THREE.MathUtils.lerp(hand.thumb.distal.rotation.z, s * -tDist, k);
+}
+
+const _ikShoulderPos = new THREE.Vector3();
+const _ikU0Hat = new THREE.Vector3();
+const _ikP0Hat = new THREE.Vector3();
+const _ikDelta = new THREE.Vector3();
+const _ikDir = new THREE.Vector3();
+const _ikPole = new THREE.Vector3();
+const _ikPerp = new THREE.Vector3();
+const _ikElbowDir = new THREE.Vector3();
+const _ikElbowPos = new THREE.Vector3();
+const _ikForearmDir = new THREE.Vector3();
+const _ikCurX = new THREE.Vector3();
+const _ikDesiredX = new THREE.Vector3();
+const _ikCross = new THREE.Vector3();
+const _ikQAlign = new THREE.Quaternion();
+const _ikQTwist = new THREE.Quaternion();
+const _ikQShoulder = new THREE.Quaternion();
+const _ikQElbow = new THREE.Quaternion();
+const _ikEulerS = new THREE.Euler(0, 0, 0, 'XYZ');
+const _ikEulerE = new THREE.Euler(0, 0, 0, 'XYZ');
+const _ikLocalX = new THREE.Vector3(1, 0, 0);
+
+/**
+ * Analytic 2-bone arm IK solver operating strictly in `spineGroup` local space.
+ * Aligns `hand.palmAnchor` (or wrist fallback) onto `targetInSpine` with natural downward/outward elbow pole.
+ */
+export function solveTwoBoneArmIK(opts: {
+  shoulderGroup: THREE.Group;
+  elbowGroup: THREE.Group;
+  hand?: HandRig;
+  side: 1 | -1;
+  targetInSpine: THREE.Vector3;
+  dt: number;
+  blend?: number;
+}): void {
+  const { shoulderGroup, elbowGroup, hand, side, targetInSpine, dt, blend = 1 } = opts;
+  if (blend <= 0.001) return;
+
+  _ikShoulderPos.copy(shoulderGroup.position);
+  _ikU0Hat.copy(elbowGroup.position);
+  const upperLen = _ikU0Hat.length();
+  if (upperLen < 0.05) return;
+  _ikU0Hat.divideScalar(upperLen);
+
+  if (hand) {
+    // Compute rest palm offset in elbow local space
+    _ikP0Hat.copy(hand.palmAnchor.position).multiplyScalar(hand.wristGroup.scale.x || 1);
+    _ikP0Hat.applyAxisAngle(_ikLocalX, 0);
+    // Apply wrist rest Y rotation
+    const wy = hand.wristGroup.rotation.y;
+    const cw = Math.cos(wy);
+    const sw = Math.sin(wy);
+    const px = _ikP0Hat.x * cw + _ikP0Hat.z * sw;
+    const pz = -_ikP0Hat.x * sw + _ikP0Hat.z * cw;
+    _ikP0Hat.set(px, _ikP0Hat.y, pz).add(hand.wristGroup.position);
+  } else {
+    _ikP0Hat.set(0, -upperLen * 0.9, 0.01);
+  }
+  const lowerLen = _ikP0Hat.length();
+  if (lowerLen < 0.05) return;
+  _ikP0Hat.divideScalar(lowerLen);
+
+  _ikDelta.copy(targetInSpine).sub(_ikShoulderPos);
+  const rawDist = _ikDelta.length();
+  if (rawDist < 0.05) return;
+  const minReach = Math.abs(upperLen - lowerLen) + 0.04;
+  const maxReach = (upperLen + lowerLen) * 0.985;
+  const dist = THREE.MathUtils.clamp(rawDist, minReach, maxReach);
+  _ikDir.copy(_ikDelta).divideScalar(rawDist);
+
+  const cosAlpha = THREE.MathUtils.clamp(
+    (upperLen * upperLen + dist * dist - lowerLen * lowerLen) / (2 * upperLen * dist),
+    -1,
+    1,
+  );
+  const alpha = Math.acos(cosAlpha);
+
+  // Natural anatomical elbow pole: downward, slightly outward, and slightly backward
+  _ikPole.set(side * 0.42, -0.84, -0.34).normalize();
+  _ikPerp.copy(_ikPole).addScaledVector(_ikDir, -_ikPole.dot(_ikDir));
+  if (_ikPerp.lengthSq() < 1e-5) {
+    _ikPerp.set(side, -0.2, 0);
+  }
+  _ikPerp.normalize();
+
+  _ikElbowDir
+    .copy(_ikDir)
+    .multiplyScalar(Math.cos(alpha))
+    .addScaledVector(_ikPerp, Math.sin(alpha))
+    .normalize();
+  _ikElbowPos.copy(_ikShoulderPos).addScaledVector(_ikElbowDir, upperLen);
+  _ikForearmDir.copy(_ikDir).multiplyScalar(dist).add(_ikShoulderPos).sub(_ikElbowPos).normalize();
+
+  _ikQAlign.setFromUnitVectors(_ikU0Hat, _ikElbowDir);
+  _ikCurX.copy(_ikLocalX).applyQuaternion(_ikQAlign);
+  _ikCurX.addScaledVector(_ikElbowDir, -_ikCurX.dot(_ikElbowDir));
+  if (_ikCurX.lengthSq() > 1e-5) _ikCurX.normalize();
+
+  _ikDesiredX.copy(_ikForearmDir).cross(_ikElbowDir);
+  if (_ikDesiredX.lengthSq() > 1e-5) {
+    _ikDesiredX.normalize();
+    const cosT = THREE.MathUtils.clamp(_ikCurX.dot(_ikDesiredX), -1, 1);
+    _ikCross.copy(_ikCurX).cross(_ikDesiredX);
+    const sinT = _ikCross.dot(_ikElbowDir);
+    const twist = Math.atan2(sinT, cosT);
+    _ikQTwist.setFromAxisAngle(_ikElbowDir, twist);
+    _ikQShoulder.multiplyQuaternions(_ikQTwist, _ikQAlign);
+  } else {
+    _ikQShoulder.copy(_ikQAlign);
+  }
+
+  // Transform desired forearm direction into shoulder-local space to solve elbow joint cleanly
+  _ikForearmDir.applyQuaternion(_ikQAlign.copy(_ikQShoulder).invert()).normalize();
+  _ikQElbow.setFromUnitVectors(_ikP0Hat, _ikForearmDir);
+
+  _ikEulerS.setFromQuaternion(_ikQShoulder, 'XYZ');
+  _ikEulerE.setFromQuaternion(_ikQElbow, 'XYZ');
+
+  const k = blend * (1 - Math.exp(-22 * Math.min(dt, 0.05)));
+  shoulderGroup.rotation.x = THREE.MathUtils.lerp(shoulderGroup.rotation.x, _ikEulerS.x, k);
+  shoulderGroup.rotation.y = THREE.MathUtils.lerp(shoulderGroup.rotation.y, _ikEulerS.y, k);
+  shoulderGroup.rotation.z = THREE.MathUtils.lerp(shoulderGroup.rotation.z, _ikEulerS.z, k);
+  elbowGroup.rotation.x = THREE.MathUtils.lerp(elbowGroup.rotation.x, _ikEulerE.x, k);
+  elbowGroup.rotation.y = THREE.MathUtils.lerp(elbowGroup.rotation.y, _ikEulerE.y, k);
+  elbowGroup.rotation.z = THREE.MathUtils.lerp(elbowGroup.rotation.z, _ikEulerE.z, k);
 }
 
 export function createSneakerSoleShape(halfW = 0.095, heelZ = -0.16, toeZ = 0.27): THREE.Shape {
