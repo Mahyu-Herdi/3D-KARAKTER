@@ -3,24 +3,42 @@ import {
   ArrowDown,
   ArrowDownToLine,
   ArrowUp,
+  ArrowUpDown,
   ArrowUpFromLine,
+  Axe,
+  Binoculars,
   Cog,
   Crosshair,
+  Disc3,
   DoorClosed,
   DoorOpen,
   Droplets,
+  EyeOff,
+  Fish,
+  Footprints,
+  Hammer,
   HandFist,
   HandGrab,
   LogIn,
   LogOut,
+  Minus,
   MoveDown,
+  Plus,
+  RotateCw,
+  Scissors,
+  Send,
   Sprout,
+  TriangleAlert,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import type {
   ExploreDoorPrompt,
+  ExploreFishingStatus,
+  ExploreLadderStatus,
   ExplorePropId,
   ExploreStance,
+  ExploreStuntId,
   ExploreVehicleId,
   ExploreVehiclePrompt,
 } from '../scene/types';
@@ -33,9 +51,12 @@ interface ExploreHudProps {
   backpedal: boolean;
   toolPressed: boolean;
   machineWorking: boolean;
+  activeStunt: ExploreStuntId;
   dockCollapsed: boolean;
   doorPrompt: ExploreDoorPrompt | null;
   vehiclePrompt: ExploreVehiclePrompt | null;
+  fishingStatus: ExploreFishingStatus | null;
+  ladderStatus: ExploreLadderStatus | null;
   onAnalogChange: (x: number, z: number) => void;
   onVerticalChange: (v: number) => void;
   onJump: () => void;
@@ -45,16 +66,23 @@ interface ExploreHudProps {
   onBackpedalChange: (active: boolean) => void;
   onToolPressedChange: (pressed: boolean) => void;
   onToggleMachineWork: () => void;
+  onTriggerStunt: (stunt: Exclude<ExploreStuntId, 'none'>) => void;
   onDismount: () => void;
   onMountNearest: () => void;
   onToggleDoor: () => void;
+  onToggleLadderPlace: () => void;
+  onAdjustLadderHeight: (deltaM: number) => void;
 }
 
 const MAX_STICK_RADIUS = 44;
 const ADAPTIVE_ORIGIN_CLAMP = 22;
 const DEADZONE = 0.08;
 
-function getFootPropActionLabel(prop: ExplorePropId): string | null {
+function getFootPropActionLabel(
+  prop: ExplorePropId,
+  fishingStatus: ExploreFishingStatus | null,
+  ladderStatus: ExploreLadderStatus | null,
+): string | null {
   switch (prop) {
     case 'cangkul':
       return 'Cangkul';
@@ -74,8 +102,32 @@ function getFootPropActionLabel(prop: ExplorePropId): string | null {
       return 'Tebas';
     case 'tombak':
       return 'Tusuk';
+    case 'kapak':
+      return 'Tebang';
+    case 'palu':
+      return 'Pukul';
+    case 'obeng':
+      return 'Putar';
+    case 'bor':
+      return 'Bor';
+    case 'teropong':
+      return 'Teropong';
+    case 'gergaji':
+      return 'Gergaji';
+    case 'lem':
+      return 'Oles';
+    case 'lakban':
+      return 'Rekat';
+    case 'pancing':
+      if (fishingStatus?.phase === 'biting') return 'Tarik Ikan';
+      if (fishingStatus?.phase === 'waiting') return 'Tarik';
+      return 'Lempar';
+    case 'tangga':
+      if (ladderStatus?.climbing) return 'Lepas';
+      return ladderStatus?.placed ? 'Lipat' : 'Pasang';
     case 'none':
     case 'caping':
+    case 'tas_camping':
       return 'Pukul';
     default:
       return null;
@@ -105,9 +157,12 @@ export function ExploreHud({
   backpedal,
   toolPressed,
   machineWorking,
+  activeStunt,
   dockCollapsed,
   doorPrompt,
   vehiclePrompt,
+  fishingStatus,
+  ladderStatus,
   onAnalogChange,
   onVerticalChange,
   onJump,
@@ -117,9 +172,12 @@ export function ExploreHud({
   onBackpedalChange,
   onToolPressedChange,
   onToggleMachineWork,
+  onTriggerStunt,
   onDismount,
   onMountNearest,
   onToggleDoor,
+  onToggleLadderPlace,
+  onAdjustLadderHeight,
 }: ExploreHudProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
@@ -132,7 +190,7 @@ export function ExploreHud({
 
   const isFoot = vehicle === 'foot';
   const isFlying = vehicle === 'roket' || vehicle === 'ufo' || vehicle === 'drone';
-  const footActionLabel = isFoot ? getFootPropActionLabel(prop) : null;
+  const footActionLabel = isFoot ? getFootPropActionLabel(prop, fishingStatus, ladderStatus) : null;
   const machineWorkLabel = !isFoot ? getMachineWorkLabel(vehicle) : null;
 
   const updateStickFromPointer = (clientX: number, clientY: number) => {
@@ -258,8 +316,72 @@ export function ExploreHud({
 
       {/* Right Side: Contextual Action Cluster */}
       <div className="pointer-events-auto flex flex-col items-end gap-2">
-        {/* Proximity Prompts */}
+        {/* Proximity & Gear Status Prompts */}
         <div className="flex flex-col items-end gap-1.5">
+          {isFoot && fishingStatus && (
+            <div
+              role="status"
+              className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-md ${
+                fishingStatus.phase === 'biting'
+                  ? 'border-emerald-300 bg-emerald-700 text-white'
+                  : 'border-sky-400/35 bg-slate-900/90 text-sky-100'
+              }`}
+            >
+              <Fish className="h-4 w-4 shrink-0 text-sky-300" strokeWidth={2.1} />
+              <div className="flex flex-col items-end leading-tight">
+                <span>
+                  {fishingStatus.phase === 'biting'
+                    ? 'Ikan menyambar! Tekan Tarik'
+                    : fishingStatus.phase === 'waiting'
+                      ? 'Menunggu umpan disambar...'
+                      : fishingStatus.phase === 'casting'
+                        ? 'Melempar kail...'
+                        : fishingStatus.phase === 'reeling'
+                          ? 'Menggulung ikan ke timba...'
+                          : fishingStatus.nearWater
+                            ? 'Siap memancing di tepi air'
+                            : 'Dekati sungai atau telaga'}
+                </span>
+                <span className="text-[10px] font-medium text-sky-200/85">
+                  Timba: {fishingStatus.fishCount} ikan
+                  {fishingStatus.lastCatchName ? ` · Terakhir: ${fishingStatus.lastCatchName}` : ''}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {isFoot && ladderStatus && (
+            <div className="flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-slate-900/90 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-md">
+              <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-amber-300" strokeWidth={2.1} />
+              <span className="max-w-[9.5rem] truncate text-[11px]">
+                {ladderStatus.targetLabel ?? 'Tangga'} ({ladderStatus.heightM.toFixed(1)}m)
+              </span>
+              <button
+                type="button"
+                onClick={() => onAdjustLadderHeight(-0.5)}
+                aria-label="Pendekkan tangga"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white/15 text-white hover:bg-white/25"
+              >
+                <Minus className="h-3 w-3" strokeWidth={2.2} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onAdjustLadderHeight(0.5)}
+                aria-label="Panjangkan tangga"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white/15 text-white hover:bg-white/25"
+              >
+                <Plus className="h-3 w-3" strokeWidth={2.2} />
+              </button>
+              <button
+                type="button"
+                onClick={onToggleLadderPlace}
+                className="ml-0.5 rounded-md bg-amber-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-500"
+              >
+                {ladderStatus.climbing ? 'Lepas' : ladderStatus.placed ? 'Lipat' : 'Pasang'}
+              </button>
+            </div>
+          )}
+
           {doorPrompt && (
             <button
               type="button"
@@ -318,12 +440,26 @@ export function ExploreHud({
                     <Droplets className="h-5 w-5" strokeWidth={2.2} />
                   ) : prop === 'cangkul' || prop === 'sabit' ? (
                     <Sprout className="h-5 w-5" strokeWidth={2.2} />
-                  ) : prop === 'none' || prop === 'caping' ? (
+                  ) : prop === 'kapak' ? (
+                    <Axe className="h-5 w-5" strokeWidth={2.2} />
+                  ) : prop === 'palu' ? (
+                    <Hammer className="h-5 w-5" strokeWidth={2.2} />
+                  ) : prop === 'obeng' || prop === 'bor' || prop === 'lem' || prop === 'lakban' ? (
+                    <Wrench className="h-5 w-5" strokeWidth={2.2} />
+                  ) : prop === 'gergaji' ? (
+                    <Scissors className="h-5 w-5" strokeWidth={2.2} />
+                  ) : prop === 'teropong' ? (
+                    <Binoculars className="h-5 w-5" strokeWidth={2.2} />
+                  ) : prop === 'pancing' ? (
+                    <Fish className="h-5 w-5" strokeWidth={2.2} />
+                  ) : prop === 'tangga' ? (
+                    <ArrowUpDown className="h-5 w-5" strokeWidth={2.2} />
+                  ) : prop === 'none' || prop === 'caping' || prop === 'tas_camping' ? (
                     <HandFist className="h-5 w-5" strokeWidth={2.2} />
                   ) : (
                     <Crosshair className="h-5 w-5" strokeWidth={2.2} />
                   )}
-                  <span className="text-[11px] font-semibold">{footActionLabel}</span>
+                  <span className="text-[11px] font-semibold leading-none">{footActionLabel}</span>
                 </button>
               )}
 
@@ -418,6 +554,92 @@ export function ExploreHud({
               >
                 <MoveDown className="h-4 w-4" strokeWidth={2.1} />
                 <span>Mundur</span>
+              </button>
+            </div>
+
+            {/* Ekspresi & Gerak Manusiawi */}
+            <div
+              role="group"
+              aria-label="Aksi akrobatik dan ekspresi gerak"
+              className="grid grid-cols-3 gap-1.5"
+            >
+              <button
+                type="button"
+                onClick={() => onTriggerStunt('salto')}
+                aria-pressed={activeStunt === 'salto'}
+                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                  activeStunt === 'salto'
+                    ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white'
+                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                <RotateCw className="h-3.5 w-3.5" strokeWidth={2.1} />
+                <span>Salto</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onTriggerStunt('lempar')}
+                aria-pressed={activeStunt === 'lempar'}
+                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                  activeStunt === 'lempar'
+                    ? 'border-[#d96b43] bg-[#d96b43] text-white'
+                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                <Send className="h-3.5 w-3.5" strokeWidth={2.1} />
+                <span>Lempar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onTriggerStunt('kepeleset')}
+                aria-pressed={activeStunt === 'kepeleset'}
+                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                  activeStunt === 'kepeleset'
+                    ? 'border-[#b45309] bg-[#b45309] text-white'
+                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                <Footprints className="h-3.5 w-3.5" strokeWidth={2.1} />
+                <span>Kepeleset</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onTriggerStunt('jatuh_sakit')}
+                aria-pressed={activeStunt === 'jatuh_sakit'}
+                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                  activeStunt === 'jatuh_sakit'
+                    ? 'border-[#b91c1c] bg-[#b91c1c] text-white'
+                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                <TriangleAlert className="h-3.5 w-3.5" strokeWidth={2.1} />
+                <span>Jatuh</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onTriggerStunt('sembunyi')}
+                aria-pressed={activeStunt === 'sembunyi'}
+                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                  activeStunt === 'sembunyi'
+                    ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white'
+                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                <EyeOff className="h-3.5 w-3.5" strokeWidth={2.1} />
+                <span>Sembunyi</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onTriggerStunt('breakdance')}
+                aria-pressed={activeStunt === 'breakdance'}
+                className={`flex h-11 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-semibold shadow-sm transition-colors ${
+                  activeStunt === 'breakdance'
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                    : 'border-slate-900/15 bg-white text-slate-800 dark:border-white/20 dark:bg-[#1c222c] dark:text-slate-100'
+                }`}
+              >
+                <Disc3 className={`h-3.5 w-3.5 ${activeStunt === 'breakdance' ? 'animate-spin' : ''}`} strokeWidth={2.1} />
+                <span>Breakdance</span>
               </button>
             </div>
           </div>

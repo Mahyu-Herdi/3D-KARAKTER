@@ -18,12 +18,25 @@ import { buildDuckFlock, buildFlyingBirdFlock } from './lokasiWildlife';
 import { buildDiverseFauna, buildMixedFlora } from './lokasiFloraFauna';
 import { buildKebunTanaman } from './kebunTanaman';
 import { buildRumahBesar } from './rumahBesar';
+import { buildRiverFishSystem } from './riverFish';
 import {
   MAIN_RIVER_ANCHORS,
   NORTH_FORK_ANCHORS,
+  clearDynamicStudioColliders,
   getRiverSignedDist,
   isNearRiverOrWaterfall,
+  registerBoxColliders,
+  registerBundBar,
+  registerCircleColliders,
+  registerClimbableTargets,
+  registerRockSurfaces,
+  registerSawahPlots,
+  registerSolidSurfaces,
+  registerSteppingStones,
+  registerWaterRibbon,
   setStudioTerrainSampler,
+  type CircleCollider,
+  type RockSurfaceSpec,
 } from './studioCollision';
 
 /**
@@ -47,6 +60,7 @@ export function buildUnifiedLokasiStudio(
   trackTex: <T extends THREE.Texture>(t: T) => T,
   isSoftwareGl = false,
 ): BuiltLokasiScene {
+  clearDynamicStudioColliders();
   const root = new THREE.Group();
   root.name = 'LokasiStudioTerpadu';
 
@@ -191,6 +205,7 @@ export function buildUnifiedLokasiStudio(
     const crestGeo = trackGeo(new THREE.ExtrudeGeometry(crestShape, { depth: len, bevelEnabled: false }));
     crestGeo.center();
     addM(root, crestGeo, m.grassField, x, 0.165, z, 0, rotY, 0, false, true);
+    registerBundBar(x, z, len, rotY);
   };
 
   // Structured Expansive Terraced Rice Plots (Petak-petak Sawah Luas):
@@ -231,6 +246,7 @@ export function buildUnifiedLokasiStudio(
     const waterMat = p.isGold ? m.paddyWaterGold : m.paddyWaterDay;
     addM(root, trackGeo(new THREE.PlaneGeometry(w - 0.35, d - 0.35)), waterMat, cx, -0.07, cz, -Math.PI / 2, 0, 0, false, true);
   });
+  registerSawahPlots(sawahPlots);
 
   // Raised tanggul dikes strictly outlining and structuring all expansive rice plots:
   // Major East-West Terrace Dividers (leaving clean openings for the north irrigation canal!)
@@ -326,6 +342,7 @@ export function buildUnifiedLokasiStudio(
     const st = addM(root, trackGeo(new THREE.CylinderGeometry(0.42, 0.48, 0.16, 12)), m.cobblePath, wx, 0.08, wz, 0, wi * 0.22, 0, true, true);
     st.scale.set(1.15, 1, 0.78);
   });
+  registerSteppingStones(saungWalk.map(([wx, wz]) => ({ x: wx, z: wz, r: 0.5 })));
 
   // Clean east raised mud approach + rustic bamboo plank footbridge over drainage channel into Rumah Desa
   const bridgeGroup = new THREE.Group();
@@ -367,12 +384,17 @@ export function buildUnifiedLokasiStudio(
     new THREE.Vector3(2.45, 0.96, -0.68),
   ]);
   addM(bridgeGroup, trackGeo(new THREE.TubeGeometry(topHandrail, 16, 0.042, 10, false)), m.bambooPole);
+  registerBoxColliders([{ minX: 1.4, maxX: 6.4, minZ: 2.08, maxZ: 2.26 }]);
 
   // Neat stepping stone line leading from bridge end right onto the village yard path
-  [7.4, 8.5, 9.6, 10.7, 11.8, 12.68].forEach((sx, si) => {
+  const eastBridgeStones = [7.4, 8.5, 9.6, 10.7, 11.8, 12.68];
+  eastBridgeStones.forEach((sx, si) => {
     const stone = addM(root, trackGeo(new THREE.CylinderGeometry(0.42, 0.46, 0.05, 12)), m.cobblePath, sx, 0.01, 2.85 + (si % 2 === 0 ? 0.06 : -0.06), 0, si * 0.18, 0, false, true);
     stone.scale.set(1.12, 1, 0.78);
   });
+  registerSteppingStones(
+    eastBridgeStones.map((sx, si) => ({ x: sx, z: 2.85 + (si % 2 === 0 ? 0.06 : -0.06), r: 0.48 })),
+  );
 
   // Bamboo irrigation spout on right side of pematang
   const pipeCurve = new THREE.CatmullRomCurve3([
@@ -451,6 +473,7 @@ export function buildUnifiedLokasiStudio(
     watGeo.setIndex(watIdx);
     watGeo.computeVertexNormals();
     addM(root, trackGeo(watGeo), m.pondWater, 0, 0, 0, 0, 0, 0, false, true);
+    registerWaterRibbon(pts, halfWidth, segs);
   };
 
   // Helper for stone culvert cheek walls + wooden foot-plank crossing over canal gaps in tanggul
@@ -461,6 +484,15 @@ export function buildUnifiedLokasiStudio(
     for (let k = -2; k <= 2; k++) {
       addM(root, trackGeo(new THREE.BoxGeometry(spanW + 0.35, 0.08, 0.2)), m.woodDark, cx, 0.14, cz + k * 0.23, 0, 0, 0, true, true);
     }
+    registerSolidSurfaces([
+      {
+        minX: cx - (spanW + 0.35) * 0.5,
+        maxX: cx + (spanW + 0.35) * 0.5,
+        minZ: cz - 0.62,
+        maxZ: cz + 0.62,
+        topY: 0.18,
+      },
+    ]);
   };
 
   // 1) Bridge Drainage Ditch running right UNDER bamboo bridge (x = 3.9, z = 2.85)
@@ -521,6 +553,10 @@ export function buildUnifiedLokasiStudio(
   ([-1.25, 1.25] as const).forEach((ox) => {
     addM(root, trackGeo(new THREE.CylinderGeometry(0.085, 0.1, 1.45, 8)), m.woodDark, -3.2 + ox, 0.52, -61.2, 0, 0, 0, true, true);
   });
+  registerCircleColliders([
+    { x: -3.2 - 1.25, z: -61.2, r: 0.18 },
+    { x: -3.2 + 1.25, z: -61.2, r: 0.18 },
+  ]);
   addM(root, trackGeo(new THREE.BoxGeometry(2.75, 0.24, 0.12)), m.woodFurniture, -3.2, 0.95, -61.2, 0, 0, 0, true, true);
   addM(root, trackGeo(new THREE.BoxGeometry(2.5, 0.34, 0.08)), m.woodDark, -3.2, 0.28, -61.2, 0, 0, 0, true, true);
 
@@ -933,6 +969,9 @@ export function buildUnifiedLokasiStudio(
     poolStacks.forEach(([geo, mat, rx, ry, rz, sx, sy, sz, px, py, pz]) => {
       addCliffRock(geo, mat, rx, ry, rz, sx, sy, sz, px, py, pz);
     });
+    registerCircleColliders(
+      poolStacks.map(([, , rx, , rz, sx, , sz]) => ({ x: rx, z: rz, r: Math.max(sx, sz) * 0.55 })),
+    );
   }
 
   // B) Meandering River Circling Entire Village (Main Loop + North Fork + Natural Shore Rocks)
@@ -1070,6 +1109,18 @@ export function buildUnifiedLokasiStudio(
     imRiverRocks.instanceMatrix.needsUpdate = true;
     imRiverRocks.computeBoundingSphere();
     root.add(imRiverRocks);
+
+    const solidRocks: CircleCollider[] = [];
+    const stepRocks: RockSurfaceSpec[] = [];
+    rockPlacements.forEach(([rx, rz, sc, , , baseY]) => {
+      if (sc >= 1.08) {
+        solidRocks.push({ x: rx, z: rz, r: 0.44 * sc });
+      } else {
+        stepRocks.push({ x: rx, z: rz, r: 0.52 * sc, topY: baseY + 0.22 * sc });
+      }
+    });
+    registerCircleColliders(solidRocks);
+    registerRockSurfaces(stepRocks);
   }
 
   // -------------------------------------------------------------------------
@@ -1107,6 +1158,17 @@ export function buildUnifiedLokasiStudio(
     st.scale.set(1.15, 0.52, 1.15);
     addM(saungZone, trackGeo(new THREE.CylinderGeometry(0.095, 0.115, 3.05, 14)), m.woodAged, px, 1.54, pz);
   });
+  {
+    const cosS = Math.cos(0.32);
+    const sinS = Math.sin(0.32);
+    registerCircleColliders(
+      postPositions.map(([px, pz]) => ({
+        x: -8.4 + px * cosS + pz * sinS,
+        z: -1.2 - px * sinS + pz * cosS,
+        r: 0.16,
+      })),
+    );
+  }
   ([-deckD * 0.44, deckD * 0.44] as const).forEach((pz) => {
     addM(saungZone, trackGeo(new THREE.CylinderGeometry(0.075, 0.075, deckW + 0.3, 12)), m.woodDark, 0, deckY - 0.1, pz, 0, 0, Math.PI / 2);
   });
@@ -1226,6 +1288,33 @@ export function buildUnifiedLokasiStudio(
   rumahBesar.group.position.set(17.8, 0, -2.5);
   root.add(rumahBesar.group);
 
+  registerClimbableTargets([
+    {
+      id: 'roof_rumah_besar',
+      kind: 'roof',
+      label: 'Atap Rumah Desa',
+      x: 17.8,
+      z: -1.65,
+      topY: 7.06,
+      radius: 7.4,
+      landX: 17.8,
+      landZ: -1.65,
+      landY: 7.06,
+    },
+    {
+      id: 'roof_saung',
+      kind: 'roof',
+      label: 'Atap Saung Sawah',
+      x: -8.4,
+      z: -1.2,
+      topY: 5.05,
+      radius: 2.8,
+      landX: -8.4,
+      landZ: -1.2,
+      landY: 5.05,
+    },
+  ]);
+
   // Neat stepping stone walkway curving smoothly from bridge end straight to the double front doors (21.3, 5.8)
   const yardWalkPts: Array<[number, number]> = [
     [13.4, 3.3], [14.5, 4.1], [15.5, 5.0], [16.5, 5.85], [17.7, 6.45],
@@ -1235,6 +1324,7 @@ export function buildUnifiedLokasiStudio(
     const st = addM(root, trackGeo(new THREE.CylinderGeometry(0.42, 0.48, 0.045, 12)), m.cobblePath, sx, 0.012, sz, 0, si * 0.25, 0, false, true);
     st.scale.set(1.12, 1, 0.78);
   });
+  registerSteppingStones(yardWalkPts.map(([sx, sz]) => ({ x: sx, z: sz, r: 0.48 })));
 
   // Low bamboo yard fence neatly framing the west edge of the front yard
   for (let i = 0; i < 3; i++) {
@@ -1339,6 +1429,10 @@ export function buildUnifiedLokasiStudio(
       const archY = 0.03 + Math.sin(((pz - 35.8) / 9.4) * Math.PI) * 0.68;
       addM(sBridge, trackGeo(new THREE.BoxGeometry(3.25, 0.08, 0.34)), m.woodFurniture, 21.2, archY, pz, 0, 0, 0, true, true);
     }
+    registerBoxColliders([
+      { minX: 21.2 - 1.75, maxX: 21.2 - 1.54, minZ: 35.8, maxZ: 45.2 },
+      { minX: 21.2 + 1.54, maxX: 21.2 + 1.75, minZ: 35.8, maxZ: 45.2 },
+    ]);
   }
 
   // Roadside Wooden Direction Signpost (x = 22.8, z = 10.5)
@@ -1346,6 +1440,7 @@ export function buildUnifiedLokasiStudio(
   signGroup.position.set(22.8, 0.0, 10.5);
   signGroup.rotation.y = -0.15;
   root.add(signGroup);
+  registerCircleColliders([{ x: 22.8, z: 10.5, r: 0.18 }]);
 
   const signPostGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.068, 2.3, 8));
   const signPost = new THREE.Mesh(signPostGeo, m.woodDark);
@@ -1439,9 +1534,14 @@ export function buildUnifiedLokasiStudio(
 
     // Right marker
     const gPostR = new THREE.Mesh(guidePostGeo, m.woodDark);
-    gPostR.position.set(22.75, gy + 0.45, gz + (gidx % 2 === 0 ? 0.8 : -0.8));
+    const rZ = gz + (gidx % 2 === 0 ? 0.8 : -0.8);
+    gPostR.position.set(22.75, gy + 0.45, rZ);
     gPostR.castShadow = true;
     root.add(gPostR);
+    registerCircleColliders([
+      { x: 19.65, z: gz, r: 0.14 },
+      { x: 22.75, z: rZ, r: 0.14 },
+    ]);
   });
 
   // -------------------------------------------------------------------------
@@ -1596,10 +1696,12 @@ export function buildUnifiedLokasiStudio(
 
   // --- Petak Persemaian Bibit Padi (Dedicated bright spring-green seedling nursery bed near Saung) ---
   addM(root, trackGeo(new THREE.BoxGeometry(5.6, 0.14, 3.8)), m.mudBank, -15.4, -0.05, 5.15, 0, 0, 0, true, true);
+  registerSolidSurfaces([{ minX: -18.2, maxX: -12.6, minZ: 3.25, maxZ: 7.05, topY: 0.02 }]);
   // Subtle low bamboo border stakes framing the seedling nursery
   ([-18.1, -12.7] as const).forEach((bx) => {
     ([3.35, 6.95] as const).forEach((bz) => {
       addM(root, trackGeo(new THREE.CylinderGeometry(0.03, 0.036, 0.38, 8)), m.bambooPole, bx, 0.14, bz);
+      registerCircleColliders([{ x: bx, z: bz, r: 0.1 }]);
     });
   });
   addM(root, trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 5.5, 8)), m.bambooPole, -15.4, 0.24, 3.35, 0, 0, Math.PI / 2);
@@ -1708,17 +1810,49 @@ export function buildUnifiedLokasiStudio(
   const palms: Array<{ crown: THREE.Group }> = [];
   const canopies: Array<{ canopy: THREE.Group; phase: number }> = [];
 
+  let palmIdx = 0;
+  let treeIdx = 0;
   const addPalm = (x: number, y: number, z: number, h: number, lx: number, lz: number) => {
     const p = buildCoconutPalm(m, trackGeo, h, lx, lz);
     p.group.position.set(x, y, z);
     root.add(p.group);
     palms.push(p);
+    registerCircleColliders([{ x, z, r: 0.26 }]);
+    registerClimbableTargets([
+      {
+        id: `palm_${palmIdx++}`,
+        kind: 'palm',
+        label: 'Puncak Pohon Kelapa',
+        x,
+        z,
+        topY: y + h + 0.12,
+        radius: 1.45,
+        landX: x + lx,
+        landZ: z + lz,
+        landY: y + h + 0.12,
+      },
+    ]);
   };
   const addTree = (x: number, y: number, z: number, sc: number, phase = 0) => {
     const t = buildTropicalTree(m, trackGeo, sc);
     t.group.position.set(x, y, z);
     root.add(t.group);
     canopies.push({ canopy: t.canopy, phase });
+    registerCircleColliders([{ x, z, r: 0.3 * sc }]);
+    registerClimbableTargets([
+      {
+        id: `trop_tree_${treeIdx++}`,
+        kind: 'tree',
+        label: 'Puncak Pohon Tropis',
+        x,
+        z,
+        topY: y + 4.55 * sc,
+        radius: 2.1 * sc,
+        landX: x,
+        landZ: z,
+        landY: y + 4.55 * sc,
+      },
+    ]);
   };
 
   // Framing Saung & West Paddies (balanced for 9:16 vertical Reels)
@@ -1835,6 +1969,25 @@ export function buildUnifiedLokasiStudio(
     im.computeBoundingSphere();
     root.add(im);
   });
+  registerCircleColliders(cemaraPlacements.map(([x, z, sc]) => ({ x, z, r: 0.24 * sc })));
+  registerClimbableTargets(
+    cemaraPlacements.map(([x, z, sc], idx) => {
+      const baseY = getTerrainOrHillY(x, z) - 0.16;
+      const topY = baseY + 5.6 * sc * (1.0 + (idx % 4) * 0.08);
+      return {
+        id: `cemara_${idx}`,
+        kind: 'tree' as const,
+        label: 'Puncak Pohon Cemara',
+        x,
+        z,
+        topY,
+        radius: 1.45 * sc,
+        landX: x,
+        landZ: z,
+        landY: topY,
+      };
+    }),
+  );
 
   // Mixed broadleaf trees, wide acacia/beringin, blossom trees, bamboo groves, shrubs & wildflowers
   const mixedFlora = buildMixedFlora(root, m, getTerrainOrHillY, trackGeo, trackMat);
@@ -2035,8 +2188,12 @@ export function buildUnifiedLokasiStudio(
     trackMat,
   );
 
+  // Live 3D river, waterfall plunge pool & Telaga fish schools (catchable!)
+  const fishSystem = buildRiverFishSystem(root);
+
   return {
     root,
+    fishSystem,
     setRoofOpen: (open) => {
       rumahBesar.setRoofOpen(open);
     },
@@ -2071,23 +2228,33 @@ export function buildUnifiedLokasiStudio(
       rumahBesar.setAtmosphere(wSiang, wSore, wMalam);
     },
     animate: (dt, elapsed) => {
+      const wind = m.getWindState();
+      const gustAmp = 0.55 + wind.gust * 0.65;
       palms.forEach((p, idx) => {
-        p.crown.rotation.z = Math.sin(elapsed * 0.88 + idx * 1.15) * 0.042;
-        p.crown.rotation.x = Math.cos(elapsed * 0.72 + idx) * 0.022;
+        const localWave = Math.sin(elapsed * 1.15 + idx * 1.15) * 0.65 + wind.wave * 0.35;
+        const lean = (0.28 + localWave * 0.72) * gustAmp;
+        p.crown.rotation.z = -wind.dirX * 0.048 * lean;
+        p.crown.rotation.x = wind.dirZ * 0.048 * lean + Math.cos(elapsed * 0.85 + idx) * 0.014;
       });
       canopies.forEach((c) => {
-        c.canopy.rotation.z = Math.sin(elapsed * 0.62 + c.phase) * 0.018;
+        const localWave = Math.sin(elapsed * 0.92 + c.phase) * 0.6 + wind.wave * 0.4;
+        const lean = (0.24 + localWave * 0.76) * gustAmp;
+        c.canopy.rotation.z = -wind.dirX * 0.024 * lean;
+        c.canopy.rotation.x = wind.dirZ * 0.022 * lean;
       });
-      saungLantern.rotation.z = Math.sin(elapsed * 1.65) * 0.065;
+      const lanternSwing = (0.22 + Math.sin(elapsed * 1.75) * 0.78) * gustAmp;
+      saungLantern.rotation.z = -wind.dirX * 0.072 * lanternSwing;
+      saungLantern.rotation.x = wind.dirZ * 0.064 * lanternSwing;
       rumahBesar.animate(dt, elapsed);
       motes.forEach((mt) => {
-        mt.sprite.position.x = mt.bx + Math.sin(elapsed * mt.speed + mt.phase) * 0.75;
+        mt.sprite.position.x = mt.bx + Math.sin(elapsed * mt.speed + mt.phase) * 0.75 + wind.dirX * wind.gust * 0.25;
         mt.sprite.position.y = mt.by + Math.cos(elapsed * mt.speed * 0.8 + mt.phase) * 0.35;
       });
-      // Drift volumetric ground mist & waterfall spray mist gently
+      // Drift volumetric ground mist gently along global wind direction
       mistLayers.forEach((ml) => {
-        ml.mesh.position.x = ml.bx + Math.sin(elapsed * 0.08 + ml.phase) * ml.drift;
-        ml.mesh.position.z = ml.bz + Math.cos(elapsed * 0.06 + ml.phase) * ml.drift * 0.6;
+        const driftWave = Math.sin(elapsed * 0.11 + ml.phase) * 0.55 + 0.45 * wind.wave;
+        ml.mesh.position.x = ml.bx + wind.dirX * ml.drift * (0.4 + driftWave * 0.8) + Math.sin(elapsed * 0.07 + ml.phase) * 0.45;
+        ml.mesh.position.z = ml.bz + wind.dirZ * ml.drift * (0.4 + driftWave * 0.8) + Math.cos(elapsed * 0.06 + ml.phase) * 0.35;
       });
       wfSpraySprites.forEach((ws) => {
         ws.sp.position.x = ws.bx + Math.sin(elapsed * 0.55 + ws.ph) * 0.65;
@@ -2116,10 +2283,17 @@ export function buildUnifiedLokasiStudio(
       kebunTanaman.animate(dt, elapsed);
       birds.update(dt, elapsed);
       ducks.update(dt, elapsed);
+      // Fish system also accepts active baitPos when called directly by characterScene, and updates baseline swimming here when idle
+      if (!root.userData.fishUpdatedExternally) {
+        fishSystem.update(dt, elapsed, null);
+      }
+      root.userData.fishUpdatedExternally = false;
     },
     dispose: () => {
       setStudioTerrainSampler(null);
+      clearDynamicStudioColliders();
       diverseFauna.dispose?.();
+      fishSystem.dispose();
     },
   };
 }

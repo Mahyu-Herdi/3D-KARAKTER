@@ -70,9 +70,31 @@ export interface LokasiMaterialSet {
   mistTex: THREE.CanvasTexture;
   fireflyTex: THREE.CanvasTexture;
   attachSubsurface: (mat: THREE.MeshStandardMaterial, tintHex: number, strength?: number) => THREE.MeshStandardMaterial;
+  attachFoliageWind: (
+    mat: THREE.MeshStandardMaterial,
+    opts?: FoliageWindOptions,
+  ) => THREE.MeshStandardMaterial;
+  getWindState: () => GlobalWindState;
   setAtmosphere: (wSiang: number, wSore: number, wMalam: number) => void;
   updateWind: (elapsed: number) => void;
   dispose: () => void;
+}
+
+export interface GlobalWindState {
+  dirX: number;
+  dirZ: number;
+  gust: number;
+  wave: number;
+  elapsed: number;
+}
+
+export interface FoliageWindOptions {
+  yStart?: number;
+  yHeight?: number;
+  swayScale?: number;
+  flutterScale?: number;
+  freqScale?: number;
+  phaseSpatial?: number;
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -112,8 +134,17 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
     return t;
   };
 
-  // Shared wind time & sun/SSS uniforms for root-locked sway and backlit foliage translucency
+  // Shared global wind uniforms & synchronized JS state (zero per-frame GC)
   const windTime = { value: 0 };
+  const windDirUniform = { value: new THREE.Vector2(0.86, 0.51).normalize() };
+  const windGustUniform = { value: 0.72 };
+  const windState: GlobalWindState = {
+    dirX: 0.86,
+    dirZ: 0.51,
+    gust: 0.72,
+    wave: 0.0,
+    elapsed: 0.0,
+  };
   const sunDirUniform = { value: new THREE.Vector3(-0.55, 0.38, -0.74).normalize() };
   const sssStrengthUniform = { value: 0.45 };
   const mtnAtmoUniform = { value: new THREE.Vector3(1.0, 0.0, 0.0) }; // (wSiang, wSore, wMalam)
@@ -162,6 +193,78 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
           #include <dithering_fragment>
           `,
         );
+    };
+    return mat;
+  };
+
+  /**
+   * Root-locked global wind sway shader for trees, cemara, bamboo, shrubs, flowers & grass.
+   * Composes cleanly with attachSubsurface (both orders) while keeping roots strictly pinned.
+   */
+  const attachFoliageWind = (
+    mat: THREE.MeshStandardMaterial,
+    opts: FoliageWindOptions = {},
+  ): THREE.MeshStandardMaterial => {
+    const yStart = opts.yStart ?? 0.05;
+    const yHeight = Math.max(0.1, opts.yHeight ?? 1.0);
+    const swayScale = opts.swayScale ?? 0.12;
+    const flutterScale = opts.flutterScale ?? 0.018;
+    const freqScale = opts.freqScale ?? 1.0;
+    const phaseSpatial = opts.phaseSpatial ?? 0.14;
+
+    const prevCompile = mat.onBeforeCompile;
+    const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+    mat.customProgramCacheKey = () =>
+      `${prevKey}|fwind-${yStart.toFixed(2)}-${yHeight.toFixed(2)}-${swayScale.toFixed(3)}-${flutterScale.toFixed(3)}-${freqScale.toFixed(2)}`;
+    mat.onBeforeCompile = (shader, renderer) => {
+      if (prevCompile) prevCompile(shader, renderer);
+      shader.uniforms.uWindTime = windTime;
+      shader.uniforms.uWindDir = windDirUniform;
+      shader.uniforms.uWindGust = windGustUniform;
+      if (!shader.vertexShader.includes('uniform vec2 uWindDir;')) {
+        shader.vertexShader =
+          `uniform float uWindTime;\nuniform vec2 uWindDir;\nuniform float uWindGust;\n` +
+          shader.vertexShader;
+      } else if (!shader.vertexShader.includes('uniform float uWindTime;')) {
+        shader.vertexShader = `uniform float uWindTime;\n` + shader.vertexShader;
+      }
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+          #include <begin_vertex>
+          vec4 _fwInstRoot = vec4(0.0, 0.0, 0.0, 1.0);
+          #ifdef USE_INSTANCING
+            _fwInstRoot = instanceMatrix * _fwInstRoot;
+          #endif
+          vec4 _fwWorldRoot = modelMatrix * _fwInstRoot;
+          float _fwNormH = clamp((transformed.y - ${yStart.toFixed(3)}) / ${yHeight.toFixed(3)}, 0.0, 1.0);
+          float _fwRootLock = _fwNormH * _fwNormH;
+          float _fwProj = dot(_fwWorldRoot.xz, uWindDir);
+          float _fwCross = _fwWorldRoot.x * uWindDir.y - _fwWorldRoot.z * uWindDir.x;
+          float _fwWave = sin(uWindTime * ${(1.28 * freqScale).toFixed(3)} - _fwProj * ${phaseSpatial.toFixed(3)} + _fwCross * 0.07) * 0.62
+                        + sin(uWindTime * ${(2.18 * freqScale).toFixed(3)} - _fwProj * ${(phaseSpatial * 1.85).toFixed(3)}) * 0.38;
+          float _fwBend = (0.28 + 0.72 * _fwWave) * uWindGust * ${swayScale.toFixed(4)} * _fwRootLock;
+          float _fwCrossDrift = sin(uWindTime * ${(1.55 * freqScale).toFixed(3)} + _fwCross * 0.21) * uWindGust * ${(swayScale * 0.24).toFixed(4)} * _fwRootLock;
+          float _fwFlutter = sin(uWindTime * ${(4.8 * freqScale).toFixed(3)} + transformed.x * 3.7 + transformed.z * 3.1 + _fwProj * 0.9) * (0.45 + 0.55 * uWindGust) * ${flutterScale.toFixed(4)} * _fwNormH;
+          // Apply lateral wind bend in local space respecting instance rotation
+          vec2 _fwWorldOffset = uWindDir * _fwBend + vec2(-uWindDir.y, uWindDir.x) * _fwCrossDrift;
+          mat2 _fwInvRot = mat2(modelMatrix[0].xz, modelMatrix[2].xz);
+          #ifdef USE_INSTANCING
+            mat3 _fwM = mat3(modelMatrix) * mat3(instanceMatrix);
+            _fwInvRot = mat2(_fwM[0].xz, _fwM[2].xz);
+          #endif
+          float _fwDet = _fwInvRot[0][0] * _fwInvRot[1][1] - _fwInvRot[0][1] * _fwInvRot[1][0];
+          vec2 _fwLocalOffset = abs(_fwDet) > 0.0001
+            ? vec2(
+                (_fwInvRot[1][1] * _fwWorldOffset.x - _fwInvRot[1][0] * _fwWorldOffset.y) / _fwDet,
+                (-_fwInvRot[0][1] * _fwWorldOffset.x + _fwInvRot[0][0] * _fwWorldOffset.y) / _fwDet
+              )
+            : _fwWorldOffset;
+          transformed.x += _fwLocalOffset.x + _fwFlutter;
+          transformed.z += _fwLocalOffset.y + _fwFlutter * 0.65;
+          transformed.y -= abs(_fwBend) * 0.08 * _fwRootLock;
+        `,
+      );
     };
     return mat;
   };
@@ -219,41 +322,52 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
   };
 
   const attachRiceWind = (mat: THREE.MeshStandardMaterial, swayScale: number, isTipOnly = false) => {
-    mat.customProgramCacheKey = () => (isTipOnly ? 'lokasi-rice-wind-tip' : 'lokasi-rice-wind-blade');
-    mat.onBeforeCompile = (shader) => {
+    const prevCompile = mat.onBeforeCompile;
+    const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+    mat.customProgramCacheKey = () =>
+      `${prevKey}|${isTipOnly ? 'lokasi-rice-wind-tip' : 'lokasi-rice-wind-blade'}`;
+    mat.onBeforeCompile = (shader, renderer) => {
+      if (prevCompile) prevCompile(shader, renderer);
       shader.uniforms.uWindTime = windTime;
-      shader.vertexShader =
-        `uniform float uWindTime;\n` +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          isTipOnly
-            ? `
-              #include <begin_vertex>
-              vec4 _wInst = vec4(transformed, 1.0);
-              #ifdef USE_INSTANCING
-                _wInst = instanceMatrix * _wInst;
-              #endif
-              vec4 _wWorld = modelMatrix * _wInst;
-              float _gust = sin(uWindTime * 1.45 + _wWorld.x * 0.28 + _wWorld.z * 0.22) * 0.65
-                          + sin(uWindTime * 2.3 + _wWorld.x * 0.55 - _wWorld.z * 0.35) * 0.35;
-              transformed.x += _gust * ${swayScale.toFixed(3)};
-              transformed.z += _gust * ${(swayScale * 0.45).toFixed(3)};
-            `
-            : `
-              #include <begin_vertex>
-              vec4 _wInst = vec4(0.0, 0.0, 0.0, 1.0);
-              #ifdef USE_INSTANCING
-                _wInst = instanceMatrix * _wInst;
-              #endif
-              vec4 _wWorld = modelMatrix * _wInst;
-              float _hFactor = clamp(transformed.y / 0.8, 0.0, 1.0);
-              _hFactor = _hFactor * _hFactor;
-              float _gust = sin(uWindTime * 1.45 + _wWorld.x * 0.28 + _wWorld.z * 0.22) * 0.65
-                          + sin(uWindTime * 2.3 + _wWorld.x * 0.55 - _wWorld.z * 0.35) * 0.35;
-              transformed.x += _gust * ${swayScale.toFixed(3)} * _hFactor;
-              transformed.z += _gust * ${(swayScale * 0.45).toFixed(3)} * _hFactor;
-            `,
-        );
+      shader.uniforms.uWindDir = windDirUniform;
+      shader.uniforms.uWindGust = windGustUniform;
+      if (!shader.vertexShader.includes('uniform vec2 uWindDir;')) {
+        shader.vertexShader =
+          `uniform float uWindTime;\nuniform vec2 uWindDir;\nuniform float uWindGust;\n` +
+          shader.vertexShader;
+      }
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        isTipOnly
+          ? `
+            #include <begin_vertex>
+            vec4 _wInst = vec4(transformed, 1.0);
+            #ifdef USE_INSTANCING
+              _wInst = instanceMatrix * _wInst;
+            #endif
+            vec4 _wWorld = modelMatrix * _wInst;
+            float _wProj = dot(_wWorld.xz, uWindDir);
+            float _gust = (sin(uWindTime * 1.45 - _wProj * 0.24) * 0.65
+                        + sin(uWindTime * 2.35 - _wProj * 0.48 + _wWorld.z * 0.16) * 0.35) * uWindGust;
+            transformed.x += (_gust * uWindDir.x + 0.16 * uWindGust * uWindDir.x) * ${swayScale.toFixed(3)};
+            transformed.z += (_gust * uWindDir.y + 0.16 * uWindGust * uWindDir.y) * ${swayScale.toFixed(3)};
+          `
+          : `
+            #include <begin_vertex>
+            vec4 _wInst = vec4(0.0, 0.0, 0.0, 1.0);
+            #ifdef USE_INSTANCING
+              _wInst = instanceMatrix * _wInst;
+            #endif
+            vec4 _wWorld = modelMatrix * _wInst;
+            float _hFactor = clamp(transformed.y / 0.8, 0.0, 1.0);
+            _hFactor = _hFactor * _hFactor;
+            float _wProj = dot(_wWorld.xz, uWindDir);
+            float _gust = (sin(uWindTime * 1.45 - _wProj * 0.24) * 0.65
+                        + sin(uWindTime * 2.35 - _wProj * 0.48 + _wWorld.z * 0.16) * 0.35) * uWindGust;
+            transformed.x += (_gust * uWindDir.x + 0.16 * uWindGust * uWindDir.x) * ${swayScale.toFixed(3)} * _hFactor;
+            transformed.z += (_gust * uWindDir.y + 0.16 * uWindGust * uWindDir.y) * ${swayScale.toFixed(3)} * _hFactor;
+          `,
+      );
     };
     return mat;
   };
@@ -787,10 +901,13 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
       }),
     ),
     grassBlade: trackMat(
-      attachSubsurface(
-        new THREE.MeshStandardMaterial({ color: 0x5c9b38, roughness: 0.84, envMapIntensity: 0.18, side: THREE.DoubleSide }),
-        0xb4e362,
-        0.38,
+      attachFoliageWind(
+        attachSubsurface(
+          new THREE.MeshStandardMaterial({ color: 0x5c9b38, roughness: 0.84, envMapIntensity: 0.18, side: THREE.DoubleSide }),
+          0xb4e362,
+          0.38,
+        ),
+        { yStart: 0.01, yHeight: 0.28, swayScale: 0.055, flutterScale: 0.010, freqScale: 1.35, phaseSpatial: 0.25 },
       ),
     ),
     paddyWaterDay: trackMat(
@@ -1168,86 +1285,104 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
       ),
     ),
     cemaraNeedle: trackMat(
-      attachSubsurface(
-        new THREE.MeshStandardMaterial({
-          map: cemaraCardTex,
-          alphaTest: 0.44,
-          side: THREE.DoubleSide,
-          roughness: 0.86,
-          metalness: 0.0,
-          envMapIntensity: 0.16,
-        }),
-        0x79b84c,
-        0.34,
+      attachFoliageWind(
+        attachSubsurface(
+          new THREE.MeshStandardMaterial({
+            map: cemaraCardTex,
+            alphaTest: 0.44,
+            side: THREE.DoubleSide,
+            roughness: 0.86,
+            metalness: 0.0,
+            envMapIntensity: 0.16,
+          }),
+          0x79b84c,
+          0.34,
+        ),
+        { yStart: 1.2, yHeight: 5.5, swayScale: 0.22, flutterScale: 0.042, freqScale: 0.92, phaseSpatial: 0.11 },
       ),
     ),
     broadleafCard: trackMat(
-      attachSubsurface(
-        new THREE.MeshStandardMaterial({
-          color: 0x458531,
-          map: broadleafCardTex,
-          alphaTest: 0.42,
-          side: THREE.DoubleSide,
-          roughness: 0.86,
-          metalness: 0.0,
-          envMapIntensity: 0.14,
-        }),
-        0x8cc94e,
-        0.26,
+      attachFoliageWind(
+        attachSubsurface(
+          new THREE.MeshStandardMaterial({
+            color: 0x458531,
+            map: broadleafCardTex,
+            alphaTest: 0.42,
+            side: THREE.DoubleSide,
+            roughness: 0.86,
+            metalness: 0.0,
+            envMapIntensity: 0.14,
+          }),
+          0x8cc94e,
+          0.26,
+        ),
+        { yStart: -0.8, yHeight: 1.8, swayScale: 0.032, flutterScale: 0.024, freqScale: 1.35, phaseSpatial: 0.18 },
       ),
     ),
     broadleafTintCard: trackMat(
-      attachSubsurface(
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          map: broadleafCardTex,
-          alphaTest: 0.42,
-          side: THREE.DoubleSide,
-          roughness: 0.86,
-          metalness: 0.0,
-          envMapIntensity: 0.14,
-        }),
-        0xb8d98c,
-        0.22,
+      attachFoliageWind(
+        attachSubsurface(
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            map: broadleafCardTex,
+            alphaTest: 0.42,
+            side: THREE.DoubleSide,
+            roughness: 0.86,
+            metalness: 0.0,
+            envMapIntensity: 0.14,
+          }),
+          0xb8d98c,
+          0.22,
+        ),
+        { yStart: 2.0, yHeight: 3.6, swayScale: 0.16, flutterScale: 0.034, freqScale: 0.95, phaseSpatial: 0.12 },
       ),
     ),
     bambooLeafCard: trackMat(
-      attachSubsurface(
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          map: bambooSprayCardTex,
-          alphaTest: 0.4,
-          side: THREE.DoubleSide,
-          roughness: 0.84,
-          metalness: 0.0,
-          envMapIntensity: 0.14,
-        }),
-        0x9fd856,
-        0.28,
+      attachFoliageWind(
+        attachSubsurface(
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            map: bambooSprayCardTex,
+            alphaTest: 0.4,
+            side: THREE.DoubleSide,
+            roughness: 0.84,
+            metalness: 0.0,
+            envMapIntensity: 0.14,
+          }),
+          0x9fd856,
+          0.28,
+        ),
+        { yStart: 0.15, yHeight: 5.6, swayScale: 0.32, flutterScale: 0.028, freqScale: 0.88, phaseSpatial: 0.14 },
       ),
     ),
     bambooCulm: trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: bambooCulmTex,
-        roughness: 0.64,
-        metalness: 0.0,
-        envMapIntensity: 0.14,
-      }),
-    ),
-    shrubCard: trackMat(
-      attachSubsurface(
+      attachFoliageWind(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          map: shrubCardTex,
-          alphaTest: 0.42,
-          side: THREE.DoubleSide,
-          roughness: 0.89,
+          map: bambooCulmTex,
+          roughness: 0.64,
           metalness: 0.0,
-          envMapIntensity: 0.1,
+          envMapIntensity: 0.14,
         }),
-        0x94cf56,
-        0.22,
+        { yStart: 0.15, yHeight: 5.6, swayScale: 0.32, flutterScale: 0.0, freqScale: 0.88, phaseSpatial: 0.14 },
+      ),
+    ),
+    shrubCard: trackMat(
+      attachFoliageWind(
+        attachSubsurface(
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            map: shrubCardTex,
+            alphaTest: 0.42,
+            side: THREE.DoubleSide,
+            roughness: 0.89,
+            metalness: 0.0,
+            envMapIntensity: 0.1,
+          }),
+          0x94cf56,
+          0.22,
+        ),
+        { yStart: 0.04, yHeight: 0.84, swayScale: 0.068, flutterScale: 0.018, freqScale: 1.25, phaseSpatial: 0.22 },
       ),
     ),
     waterfallFoam: trackMat(
@@ -1314,6 +1449,10 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
     mistTex,
     fireflyTex,
     attachSubsurface,
+    attachFoliageWind,
+    getWindState() {
+      return windState;
+    },
     setAtmosphere(wSiang: number, wSore: number, wMalam: number) {
       mtnAtmoUniform.value.set(wSiang, wSore, wMalam);
       // Subtle backlit subsurface translucency — crisp foliage with zero neon glow
@@ -1324,6 +1463,22 @@ export function createLokasiMaterials(maxAniso: number): LokasiMaterialSet {
     },
     updateWind(elapsed: number) {
       windTime.value = elapsed;
+      const angle = 0.53 + Math.sin(elapsed * 0.13) * 0.22 + Math.cos(elapsed * 0.07) * 0.12;
+      const dx = Math.cos(angle);
+      const dz = Math.sin(angle);
+      const swell = 0.58 + 0.26 * Math.sin(elapsed * 0.41) + 0.16 * Math.sin(elapsed * 0.89 + 1.3);
+      const surge = Math.pow(Math.max(0, Math.sin(elapsed * 0.26 + 0.6)), 3.0) * 0.62;
+      const gust = swell + surge;
+      const wave = Math.sin(elapsed * 1.28) * 0.62 + Math.sin(elapsed * 2.18) * 0.38;
+
+      windDirUniform.value.set(dx, dz);
+      windGustUniform.value = gust;
+      windState.dirX = dx;
+      windState.dirZ = dz;
+      windState.gust = gust;
+      windState.wave = wave;
+      windState.elapsed = elapsed;
+
       waterRippleTex.offset.set(elapsed * 0.018, elapsed * 0.011);
       waterRippleTexB.offset.set(-elapsed * 0.024, elapsed * 0.019);
       waterfallStreamTex.offset.y = elapsed * 1.15;

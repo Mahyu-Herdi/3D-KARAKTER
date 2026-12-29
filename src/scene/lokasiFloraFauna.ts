@@ -1,7 +1,18 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { LokasiMaterialSet } from './lokasiMaterials';
-import { isNearRiverOrWaterfall } from './studioCollision';
+import {
+  getRiverSignedDist,
+  getStudioGroundY,
+  getTelagaSignedDist,
+  isNearRiverOrWaterfall,
+  pushCircleOutOfStaticObstacles,
+  registerBoxColliders,
+  registerCircleColliders,
+  registerClimbableTargets,
+  registerSolidSurfaces,
+  syncAnimalObstacles,
+} from './studioCollision';
 
 export type TerrainSampler = (x: number, z: number) => number;
 
@@ -197,6 +208,24 @@ export function buildMixedFlora(
     imBSide.setColorAt(i, _color);
   });
   [imBTrunk, imBMain, imBSide].forEach((im) => finalizeInstanced(im, root, false));
+  registerCircleColliders(broadSpots.map(([x, z, sc]) => ({ x, z, r: 0.28 * sc })));
+  registerClimbableTargets(
+    broadSpots.map(([x, z, sc], i) => {
+      const topY = getTerrainY(x, z) - 0.18 + 4.35 * sc * (0.92 + (i % 4) * 0.08);
+      return {
+        id: `broad_${i}`,
+        kind: 'tree' as const,
+        label: 'Pohon Rindang',
+        x,
+        z,
+        topY,
+        radius: 1.95 * sc,
+        landX: x,
+        landZ: z,
+        landY: topY,
+      };
+    }),
+  );
 
   // -----------------------------------------------------------------------
   // 2. WIDE UMBRELLA / ACACIA / BERINGIN TREES (Spreading limbs + flat canopy cards)
@@ -245,6 +274,24 @@ export function buildMixedFlora(
     imACap.setColorAt(i, _color);
   });
   [imATrunk, imACap].forEach((im) => finalizeInstanced(im, root, false));
+  registerCircleColliders(acaSpots.map(([x, z, sc]) => ({ x, z, r: 0.28 * sc })));
+  registerClimbableTargets(
+    acaSpots.map(([x, z, sc], i) => {
+      const topY = getTerrainY(x, z) - 0.18 + 4.08 * sc * (0.88 + (i % 3) * 0.12);
+      return {
+        id: `acacia_${i}`,
+        kind: 'tree' as const,
+        label: 'Pohon Beringin',
+        x,
+        z,
+        topY,
+        radius: 2.55 * sc,
+        landX: x,
+        landZ: z,
+        landY: topY,
+      };
+    }),
+  );
 
   // -----------------------------------------------------------------------
   // 3. DISTANT GOLDEN-BLOSSOM / TABEBUYA TREES (Layered alpha-cut blossom cards)
@@ -277,6 +324,24 @@ export function buildMixedFlora(
     imBlSide.setColorAt(i, _color);
   });
   [imBlTrunk, imBlMain, imBlSide].forEach((im) => finalizeInstanced(im, root, false));
+  registerCircleColliders(blossomSpots.map(([x, z, sc]) => ({ x, z, r: 0.26 * sc })));
+  registerClimbableTargets(
+    blossomSpots.map(([x, z, sc], i) => {
+      const topY = getTerrainY(x, z) - 0.16 + 4.35 * sc;
+      return {
+        id: `blossom_${i}`,
+        kind: 'tree' as const,
+        label: 'Pohon Tabebuya',
+        x,
+        z,
+        topY,
+        radius: 1.9 * sc,
+        landX: x,
+        landZ: z,
+        landY: topY,
+      };
+    }),
+  );
 
   // -----------------------------------------------------------------------
   // 4. BAMBOO GROVES (Arched segmented culms + feathery drooping leaf sprays!)
@@ -367,6 +432,7 @@ export function buildMixedFlora(
   });
   finalizeInstanced(imCulm, root, false);
   finalizeInstanced(imBLeaf, root, false);
+  registerCircleColliders(culms.map(([x, z]) => ({ x, z, r: 0.14 })));
 
   // -----------------------------------------------------------------------
   // 5. SEMAK-SEMAK (Low ragged alpha-cut twiggy bush clusters — zero spheres!)
@@ -517,42 +583,62 @@ export function buildMixedFlora(
   }
   const lupineSpikeGeo = mergeParts(floretParts);
 
+  const flowerWindOpts = {
+    yStart: 0.01,
+    yHeight: 0.28,
+    swayScale: 0.042,
+    flutterScale: 0.005,
+    freqScale: 1.25,
+    phaseSpatial: 0.22,
+  };
   const stemMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x3f782b,
-      roughness: 0.9,
-      envMapIntensity: 0.08,
-      side: THREE.DoubleSide,
-    }),
-  );
-  const centerMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xd9a226,
-      roughness: 0.88,
-      envMapIntensity: 0.08,
-    }),
-  );
-  const petalMat = trackMat(
-    m.attachSubsurface(
+    m.attachFoliageWind(
       new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.84,
+        color: 0x3f782b,
+        roughness: 0.9,
         envMapIntensity: 0.08,
         side: THREE.DoubleSide,
       }),
-      0xffd8ea,
-      0.24,
+      flowerWindOpts,
+    ),
+  );
+  const centerMat = trackMat(
+    m.attachFoliageWind(
+      new THREE.MeshStandardMaterial({
+        color: 0xd9a226,
+        roughness: 0.88,
+        envMapIntensity: 0.08,
+      }),
+      flowerWindOpts,
+    ),
+  );
+  const petalMat = trackMat(
+    m.attachFoliageWind(
+      m.attachSubsurface(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.84,
+          envMapIntensity: 0.08,
+          side: THREE.DoubleSide,
+        }),
+        0xffd8ea,
+        0.24,
+      ),
+      flowerWindOpts,
     ),
   );
   const lupineMat = trackMat(
-    m.attachSubsurface(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.86,
-        envMapIntensity: 0.08,
-      }),
-      0xf2d0ff,
-      0.24,
+    m.attachFoliageWind(
+      m.attachSubsurface(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.86,
+          envMapIntensity: 0.08,
+        }),
+        0xf2d0ff,
+        0.24,
+      ),
+      flowerWindOpts,
     ),
   );
 
@@ -750,9 +836,451 @@ export function buildMixedFlora(
   });
   finalizeInstanced(imMeadow, root, false);
 
+  // -----------------------------------------------------------------------
+  // 8. DAUN JATUH & KELOPAK BUNGA (InstancedMesh, 1 draw call, zero-GC loop)
+  //    Spawns beneath tree/bamboo canopies, spirals on global wind, rests briefly
+  // -----------------------------------------------------------------------
+  const leafPositions: number[] = [];
+  const leafIndices: number[] = [];
+  // Gently cupped 6-triangle curved leaf blade (folded along midrib + arched tip)
+  const leafVerts: Array<[number, number, number]> = [
+    [0.0, 0.0, -0.06],       // 0 base petiole
+    [-0.026, 0.006, -0.015], // 1 left lower
+    [0.0, -0.002, -0.012],   // 2 midrib lower
+    [0.026, 0.006, -0.015],  // 3 right lower
+    [-0.022, 0.010, 0.028],  // 4 left upper
+    [0.0, 0.003, 0.032],     // 5 midrib upper
+    [0.022, 0.010, 0.028],   // 6 right upper
+    [0.0, -0.008, 0.068],    // 7 tapered tip
+  ];
+  leafVerts.forEach(([vx, vy, vz]) => leafPositions.push(vx, vy, vz));
+  leafIndices.push(
+    0, 1, 2,  0, 2, 3,
+    1, 4, 5,  1, 5, 2,
+    2, 5, 6,  2, 6, 3,
+    4, 7, 5,  5, 7, 6,
+  );
+  const fallingLeafGeo = new THREE.BufferGeometry();
+  fallingLeafGeo.setAttribute('position', new THREE.Float32BufferAttribute(leafPositions, 3));
+  fallingLeafGeo.setIndex(leafIndices);
+  fallingLeafGeo.computeVertexNormals();
+  trackGeo(fallingLeafGeo);
+
+  const fallingLeafMat = trackMat(
+    m.attachSubsurface(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.78,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
+        envMapIntensity: 0.12,
+      }),
+      0xd8e882,
+      0.24,
+    ),
+  );
+
+  interface CanopyEmitter {
+    x: number;
+    z: number;
+    rad: number;
+    minY: number;
+    maxY: number;
+    isBlossom: boolean;
+  }
+  const emitters: CanopyEmitter[] = [];
+  // Village & Saung framing trees (close to camera for immediate scenic atmosphere)
+  emitters.push(
+    { x: 7.9, z: -4.5, rad: 2.3, minY: 3.1, maxY: 4.8, isBlossom: false },
+    { x: 28.4, z: -3.2, rad: 2.4, minY: 3.2, maxY: 5.0, isBlossom: false },
+    { x: -15.8, z: -9.2, rad: 2.1, minY: 2.8, maxY: 4.4, isBlossom: false },
+    { x: -16.5, z: 4.5, rad: 2.0, minY: 3.2, maxY: 5.4, isBlossom: false },
+  );
+  for (let i = 0; i < broadSpots.length; i += 2) {
+    const [bx, bz, sc] = broadSpots[i];
+    emitters.push({ x: bx, z: bz, rad: 1.9 * sc, minY: 2.7 * sc, maxY: 4.5 * sc, isBlossom: false });
+  }
+  for (let i = 0; i < acaSpots.length; i += 2) {
+    const [ax, az, sc] = acaSpots[i];
+    emitters.push({ x: ax, z: az, rad: 2.5 * sc, minY: 3.1 * sc, maxY: 4.2 * sc, isBlossom: false });
+  }
+  blossomSpots.forEach(([px, pz, sc]) => {
+    emitters.push({ x: px, z: pz, rad: 2.0 * sc, minY: 2.8 * sc, maxY: 4.4 * sc, isBlossom: true });
+  });
+  groveCenters.forEach(([gx, gz]) => {
+    emitters.push({ x: gx, z: gz, rad: 2.2, minY: 3.3, maxY: 5.4, isBlossom: false });
+  });
+
+  const leafCount = 144;
+  const imLeaves = new THREE.InstancedMesh(fallingLeafGeo, fallingLeafMat, leafCount);
+  const fallingLeafPalette = [0x5b9436, 0x6ea63f, 0xd4ae3d, 0xc79130, 0x9c6b39, 0x7a4f28];
+  const petalPalette = [0xf2b5c4, 0xf6c95b, 0xeb8d5a, 0xf4ebd0];
+
+  const lfSpawnX = new Float32Array(leafCount);
+  const lfSpawnY = new Float32Array(leafCount);
+  const lfSpawnZ = new Float32Array(leafCount);
+  const lfX = new Float32Array(leafCount);
+  const lfY = new Float32Array(leafCount);
+  const lfZ = new Float32Array(leafCount);
+  const lfGroundY = new Float32Array(leafCount);
+  const lfFallSpeed = new Float32Array(leafCount);
+  const lfPhase = new Float32Array(leafCount);
+  const lfSpin = new Float32Array(leafCount);
+  const lfRestTimer = new Float32Array(leafCount);
+  const lfState = new Uint8Array(leafCount); // 0 = falling, 1 = resting on ground
+  const lfScaleX = new Float32Array(leafCount);
+  const lfScaleZ = new Float32Array(leafCount);
+
+  for (let i = 0; i < leafCount; i++) {
+    const s = 6100 + i * 19.7;
+    const em = emitters[i % emitters.length];
+    const ang = hash01(s) * Math.PI * 2;
+    const rad = Math.sqrt(hash01(s + 2.1)) * em.rad;
+    const sx = em.x + Math.cos(ang) * rad;
+    const sz = em.z + Math.sin(ang) * rad;
+    const sy = getTerrainY(sx, sz) + em.minY + hash01(s + 4.3) * (em.maxY - em.minY);
+    const gy = getTerrainY(sx, sz) + 0.014;
+
+    lfSpawnX[i] = sx;
+    lfSpawnY[i] = sy;
+    lfSpawnZ[i] = sz;
+    const initProgress = hash01(s + 6.7);
+    lfX[i] = sx;
+    lfZ[i] = sz;
+    lfY[i] = gy + initProgress * Math.max(0.5, sy - gy);
+    lfGroundY[i] = gy;
+    lfFallSpeed[i] = 0.42 + hash01(s + 8.9) * 0.36;
+    lfPhase[i] = hash01(s + 11.1) * Math.PI * 2;
+    lfSpin[i] = (hash01(s + 13.3) - 0.5) * 3.4;
+    lfRestTimer[i] = 0;
+    lfState[i] = 0;
+
+    const sc = 0.85 + hash01(s + 15.5) * 0.72;
+    if (em.isBlossom) {
+      lfScaleX[i] = sc * 1.25;
+      lfScaleZ[i] = sc * 0.82;
+      _color.setHex(petalPalette[i % petalPalette.length]);
+    } else {
+      lfScaleX[i] = sc;
+      lfScaleZ[i] = sc * 1.12;
+      _color.setHex(fallingLeafPalette[i % fallingLeafPalette.length]);
+    }
+    imLeaves.setColorAt(i, _color);
+    _obj.position.set(lfX[i], lfY[i], lfZ[i]);
+    _obj.rotation.set(0.3, lfPhase[i], 0.2);
+    _obj.scale.set(lfScaleX[i], sc, lfScaleZ[i]);
+    _obj.updateMatrix();
+    imLeaves.setMatrixAt(i, _obj.matrix);
+  }
+  finalizeInstanced(imLeaves, root, false);
+
+  // -----------------------------------------------------------------------
+  // 9. RANTING PATAH ALAMI & RANTING KERING JATUH SAAT ANGIN KENCANG
+  //    Organic forked broken twig geometry (NOT a plain cylinder)
+  // -----------------------------------------------------------------------
+  const makeTaperedTwigLimb = (
+    pts: Array<[number, number, number]>,
+    rBase: number,
+    rTip: number,
+    segs = 6,
+  ): THREE.BufferGeometry => {
+    const curve = new THREE.CatmullRomCurve3(pts.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)));
+    const g = new THREE.TubeGeometry(curve, segs, rBase, 5, false);
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const ctr = new THREE.Vector3();
+    const vv = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      vv.fromBufferAttribute(pos, i);
+      const t = Math.min(1, Math.max(0, Math.floor(i / 6) / segs));
+      curve.getPoint(t, ctr);
+      const taper = 1.0 - t * (1.0 - rTip / Math.max(0.001, rBase));
+      // Rough splintered/jagged break right at the tip vertices
+      const jag = t > 0.88 ? 0.68 + ((i % 3) * 0.22) : 1.0;
+      vv.sub(ctr).multiplyScalar(taper * jag).add(ctr);
+      pos.setXYZ(i, vv.x, vv.y, vv.z);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+
+  // Asymmetric 3-fork organic broken twig resting naturally near y = 0.014
+  const brokenTwigGeo = mergeParts([
+    makeTaperedTwigLimb(
+      [[-0.22, 0.012, -0.02], [-0.07, 0.022, 0.015], [0.09, 0.016, -0.01], [0.24, 0.024, 0.025]],
+      0.017,
+      0.0085,
+      7,
+    ),
+    makeTaperedTwigLimb(
+      [[-0.03, 0.018, 0.008], [0.05, 0.032, 0.075], [0.13, 0.044, 0.135]],
+      0.0105,
+      0.0045,
+      5,
+    ),
+    makeTaperedTwigLimb(
+      [[0.07, 0.016, -0.008], [0.13, 0.028, -0.068], [0.18, 0.020, -0.105]],
+      0.0085,
+      0.0038,
+      4,
+    ),
+  ]);
+
+  const twigMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: m.treeTrunk.map,
+      normalMap: m.treeTrunk.normalMap,
+      normalScale: m.treeTrunk.normalScale,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.08,
+    }),
+  );
+
+  const isGroundTwigAllowed = (x: number, z: number): boolean => {
+    if (!isClearForFlora(x, z, false)) return false;
+    // Keep extended smooth front yard of Rumah Desa completely clean
+    if (x > 3.0 && x < 40.0 && z > -11.5 && z < 36.0) return false;
+    // Keep Jalan Keluar Desa clear
+    if (Math.abs(x - 21.2) < 3.6 && z >= 6.0 && z <= 68.0) return false;
+    // Keep river channel & Telaga water clear
+    if (isNearRiverOrWaterfall(x, z, 1.45)) return false;
+    if (Math.hypot((x + 28) / 5.4, (z + 8) / 4.4) < 1.0) return false;
+    // Skip flooded rice paddy interiors
+    if (x > -58 && x < 6 && z > -7.5 && z < 24 && Math.hypot(x + 8.4, z + 1.2) > 5.4) return false;
+    if (x > -56 && x < 34 && z > -58 && z < -8.8) return false;
+    return true;
+  };
+
+  const groundTwigs: Array<[number, number, number, number, number]> = [];
+  const tryPushTwig = (x: number, z: number, seed: number) => {
+    if (!isGroundTwigAllowed(x, z)) return;
+    const sc = 0.72 + hash01(seed + 4.2) * 0.68;
+    const ry = hash01(seed + 6.9) * Math.PI * 2;
+    const cIdx = Math.floor(hash01(seed + 9.1) * 4);
+    groundTwigs.push([x, z, sc, ry, cIdx]);
+  };
+
+  // Beneath tree canopies (including village framing trees & forest trees)
+  [
+    [7.9, -4.5],
+    [28.4, -3.2],
+    [-15.8, -9.2],
+  ].forEach(([tx, tz], ti) => {
+    for (let k = 0; k < 6; k++) {
+      const s = 7000 + ti * 31 + k * 7.3;
+      const a = hash01(s) * Math.PI * 2;
+      const r = 0.55 + hash01(s + 1.9) * 2.1;
+      tryPushTwig(tx + Math.cos(a) * r, tz + Math.sin(a) * r, s);
+    }
+  });
+  for (let i = 0; i < broadSpots.length; i++) {
+    const [bx, bz, sc] = broadSpots[i];
+    for (let k = 0; k < 2; k++) {
+      const s = 7300 + i * 17 + k * 5.9;
+      const a = hash01(s) * Math.PI * 2;
+      const r = (0.6 + hash01(s + 2.3) * 1.9) * sc;
+      tryPushTwig(bx + Math.cos(a) * r, bz + Math.sin(a) * r, s);
+    }
+  }
+  for (let i = 0; i < acaSpots.length; i++) {
+    const [ax, az, sc] = acaSpots[i];
+    for (let k = 0; k < 2; k++) {
+      const s = 7600 + i * 19 + k * 6.1;
+      const a = hash01(s) * Math.PI * 2;
+      const r = (0.7 + hash01(s + 2.7) * 2.2) * sc;
+      tryPushTwig(ax + Math.cos(a) * r, az + Math.sin(a) * r, s);
+    }
+  }
+  // Along bamboo grove outer borders
+  groveCenters.forEach(([gx, gz], gi) => {
+    for (let k = 0; k < 4; k++) {
+      const s = 7900 + gi * 23 + k * 8.3;
+      const a = hash01(s) * Math.PI * 2;
+      const r = 1.4 + hash01(s + 1.5) * 1.8;
+      tryPushTwig(gx + Math.cos(a) * r, gz + Math.sin(a) * r, s);
+    }
+  });
+  // Near shrub edges & dry riverbanks
+  for (let i = 0; i < shrubSpots.length; i += 3) {
+    const [sx, sz] = shrubSpots[i];
+    const s = 8200 + i * 11.7;
+    const a = hash01(s) * Math.PI * 2;
+    const r = 0.45 + hash01(s + 2.9) * 0.85;
+    tryPushTwig(sx + Math.cos(a) * r, sz + Math.sin(a) * r, s);
+  }
+  for (let i = 0; i < 120; i++) {
+    const s = 8600 + i * 13.9;
+    const x = -56 + hash01(s) * 118;
+    const z = -54 + hash01(s + 3.1) * 102;
+    if (isNearRiverOrWaterfall(x, z, 2.7) && !isNearRiverOrWaterfall(x, z, 1.55)) {
+      tryPushTwig(x, z, s);
+    }
+  }
+
+  const twigPalette = [0x6e553b, 0x5c4631, 0x82684c, 0x4f3d2b];
+  const imGroundTwigs = new THREE.InstancedMesh(brokenTwigGeo, twigMat, Math.max(1, groundTwigs.length));
+  groundTwigs.forEach(([x, z, sc, ry, cIdx], i) => {
+    const y = getTerrainY(x, z) + 0.008;
+    _obj.position.set(x, y, z);
+    _obj.rotation.set((hash01(i + 3) - 0.5) * 0.1, ry, (hash01(i + 9) - 0.5) * 0.1);
+    _obj.scale.set(sc, sc * 0.9, sc);
+    _obj.updateMatrix();
+    imGroundTwigs.setMatrixAt(i, _obj.matrix);
+    _color.setHex(twigPalette[cIdx % twigPalette.length]);
+    imGroundTwigs.setColorAt(i, _color);
+  });
+  finalizeInstanced(imGroundTwigs, root, false);
+
+  // Occasional small dry twigs detaching during strong gusts & landing on ground
+  const gustTwigCount = 16;
+  const imGustTwigs = new THREE.InstancedMesh(brokenTwigGeo, twigMat, gustTwigCount);
+  const gtSpawnX = new Float32Array(gustTwigCount);
+  const gtSpawnY = new Float32Array(gustTwigCount);
+  const gtSpawnZ = new Float32Array(gustTwigCount);
+  const gtX = new Float32Array(gustTwigCount);
+  const gtY = new Float32Array(gustTwigCount);
+  const gtZ = new Float32Array(gustTwigCount);
+  const gtVelY = new Float32Array(gustTwigCount);
+  const gtGroundY = new Float32Array(gustTwigCount);
+  const gtTimer = new Float32Array(gustTwigCount);
+  const gtRotY = new Float32Array(gustTwigCount);
+  const gtScale = new Float32Array(gustTwigCount);
+  const gtState = new Uint8Array(gustTwigCount); // 0 = waiting for gust, 1 = falling, 2 = landed
+
+  const gustSources: Array<[number, number, number]> = [
+    [7.9, 3.8, -4.5],
+    [28.4, 4.0, -3.2],
+    [-15.8, 3.5, -9.2],
+    [-16.5, 4.2, 4.5],
+    ...broadSpots.slice(0, 6).map(([bx, bz, sc]): [number, number, number] => [bx, 3.6 * sc, bz]),
+    ...acaSpots.slice(0, 6).map(([ax, az, sc]): [number, number, number] => [ax, 3.5 * sc, az]),
+  ];
+
+  for (let i = 0; i < gustTwigCount; i++) {
+    const s = 9200 + i * 29.3;
+    const [sx0, sy0, sz0] = gustSources[i % gustSources.length];
+    const ang = hash01(s) * Math.PI * 2;
+    const r = 0.7 + hash01(s + 2.1) * 1.4;
+    const sx = sx0 + Math.cos(ang) * r;
+    const sz = sz0 + Math.sin(ang) * r;
+    const gy = getTerrainY(sx, sz) + 0.009;
+    gtSpawnX[i] = sx;
+    gtSpawnY[i] = gy + sy0;
+    gtSpawnZ[i] = sz;
+    gtX[i] = sx;
+    gtY[i] = gy;
+    gtZ[i] = sz;
+    gtGroundY[i] = gy;
+    gtVelY[i] = 0;
+    gtTimer[i] = 1.5 + hash01(s + 4.7) * 8.0;
+    gtRotY[i] = hash01(s + 6.3) * Math.PI * 2;
+    gtScale[i] = 0.58 + hash01(s + 8.1) * 0.32;
+    gtState[i] = 2; // start settled naturally on ground until a strong gust snaps one loose
+
+    _color.setHex(twigPalette[(i + 1) % twigPalette.length]);
+    imGustTwigs.setColorAt(i, _color);
+    _obj.position.set(gtX[i], gtY[i], gtZ[i]);
+    _obj.rotation.set(0.04, gtRotY[i], -0.03);
+    _obj.scale.setScalar(gtScale[i]);
+    _obj.updateMatrix();
+    imGustTwigs.setMatrixAt(i, _obj.matrix);
+  }
+  finalizeInstanced(imGustTwigs, root, false);
+
   return {
-    update: () => {
-      // Static grounded instanced flora — zero per-frame CPU overhead
+    update: (dt, elapsed) => {
+      const stepDt = Math.min(Math.max(dt, 0.001), 0.05);
+      const wind = m.getWindState();
+
+      // Animate falling leaves & petals along global wind wave + spiral flutter
+      for (let i = 0; i < leafCount; i++) {
+        const ph = lfPhase[i];
+        if (lfState[i] === 0) {
+          const flutter = Math.sin(elapsed * 2.5 + ph);
+          const curl = Math.cos(elapsed * 1.95 + ph * 1.3);
+          const windPush = 0.38 + wind.gust * 0.72;
+          lfX[i] += (wind.dirX * windPush + flutter * 0.42) * stepDt;
+          lfZ[i] += (wind.dirZ * windPush + curl * 0.38) * stepDt;
+          lfY[i] -= lfFallSpeed[i] * (0.82 + 0.28 * Math.abs(flutter)) * stepDt;
+
+          const gy = lfGroundY[i];
+          if (lfY[i] <= gy) {
+            lfY[i] = gy;
+            lfState[i] = 1;
+            lfRestTimer[i] = 2.6 + (i % 5) * 0.7;
+            _obj.rotation.set(0.06, ph + elapsed * lfSpin[i] * 0.15, -0.05);
+          } else {
+            _obj.rotation.set(
+              Math.sin(elapsed * 2.7 + ph) * 0.85,
+              ph + elapsed * lfSpin[i],
+              Math.cos(elapsed * 2.2 + ph) * 0.72,
+            );
+          }
+          _obj.position.set(lfX[i], lfY[i], lfZ[i]);
+          _obj.scale.set(lfScaleX[i], lfScaleX[i], lfScaleZ[i]);
+          _obj.updateMatrix();
+          imLeaves.setMatrixAt(i, _obj.matrix);
+        } else {
+          lfRestTimer[i] -= stepDt;
+          if (lfRestTimer[i] <= 0) {
+            lfState[i] = 0;
+            lfX[i] = lfSpawnX[i] + Math.sin(elapsed + ph) * 0.35;
+            lfZ[i] = lfSpawnZ[i] + Math.cos(elapsed + ph) * 0.35;
+            lfY[i] = lfSpawnY[i];
+            lfGroundY[i] = getTerrainY(lfX[i], lfZ[i]) + 0.014;
+          }
+        }
+      }
+      imLeaves.instanceMatrix.needsUpdate = true;
+
+      // Animate occasional small dry twigs snapping off during strong gusts
+      let twigDirty = false;
+      for (let i = 0; i < gustTwigCount; i++) {
+        if (gtState[i] === 1) {
+          gtVelY[i] -= 5.8 * stepDt;
+          gtX[i] += wind.dirX * wind.gust * 0.52 * stepDt;
+          gtZ[i] += wind.dirZ * wind.gust * 0.52 * stepDt;
+          gtY[i] += gtVelY[i] * stepDt;
+
+          const gy = gtGroundY[i];
+          if (gtY[i] <= gy) {
+            gtY[i] = gy;
+            gtVelY[i] = 0;
+            gtState[i] = 2;
+            gtTimer[i] = 6.5 + (i % 4) * 2.2;
+            _obj.rotation.set(0.04, gtRotY[i], -0.03);
+          } else {
+            _obj.rotation.set(
+              Math.sin(elapsed * 5.2 + i) * 1.1,
+              gtRotY[i] + elapsed * 2.4,
+              Math.cos(elapsed * 4.5 + i) * 0.9,
+            );
+          }
+          _obj.position.set(gtX[i], gtY[i], gtZ[i]);
+          _obj.scale.setScalar(gtScale[i]);
+          _obj.updateMatrix();
+          imGustTwigs.setMatrixAt(i, _obj.matrix);
+          twigDirty = true;
+        } else if (gtState[i] === 2) {
+          gtTimer[i] -= stepDt;
+          if (gtTimer[i] <= 0) {
+            gtState[i] = 0;
+          }
+        } else if (wind.gust > 1.04) {
+          // Strong gust triggers one waiting twig at a time
+          gtState[i] = 1;
+          gtX[i] = gtSpawnX[i];
+          gtY[i] = gtSpawnY[i];
+          gtZ[i] = gtSpawnZ[i];
+          gtGroundY[i] = getTerrainY(gtX[i], gtZ[i]) + 0.009;
+          gtVelY[i] = -0.35;
+          gtTimer[i] = 0;
+        }
+      }
+      if (twigDirty) {
+        imGustTwigs.instanceMatrix.needsUpdate = true;
+      }
     },
   };
 }
@@ -770,6 +1298,11 @@ interface AnimalRig {
   baseZ: number;
   baseY: number;
   baseRotY: number;
+  curX: number;
+  curZ: number;
+  curYaw: number;
+  radius: number;
+  isWaterWallow: boolean;
   phase: number;
   wanderRadius: number;
   speed: number;
@@ -1314,6 +1847,11 @@ function createAnimal(
     baseZ: 0,
     baseY: 0,
     baseRotY: 0,
+    curX: 0,
+    curZ: 0,
+    curYaw: 0,
+    radius: 0.65,
+    isWaterWallow: false,
     phase: 0,
     wanderRadius: 0,
     speed: 0,
@@ -1581,6 +2119,7 @@ function buildKandangDanAreaSatwa(
     st.position.set(px, 0.09, pz);
     barnGroup.add(st);
   });
+  registerCircleColliders(postCoords.map(([px, pz]) => ({ x: 43.5 + px, z: 16.0 + pz, r: 0.24 })));
 
   // Roof Beams & Rafters
   const beamLongGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 6.8, 8));
@@ -1652,6 +2191,12 @@ function buildKandangDanAreaSatwa(
     rail.rotation.z = Math.PI / 2;
     barnGroup.add(rail);
   });
+  // Solid barn trough, hay bales & corral fence rail
+  registerBoxColliders([
+    { minX: 43.5 - 2.6, maxX: 43.5 + 2.6, minZ: 16.0 - 2.16, maxZ: 16.0 - 1.44 },
+    { minX: 43.5 - 2.65, maxX: 43.5 - 0.85, minZ: 16.0 + 1.25, maxZ: 16.0 + 1.98 },
+    { minX: 43.5 - 3.3, maxX: 43.5 + 3.5, minZ: 16.0 + 3.08, maxZ: 16.0 + 3.32 },
+  ]);
 
   // 2. KANDANG PANGGUNG KAMBING & DOMBA (Elevated Stilt Pen at x = 44.5, z = 24.5)
   const goatPen = new THREE.Group();
@@ -1669,12 +2214,14 @@ function buildKandangDanAreaSatwa(
     stilt.castShadow = true;
     goatPen.add(stilt);
   });
+  registerCircleColliders(stiltCoords.map(([sx, sz]) => ({ x: 44.5 + sx, z: 24.5 + sz, r: 0.16 })));
 
   const floorGeo = trackGeo(new THREE.BoxGeometry(3.9, 0.08, 3.1));
   const floor = new THREE.Mesh(floorGeo, m.bambooWoven);
   floor.position.set(0, 0.65, 0);
   floor.castShadow = true;
   goatPen.add(floor);
+  registerSolidSurfaces([{ minX: 44.5 - 1.95, maxX: 44.5 + 1.95, minZ: 24.5 - 1.55, maxZ: 24.5 + 1.55, topY: 0.69 }]);
 
   const wallLongGeo = trackGeo(new THREE.BoxGeometry(3.8, 0.68, 0.04));
   const wall1 = new THREE.Mesh(wallLongGeo, m.bambooWoven);
@@ -1687,6 +2234,11 @@ function buildKandangDanAreaSatwa(
   const wall3 = new THREE.Mesh(wallShortGeo, m.bambooWoven);
   wall3.position.set(-1.8, 1.05, 0);
   goatPen.add(wall3);
+  registerBoxColliders([
+    { minX: 44.5 - 1.92, maxX: 44.5 + 1.92, minZ: 24.5 - 1.48, maxZ: 24.5 - 1.32 },
+    { minX: 44.5 + 1.72, maxX: 44.5 + 1.88, minZ: 24.5 - 1.45, maxZ: 24.5 + 1.45 },
+    { minX: 44.5 - 1.88, maxX: 44.5 - 1.72, minZ: 24.5 - 1.45, maxZ: 24.5 + 1.45 },
+  ]);
 
   // Slanted entrance wooden ramp for goats
   const rampGeo = trackGeo(new THREE.BoxGeometry(0.85, 0.06, 1.55));
@@ -1713,6 +2265,33 @@ function buildKandangDanAreaSatwa(
   gRoof.position.set(0, 2.65, 0);
   gRoof.castShadow = true;
   goatPen.add(gRoof);
+
+  registerClimbableTargets([
+    {
+      id: 'roof_kandang_sapi',
+      kind: 'roof',
+      label: 'Atap Kandang Sapi',
+      x: 43.5,
+      z: 16.0,
+      topY: 4.36,
+      radius: 3.4,
+      landX: 43.5,
+      landZ: 16.0,
+      landY: 4.36,
+    },
+    {
+      id: 'roof_kandang_kambing',
+      kind: 'roof',
+      label: 'Atap Kandang Kambing',
+      x: 44.5,
+      z: 24.5,
+      topY: 3.285,
+      radius: 2.3,
+      landX: 44.5,
+      landZ: 24.5,
+      landY: 3.285,
+    },
+  ]);
 
   // 3. TELAGA MINUM SATWA & KUBANGAN AIR KERBAU (Watering Hole at x = -28.0, z = -8.0)
   //    Organic curved meander shoreline (non-circular!) + animated ripples & Reflector
@@ -1744,7 +2323,7 @@ function buildKandangDanAreaSatwa(
   );
   poolBasinGeo.rotateX(Math.PI / 2);
   const poolBasin = new THREE.Mesh(poolBasinGeo, m.mudBank);
-  poolBasin.position.set(0, -0.02, 0);
+  poolBasin.position.set(0, -0.16, 0);
   poolBasin.receiveShadow = true;
   poolGroup.add(poolBasin);
 
@@ -1802,7 +2381,7 @@ function buildKandangDanAreaSatwa(
 export function buildDiverseFauna(
   parent: THREE.Object3D,
   m: LokasiMaterialSet,
-  getTerrainY: TerrainSampler,
+  _getTerrainY: TerrainSampler,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   trackMat: <T extends THREE.Material>(mat: T) => T,
   isSoftwareGl = false,
@@ -1905,16 +2484,40 @@ export function buildDiverseFauna(
     { species: 'jerapah', x: 41.0, z: -41.5, ry: -0.95, scale: 1.08, wander: 0.8, speed: 0.08 },
   ];
 
+  const speciesRadius: Record<SpeciesId, number> = {
+    gajah: 1.32,
+    badak: 0.98,
+    jerapah: 0.88,
+    unta: 0.88,
+    kerbau: 0.84,
+    sapi: 0.82,
+    singa: 0.74,
+    harimau: 0.74,
+    beruang: 0.74,
+    rusa: 0.62,
+    serigala: 0.54,
+    biri_biri: 0.48,
+    domba: 0.48,
+    kambing: 0.48,
+    monyet: 0.36,
+  };
+
   const rigs: AnimalRig[] = [];
   placements.forEach((p, idx) => {
     const rig = createAnimal(p.species, idx, trackGeo, trackMat);
     const sc = p.scale ?? 1.0;
     rig.root.scale.setScalar(sc);
-    const y = p.yOverride !== undefined ? p.yOverride : getTerrainY(p.x, p.z);
+    const isWaterWallow = p.yOverride !== undefined && p.yOverride < -0.02;
+    const y = isWaterWallow ? p.yOverride! : getStudioGroundY(p.x, p.z);
     rig.baseX = p.x;
     rig.baseZ = p.z;
     rig.baseY = y;
     rig.baseRotY = p.ry;
+    rig.curX = p.x;
+    rig.curZ = p.z;
+    rig.curYaw = p.ry;
+    rig.radius = speciesRadius[p.species] * sc;
+    rig.isWaterWallow = isWaterWallow;
     rig.phase = idx * 1.17;
     rig.wanderRadius = p.wander ?? 0;
     rig.speed = p.speed ?? 0.14;
@@ -1924,34 +2527,146 @@ export function buildDiverseFauna(
     rigs.push(rig);
   });
 
+  // Ensure initial animal spawns are cleanly separated & clear of trees/barns
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < rigs.length; i++) {
+      for (let j = i + 1; j < rigs.length; j++) {
+        const a = rigs[i];
+        const b = rigs[j];
+        const minD = a.radius + b.radius + 0.16;
+        const dx = a.curX - b.curX;
+        const dz = a.curZ - b.curZ;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minD * minD) {
+          const d = Math.sqrt(dSq);
+          const nx = d > 0.001 ? dx / d : 1;
+          const nz = d > 0.001 ? dz / d : 0;
+          const push = (minD - d) * 0.52;
+          a.curX += nx * push;
+          a.curZ += nz * push;
+          b.curX -= nx * push;
+          b.curZ -= nz * push;
+        }
+      }
+      const p = pushCircleOutOfStaticObstacles(rigs[i].curX, rigs[i].curZ, rigs[i].radius, false);
+      rigs[i].curX = p.x;
+      rigs[i].curZ = p.z;
+    }
+  }
+  syncAnimalObstacles(rigs.length, (i, out) => {
+    out.x = rigs[i].curX;
+    out.z = rigs[i].curZ;
+    out.r = rigs[i].radius;
+  });
+
   const massiveBirds = buildMassiveInstancedBirds(root, trackGeo, trackMat);
 
   return {
     update: (dt, elapsed) => {
       massiveBirds.update(dt, elapsed);
+      const stepDt = Math.min(Math.max(dt, 0.001), 0.05);
+
+      // 1. Steer each animal gently toward its natural grazing path with soft collision avoidance
       for (let i = 0; i < rigs.length; i++) {
         const r = rigs[i];
-        const t = elapsed * r.speed + r.phase;
+        const prevX = r.curX;
+        const prevZ = r.curZ;
         if (r.wanderRadius > 0.01) {
-          const x = r.baseX + Math.sin(t) * r.wanderRadius;
-          const z = r.baseZ + Math.cos(t * 0.72) * r.wanderRadius * 0.65;
-          const nx = r.baseX + Math.sin(t + 0.06) * r.wanderRadius;
-          const nz = r.baseZ + Math.cos((t + 0.06) * 0.72) * r.wanderRadius * 0.65;
-          const groundY =
-            Math.abs(r.baseY - -0.01) < 0.005 || Math.abs(r.baseY - -0.05) < 0.01 || Math.abs(r.baseY - -0.06) < 0.01
-              ? r.baseY
-              : getTerrainY(x, z);
-          r.root.position.set(x, groundY, z);
-          r.root.rotation.y = Math.atan2(nx - x, nz - z);
-          // Subtle natural walking leg swing
-          const stride = Math.sin(elapsed * 2.4 + r.phase) * 0.24;
-          if (r.legs.length >= 4) {
-            r.legs[0].rotation.x = stride;
-            r.legs[1].rotation.x = -stride;
-            r.legs[2].rotation.x = -stride;
-            r.legs[3].rotation.x = stride;
+          const t = elapsed * r.speed + r.phase;
+          const goalX = r.baseX + Math.sin(t) * r.wanderRadius;
+          const goalZ = r.baseZ + Math.cos(t * 0.72) * r.wanderRadius * 0.65;
+          let vx = goalX - r.curX;
+          let vz = goalZ - r.curZ;
+
+          // Soft repulsive steering away from nearby animals before contact
+          for (let j = 0; j < rigs.length; j++) {
+            if (i === j) continue;
+            const o = rigs[j];
+            const minD = r.radius + o.radius + 0.35;
+            const dx = r.curX - o.curX;
+            const dz = r.curZ - o.curZ;
+            const dSq = dx * dx + dz * dz;
+            if (dSq > 0.0001 && dSq < minD * minD) {
+              const d = Math.sqrt(dSq);
+              const repel = ((minD - d) / minD) * 1.4;
+              vx += (dx / d) * repel;
+              vz += (dz / d) * repel;
+            }
+          }
+
+          const maxStep = Math.max(0.28, r.wanderRadius * r.speed * 1.45) * stepDt;
+          const vLen = Math.hypot(vx, vz);
+          if (vLen > 0.001) {
+            const step = Math.min(vLen, maxStep);
+            r.curX += (vx / vLen) * step;
+            r.curZ += (vz / vLen) * step;
+          }
+
+          // Keep land animals out of deep river & Telaga pond water unless water buffalo
+          if (!r.isWaterWallow) {
+            if (getRiverSignedDist(r.curX, r.curZ) < 0.25 || getTelagaSignedDist(r.curX, r.curZ) < 0.08) {
+              r.curX += (r.baseX - r.curX) * Math.min(1, stepDt * 4.5);
+              r.curZ += (r.baseZ - r.curZ) * Math.min(1, stepDt * 4.5);
+            }
           }
         }
+
+        // Smooth heading facing direction of travel
+        const mvX = r.curX - prevX;
+        const mvZ = r.curZ - prevZ;
+        if (mvX * mvX + mvZ * mvZ > 0.000001) {
+          const targetYaw = Math.atan2(mvX, mvZ);
+          let dYaw = targetYaw - r.curYaw;
+          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          r.curYaw += dYaw * Math.min(1, stepDt * 6.0);
+        }
+      }
+
+      // 2. Hard pairwise separation & obstacle resolution (zero overlap between animals/trees/barns/player)
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < rigs.length; i++) {
+          const a = rigs[i];
+          for (let j = i + 1; j < rigs.length; j++) {
+            const b = rigs[j];
+            const minD = a.radius + b.radius + 0.14;
+            const dx = a.curX - b.curX;
+            const dz = a.curZ - b.curZ;
+            const dSq = dx * dx + dz * dz;
+            if (dSq < minD * minD) {
+              const d = Math.sqrt(dSq);
+              const nx = d > 0.0001 ? dx / d : 1;
+              const nz = d > 0.0001 ? dz / d : 0;
+              const push = (minD - d) * 0.5;
+              a.curX += nx * push;
+              a.curZ += nz * push;
+              b.curX -= nx * push;
+              b.curZ -= nz * push;
+            }
+          }
+          const resolved = pushCircleOutOfStaticObstacles(a.curX, a.curZ, a.radius, true);
+          a.curX = resolved.x;
+          a.curZ = resolved.z;
+        }
+      }
+
+      // 3. Apply grounded world positions, sync colliders for player, & animate legs/heads/tails
+      for (let i = 0; i < rigs.length; i++) {
+        const r = rigs[i];
+        const groundY = r.isWaterWallow
+          ? Math.max(-0.14, getStudioGroundY(r.curX, r.curZ))
+          : getStudioGroundY(r.curX, r.curZ);
+        r.root.position.set(r.curX, groundY, r.curZ);
+        r.root.rotation.y = r.curYaw;
+
+        if (r.wanderRadius > 0.01 && r.legs.length >= 4) {
+          const stride = Math.sin(elapsed * 2.4 + r.phase) * 0.24;
+          r.legs[0].rotation.x = stride;
+          r.legs[1].rotation.x = -stride;
+          r.legs[2].rotation.x = -stride;
+          r.legs[3].rotation.x = stride;
+        }
+
         // Natural species-specific head animation
         if (r.grazeStyle === 'graze') {
           const dip = Math.max(0, Math.sin(elapsed * 0.48 + r.phase)) * 0.42;
@@ -1971,6 +2686,12 @@ export function buildDiverseFauna(
           r.tailPivot.rotation.z = Math.sin(elapsed * 2.6 + r.phase) * 0.22;
         }
       }
+
+      syncAnimalObstacles(rigs.length, (i, out) => {
+        out.x = rigs[i].curX;
+        out.z = rigs[i].curZ;
+        out.r = rigs[i].radius;
+      });
     },
     dispose: () => {
       kandangRes.dispose();

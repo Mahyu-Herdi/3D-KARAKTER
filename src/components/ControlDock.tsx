@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Armchair,
+  Backpack,
   ChevronDown,
   ChevronUp,
   Download,
@@ -77,6 +78,7 @@ interface ControlDockProps {
   exploreActor: ExploreActorId;
   exploreVehicle: ExploreVehicleId;
   exploreProp: ExplorePropId;
+  exploreCampingPack: boolean;
   collapsed: boolean;
   onCharacterChange: (id: CharacterId) => void;
   onExpressionChange: (expr: Expression) => void;
@@ -94,6 +96,7 @@ interface ControlDockProps {
   onExploreActorChange: (actor: ExploreActorId) => void;
   onExploreVehicleChange: (vehicle: ExploreVehicleId) => void;
   onExplorePropChange: (prop: ExplorePropId) => void;
+  onExploreCampingPackToggle: () => void;
   onToggleCollapse: () => void;
   onDownloadCharacterHtml: (target: DownloadableHtmlId) => void;
   customizerSnapshot: CustomizerSnapshot;
@@ -122,6 +125,7 @@ export function ControlDock({
   exploreActor,
   exploreVehicle,
   exploreProp,
+  exploreCampingPack,
   collapsed,
   onCharacterChange,
   onExpressionChange,
@@ -139,6 +143,7 @@ export function ControlDock({
   onExploreActorChange,
   onExploreVehicleChange,
   onExplorePropChange,
+  onExploreCampingPackToggle,
   onToggleCollapse,
   onDownloadCharacterHtml,
   customizerSnapshot,
@@ -269,7 +274,7 @@ export function ControlDock({
                 <div
                   role="group"
                   aria-label="Aksi dan pose karakter"
-                  className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
+                  className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
                 >
                   {POSES.map((item) => {
                     const active = pose === item.id;
@@ -279,7 +284,7 @@ export function ControlDock({
                         type="button"
                         onClick={() => onPoseChange(item.id)}
                         aria-pressed={active}
-                        className={`h-9 min-w-0 truncate rounded-lg px-2 text-xs font-medium transition-colors ${
+                        className={`h-9 min-w-[4.5rem] flex-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
                           active
                             ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
                             : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'
@@ -733,7 +738,20 @@ export function ControlDock({
                   <span className="shrink-0 pr-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     Pegang
                   </span>
-                  {EXPLORE_PROPS.map((item) => (
+                  <button
+                    type="button"
+                    onClick={onExploreCampingPackToggle}
+                    aria-pressed={exploreCampingPack}
+                    className={`inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-semibold transition-colors ${
+                      exploreCampingPack || exploreProp === 'tas_camping'
+                        ? 'bg-[#b45309] text-white'
+                        : 'bg-slate-100 text-slate-700 dark:bg-[#262e3a] dark:text-slate-200'
+                    }`}
+                  >
+                    <Backpack className="h-3 w-3 shrink-0" strokeWidth={2} />
+                    <span>Tas Camping</span>
+                  </button>
+                  {EXPLORE_PROPS.filter((item) => item.id !== 'tas_camping').map((item) => (
                     <button
                       key={item.id}
                       type="button"
@@ -1291,9 +1309,23 @@ export function ControlDock({
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:bg-[#262e3a]">
-              <span className="px-1.5 text-[11px] font-semibold text-[#3f6212] dark:text-lime-400">Pegang</span>
-              {EXPLORE_PROPS.map((item) => (
+            <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:bg-[#262e3a]">
+              <span className="shrink-0 px-1.5 text-[11px] font-semibold text-[#3f6212] dark:text-lime-400">Pegang</span>
+              <button
+                type="button"
+                onClick={onExploreCampingPackToggle}
+                aria-pressed={exploreCampingPack}
+                title="Pakai atau lepas Tas Camping di punggung sambil memegang alat lain"
+                className={`inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-colors ${
+                  exploreCampingPack || exploreProp === 'tas_camping'
+                    ? 'bg-[#b45309] text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-white/70 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-white/5 dark:hover:text-white'
+                }`}
+              >
+                <Backpack className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span>Tas Camping</span>
+              </button>
+              {EXPLORE_PROPS.filter((item) => item.id !== 'tas_camping').map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -1379,7 +1411,7 @@ export function ControlDock({
                 <div
                   role="group"
                   aria-label="Aksi dan pose karakter"
-                  className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a]"
+                  className="flex max-w-[23rem] items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:max-w-none dark:bg-[#262e3a]"
                 >
                   {POSES.map((item) => {
                     const active = pose === item.id;

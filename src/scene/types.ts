@@ -84,7 +84,16 @@ export type DownloadableHtmlId = Exclude<CharacterId, 'all' | 'tani' | TaniId | 
 
 export type Expression = 'normal' | 'happy' | 'angry' | 'surprised';
 
-export type Pose = 'idle' | 'walk' | 'wave';
+export type Pose = 'idle' | 'walk' | 'wave' | 'sit' | 'crouch' | 'sembunyi' | 'breakdance';
+
+export type ExploreStuntId =
+  | 'none'
+  | 'salto'
+  | 'kepeleset'
+  | 'jatuh_sakit'
+  | 'sembunyi'
+  | 'breakdance'
+  | 'lempar';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -121,7 +130,18 @@ export type ExplorePropId =
   | 'm14'
   | 'pisau'
   | 'tombak'
-  | 'plasma';
+  | 'plasma'
+  | 'kapak'
+  | 'palu'
+  | 'obeng'
+  | 'bor'
+  | 'teropong'
+  | 'gergaji'
+  | 'lem'
+  | 'lakban'
+  | 'tangga'
+  | 'pancing'
+  | 'tas_camping';
 
 export type ExploreStance = 'stand' | 'crouch' | 'prone';
 
@@ -134,6 +154,23 @@ export interface ExploreDoorPrompt {
 export interface ExploreVehiclePrompt {
   id: Exclude<ExploreVehicleId, 'foot'>;
   label: string;
+}
+
+export type ExploreFishingPhase = 'idle' | 'casting' | 'waiting' | 'biting' | 'reeling';
+
+export interface ExploreFishingStatus {
+  nearWater: boolean;
+  phase: ExploreFishingPhase;
+  fishCount: number;
+  lastCatchName: string | null;
+}
+
+export interface ExploreLadderStatus {
+  placed: boolean;
+  canPlace: boolean;
+  climbing: boolean;
+  targetLabel: string | null;
+  heightM: number;
 }
 
 export interface CharacterController {
@@ -162,14 +199,21 @@ export interface CharacterController {
   setExploreStance?: (stance: ExploreStance) => void;
   triggerExploreJump?: () => void;
   triggerExplorePickup?: () => void;
+  triggerExploreStunt?: (stunt: Exclude<ExploreStuntId, 'none'>) => void;
   setExploreToolPressed?: (pressed: boolean) => void;
   setExploreMachineWorking?: (working: boolean) => void;
+  setExploreCampingPack?: (equipped: boolean) => void;
+  toggleExploreLadderPlace?: () => void;
+  adjustExploreLadderHeight?: (deltaM: number) => void;
   dismountExploreVehicle?: () => void;
   mountNearestExploreVehicle?: () => void;
   toggleNearestDoor?: () => void;
   onExploreDoorPrompt?: (cb: (prompt: ExploreDoorPrompt | null) => void) => void;
   onExploreVehiclePrompt?: (cb: (prompt: ExploreVehiclePrompt | null) => void) => void;
   onExploreVehicleChange?: (cb: (vehicle: ExploreVehicleId) => void) => void;
+  onExploreFishingStatus?: (cb: (status: ExploreFishingStatus | null) => void) => void;
+  onExploreLadderStatus?: (cb: (status: ExploreLadderStatus | null) => void) => void;
+  onExploreStuntChange?: (cb: (stunt: ExploreStuntId) => void) => void;
   getCustomizerSnapshot?: () => import('./characterCustomizer').CustomizerSnapshot;
   getAvailableOptionalAssets?: (
     actorId: ExploreActorId,
@@ -462,6 +506,17 @@ export const EXPLORE_PROPS: Array<{ id: ExplorePropId; label: string }> = [
   { id: 'pisau', label: 'Pisau' },
   { id: 'tombak', label: 'Tombak' },
   { id: 'plasma', label: 'Plasma' },
+  { id: 'kapak', label: 'Kapak' },
+  { id: 'palu', label: 'Palu' },
+  { id: 'obeng', label: 'Obeng' },
+  { id: 'bor', label: 'Bor' },
+  { id: 'teropong', label: 'Teropong' },
+  { id: 'gergaji', label: 'Gergaji' },
+  { id: 'lem', label: 'Lem' },
+  { id: 'lakban', label: 'Lakban' },
+  { id: 'tangga', label: 'Tangga' },
+  { id: 'pancing', label: 'Pancing & Timba' },
+  { id: 'tas_camping', label: 'Tas Camping' },
 ];
 
 export const EXPRESSIONS: ExpressionMeta[] = [
@@ -475,6 +530,10 @@ export const POSES: PoseMeta[] = [
   { id: 'idle', label: 'Idle' },
   { id: 'walk', label: 'Jalan' },
   { id: 'wave', label: 'Melambai' },
+  { id: 'sit', label: 'Duduk' },
+  { id: 'crouch', label: 'Jongkok' },
+  { id: 'sembunyi', label: 'Sembunyi' },
+  { id: 'breakdance', label: 'Breakdance' },
 ];
 
 export interface TimeOfDayMeta {

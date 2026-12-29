@@ -7,8 +7,11 @@ import type {
   CharacterId,
   ExploreActorId,
   ExploreDoorPrompt,
+  ExploreFishingStatus,
+  ExploreLadderStatus,
   ExplorePropId,
   ExploreStance,
+  ExploreStuntId,
   ExploreVehicleId,
   ExploreVehiclePrompt,
   Expression,
@@ -34,13 +37,28 @@ import {
 import { buildScoopyProp } from './scoopyProp';
 import { buildSepedaProp } from './sepedaProp';
 import {
+  buildCampingBackpackProp,
+  buildFishingBucketProp,
+  buildFlexibleWorldLadder,
+  buildRealisticExploreTool,
+  type BuiltBucketProp,
+  type BuiltLadderProp,
+} from './exploreTools';
+import { RIVER_FISH_SPECIES } from './riverFish';
+import {
+  clearStudioExplorerObstacle,
+  findNearestClimbableTarget,
   findNearestDoor,
+  getNearestWaterPointForFishing,
   getPematangCenterX,
+  getRiverSignedDist,
   getStudioGroundY,
+  getTelagaSignedDist,
   isInsideRumahBesar,
   isOnWalkableGround,
   isPointBlockedByStudio,
   resolveStudioMove,
+  setStudioExplorerObstacle,
   type DoorId,
 } from './studioCollision';
 import { buildHorrorGroup, type HorrorRig } from './horrorCharacters';
@@ -85,6 +103,17 @@ import {
   type SecondarySpringState,
   type SkirtLegPose,
 } from './smoothHelpers';
+import {
+  PAIN_EXPRESSION,
+  STEALTH_EXPRESSION,
+  blendExpressionParams,
+  computeStuntKinematics,
+  createHumanMotionState,
+  evaluateKineticChain,
+  stepLandingSquash,
+  type HumanMotionState,
+  type StuntKinematicsResult,
+} from './humanMotion';
 
 interface ExpressionParams {
   browY: number;
@@ -335,8 +364,7 @@ interface CharacterRig {
     elapsed: number,
   ) => void;
   spring?: SecondarySpringState;
-  wSprint?: number;
-  wBack?: number;
+  humanMotion?: HumanMotionState;
   wSprint?: number;
   wBack?: number;
   spineGroup: THREE.Group;
@@ -2673,6 +2701,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   let exploreStance: ExploreStance = 'stand';
   let exploreJumpOffset = 0;
   let exploreJumpVel = 0;
+  let exploreBaseFallVel = 0;
   let exploreGrounded = true;
   const explorePos = new THREE.Vector3(21.3, 0, 7.6);
   let exploreYaw = Math.PI; // facing the front door of Rumah Desa Besar
@@ -2721,8 +2750,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   let doorPromptCb: ((prompt: ExploreDoorPrompt | null) => void) | null = null;
   let vehiclePromptCb: ((prompt: ExploreVehiclePrompt | null) => void) | null = null;
   let vehicleChangeCb: ((vehicle: ExploreVehicleId) => void) | null = null;
+  let fishingStatusCb: ((status: ExploreFishingStatus | null) => void) | null = null;
+  let ladderStatusCb: ((status: ExploreLadderStatus | null) => void) | null = null;
   let lastDoorPromptKey = '';
   let lastVehiclePromptKey = '';
+  let lastFishingStatusKey = '';
+  let lastLadderStatusKey = '';
   type ExploreMountableVehicle = Exclude<ExploreVehicleId, 'foot'>;
   interface ParkedVehicleState {
     x: number;
@@ -2733,19 +2766,123 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const parkedVehicles = new Map<ExploreMountableVehicle, ParkedVehicleState>();
   let heldPropGroup: THREE.Group | null = null;
   let heldPropParent: THREE.Object3D | null = null;
+  let heldPropDispose: (() => void) | null = null;
   let heldBackpackGroup: THREE.Group | null = null;
   let heldBackpackParent: THREE.Object3D | null = null;
+  let heldBackpackDispose: (() => void) | null = null;
   let heldFlashGroup: THREE.Object3D | null = null;
   let heldSprayCone: THREE.Mesh | null = null;
   let heldLeftGripTarget: THREE.Object3D | null = null;
+  let heldSpinPart: THREE.Object3D | null = null;
+  let heldRodTipAnchor: THREE.Object3D | null = null;
+  let heldRodFlexGroup: THREE.Group | null = null;
+  let campingPackEquipped = false;
+  const baseCameraFov = camera.fov;
   const _ikTargetWorld = new THREE.Vector3();
   const _ikTargetSpine = new THREE.Vector3();
+  const _rodTipWorld = new THREE.Vector3();
   let exploreToolPressed = false;
+  let prevExploreToolPressed = false;
   let exploreToolSwing = 0;
   let exploreToolTimer = 0;
   let explorePickupTimer = 0;
   const EXPLORE_PICKUP_DURATION = 0.88;
   let exploreMachineWorking = false;
+  let exploreStunt: ExploreStuntId = 'none';
+  let exploreStuntTimer = 0;
+  let exploreStuntDuration = 0;
+  let exploreStuntCb: ((stunt: ExploreStuntId) => void) | null = null;
+  let exploreMudSlipCooldown = 0;
+  let explorePrevYawForSlip = exploreYaw;
+  let exploreFallImpactPending = 0;
+  const emitStuntChange = (stunt: ExploreStuntId) => {
+    exploreStuntCb?.(stunt);
+  };
+
+  // Fishing gear (Timba, Pelampung, Senar Pancing)
+  const fishingBucket: BuiltBucketProp = buildFishingBucketProp();
+  fishingBucket.root.visible = false;
+  scene.add(fishingBucket.root);
+  const fishingBucketAnchor = new THREE.Vector3(21.8, 0, 7.6);
+  let fishingBucketHasAnchor = false;
+  let fishingPhase: ExploreFishingStatus['phase'] = 'idle';
+  let fishingCastTimer = 0;
+  let fishingWaitTimer = 0;
+  let fishingBiteTimer = 0;
+  let fishingReelTimer = 0;
+  let fishingFishCount = 0;
+  let fishingLastCatchName: string | null = null;
+  let fishingCaughtSpeciesIdx = 0;
+  let fishingReelingMesh: THREE.Group | null = null;
+  const fishingBucketFishMeshes: THREE.Group[] = [];
+  const fishingCastStartPos = new THREE.Vector3();
+  const fishingCastTargetPos = new THREE.Vector3();
+  const fishingBobberPos = new THREE.Vector3();
+
+  const bobberGroup = new THREE.Group();
+  bobberGroup.visible = false;
+  const bobberTopMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.032, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.32 }),
+  );
+  bobberTopMesh.position.y = 0.016;
+  const bobberBotMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.032, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.32 }),
+  );
+  bobberBotMesh.position.y = -0.012;
+  const bobberPinMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.004, 0.004, 0.08, 8),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 }),
+  );
+  bobberPinMesh.position.y = 0.04;
+  bobberGroup.add(bobberTopMesh, bobberBotMesh, bobberPinMesh);
+  scene.add(bobberGroup);
+
+  const bobberRippleMesh = new THREE.Mesh(
+    new THREE.RingGeometry(0.07, 0.11, 20),
+    new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  bobberRippleMesh.rotation.x = -Math.PI * 0.5;
+  bobberRippleMesh.visible = false;
+  scene.add(bobberRippleMesh);
+
+  const fishingLineGeo = new THREE.BufferGeometry();
+  const fishingLinePositions = new Float32Array(21 * 3);
+  fishingLineGeo.setAttribute('position', new THREE.BufferAttribute(fishingLinePositions, 3));
+  const fishingLineMat = new THREE.LineBasicMaterial({
+    color: 0xe2e8f0,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const fishingLine = new THREE.Line(fishingLineGeo, fishingLineMat);
+  fishingLine.frustumCulled = false;
+  fishingLine.visible = false;
+  scene.add(fishingLine);
+
+  // Flexible world extension ladder (Tangga) & climb state
+  const worldLadder: BuiltLadderProp = buildFlexibleWorldLadder();
+  worldLadder.root.visible = false;
+  worldLadder.root.rotation.order = 'YXZ';
+  scene.add(worldLadder.root);
+  let ladderPlaced = false;
+  let ladderClimbing = false;
+  let ladderHeightM = 3.8;
+  let ladderTiltRad = 0.28;
+  let ladderYaw = 0;
+  let ladderClimbT = 0;
+  let ladderCooldown = 0;
+  let ladderTargetLabel: string | null = null;
+  const ladderBasePos = new THREE.Vector3();
+  const ladderTopPos = new THREE.Vector3();
+  const ladderLandPos = new THREE.Vector3();
+
   const dronePilotPos = new THREE.Vector3(21.3, 0, 7.6);
   let dronePilotYaw = Math.PI;
   const rigBaseHipY = new Map<ExploreActorId, number>();
@@ -2789,9 +2926,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     | 'remote';
 
   const getHoldArmStyle = (): HoldArmStyle => {
+    if (ladderClimbing) return 'none';
     if (exploreVehicle === 'traktor') return 'handlebar';
     if (exploreVehicle === 'drone') return 'remote';
-    if (exploreVehicle !== 'foot' || exploreProp === 'none' || exploreProp === 'caping') {
+    if (
+      exploreVehicle !== 'foot' ||
+      exploreProp === 'none' ||
+      exploreProp === 'caping' ||
+      exploreProp === 'tas_camping'
+    ) {
       return 'none';
     }
     if (exploreProp === 'controller') return 'remote';
@@ -2804,18 +2947,58 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     ) {
       return 'twoHandRifle';
     }
-    if (exploreProp === 'cangkul' || exploreProp === 'tombak') {
+    if (
+      exploreProp === 'cangkul' ||
+      exploreProp === 'tombak' ||
+      exploreProp === 'kapak' ||
+      exploreProp === 'pancing' ||
+      exploreProp === 'teropong' ||
+      exploreProp === 'tangga'
+    ) {
       return 'twoHandTool';
     }
     return 'oneHand';
+  };
+
+  const resetFishingState = (clearCatchMeshes = false) => {
+    fishingPhase = 'idle';
+    fishingCastTimer = 0;
+    fishingWaitTimer = 0;
+    fishingBiteTimer = 0;
+    fishingReelTimer = 0;
+    fishingBucket.root.visible = false;
+    fishingBucketHasAnchor = false;
+    bobberGroup.visible = false;
+    bobberRippleMesh.visible = false;
+    fishingLine.visible = false;
+    if (fishingReelingMesh) {
+      scene.remove(fishingReelingMesh);
+      fishingReelingMesh = null;
+    }
+    if (clearCatchMeshes) {
+      while (fishingBucketFishMeshes.length > 0) {
+        const m = fishingBucketFishMeshes.pop()!;
+        fishingBucket.fishSlot.remove(m);
+      }
+      fishingFishCount = 0;
+      fishingLastCatchName = null;
+    }
   };
 
   const detachHeldProp = () => {
     if (heldPropGroup && heldPropParent) {
       heldPropParent.remove(heldPropGroup);
     }
+    if (heldPropDispose) {
+      heldPropDispose();
+      heldPropDispose = null;
+    }
     if (heldBackpackGroup && heldBackpackParent) {
       heldBackpackParent.remove(heldBackpackGroup);
+    }
+    if (heldBackpackDispose) {
+      heldBackpackDispose();
+      heldBackpackDispose = null;
     }
     heldPropGroup = null;
     heldPropParent = null;
@@ -2824,11 +3007,31 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     heldFlashGroup = null;
     heldSprayCone = null;
     heldLeftGripTarget = null;
+    heldSpinPart = null;
+    heldRodTipAnchor = null;
+    heldRodFlexGroup = null;
+  };
+
+  const attachCampingBackpackIfActive = (rig: CharacterRig, prop: ExplorePropId) => {
+    if (prop === 'semprot') return;
+    if (!campingPackEquipped && prop !== 'tas_camping') return;
+    const builtPack = buildCampingBackpackProp();
+    const packHolder = new THREE.Group();
+    packHolder.name = 'ExploreCampingBackpack';
+    const rigScaleMult = rig.id === 'zezen' ? 0.78 : rig.id === 'dekdun' ? 0.88 : 1.0;
+    packHolder.scale.setScalar(rigScaleMult / EXPLORE_HUMAN_SCALE);
+    packHolder.position.set(0, rig.rightArm.shoulderY - 0.22, -0.20);
+    packHolder.add(builtPack.root);
+    rig.spineGroup.add(packHolder);
+    heldBackpackParent = rig.spineGroup;
+    heldBackpackGroup = packHolder;
+    heldBackpackDispose = builtPack.dispose;
   };
 
   const attachExploreProp = (rig: CharacterRig, prop: ExplorePropId) => {
     detachHeldProp();
-    if (prop === 'none') return;
+    attachCampingBackpackIfActive(rig, prop);
+    if (prop === 'none' || prop === 'tas_camping') return;
 
     const actorKey = rig.id as ExploreActorId;
     const [px, py, pz] = RIG_PALM_POS[actorKey] ?? RIG_PALM_POS.bayu;
@@ -2995,6 +3198,46 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       return;
     }
 
+    if (
+      prop === 'kapak' ||
+      prop === 'palu' ||
+      prop === 'obeng' ||
+      prop === 'bor' ||
+      prop === 'teropong' ||
+      prop === 'gergaji' ||
+      prop === 'lem' ||
+      prop === 'lakban' ||
+      prop === 'tangga' ||
+      prop === 'pancing'
+    ) {
+      if (prop === 'tangga' && ladderPlaced) {
+        // Already leaned against roof/tree in the world, hands stay free to walk & climb!
+        return;
+      }
+      const built = buildRealisticExploreTool(prop);
+      heldPropDispose = built.dispose;
+      heldSpinPart = built.spinPart ?? null;
+      heldRodTipAnchor = built.rodTipAnchor ?? null;
+      heldRodFlexGroup = built.rodFlexGroup ?? null;
+      if (built.leftGripTarget) {
+        heldLeftGripTarget = built.leftGripTarget;
+      }
+      const orient = new THREE.Group();
+      // Tool built in 1:1 world meters (+Z forward, +Y up, +X left); map +Z -> palm -Y (forward), +Y -> palm +Z (up)
+      orient.rotation.set(Math.PI * 0.5, 0, 0);
+      const toolMeterScale = (rig.id === 'zezen' ? 0.86 : 1.0) / EXPLORE_HUMAN_SCALE;
+      orient.scale.setScalar(toolMeterScale);
+      if (prop === 'tangga') {
+        // Carry folded extension ladder tucked naturally at side/hip
+        orient.rotation.set(Math.PI * 0.45, 0, 0.12);
+        orient.position.set(-0.08, -0.04, 0.12);
+      }
+      orient.add(built.root);
+      holder.add(orient);
+      mountToRightHand();
+      return;
+    }
+
     const sr = senjataGroup.byId[prop];
     const weaponPivot = sr.root.children.find((c) => c instanceof THREE.Group);
     const clone = (weaponPivot ?? sr.root).clone(true);
@@ -3010,18 +3253,18 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     });
 
     if (prop === 'tombak') {
-      const s = rig.id === 'zezen' ? 0.50 : 0.62;
+      const s = (rig.id === 'zezen' ? 0.72 : 0.86);
       clone.scale.setScalar(s);
-      clone.position.set(0, 0.36 * s, 0);
+      clone.position.set(0, 0.42 * s, 0);
 
       const leftGrip = new THREE.Object3D();
-      leftGrip.position.set(0, 0.32, 0);
+      leftGrip.position.set(0, 0.36, 0);
       clone.add(leftGrip);
       heldLeftGripTarget = leftGrip;
 
-      // Spearhead (+Y) aimed forward & diagonally upward ready to lunge forward
+      // Spearhead (+Y) aimed forward (-Y palm) & slightly upward (+Z palm)
       const orient = new THREE.Group();
-      orient.rotation.set(2.62, 0.06, -0.04);
+      orient.rotation.set(Math.PI - 0.22, 0.04, -0.03);
       orient.add(clone);
       holder.add(orient);
       mountToRightHand();
@@ -3029,12 +3272,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     }
 
     const orient = new THREE.Group();
-    // Map weapon +X -> palm -Y (forward), weapon +Y -> palm +Z (up), weapon +Z -> palm +X (inward).
-    const weaponMat = new THREE.Matrix4().set(
-      0,  0,  1, 0,
-     -1,  0,  0, 0,
-      0,  1,  0, 0,
-      0,  0,  0, 1,
+    // Proper right-handed basis (det = +1): weapon +X (barrel) -> palm -Y (forward), weapon +Y (sights) -> palm +Z (up), weapon +Z -> palm -X (outward)
+    const weaponMat = new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, -1, 0),
+      new THREE.Vector3(0, 0, 1),
+      new THREE.Vector3(-1, 0, 0),
     );
     orient.quaternion.setFromRotationMatrix(weaponMat);
 
@@ -3045,37 +3287,37 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (prop === 'pisau') {
       const s = 0.26 * rigScaleMult;
       clone.scale.setScalar(s);
-      clone.position.set(0.56 * s, 0, 0);
+      clone.position.set(0.58 * s, 0, 0);
     } else if (prop === 'pistol') {
-      const s = 0.25 * rigScaleMult;
+      const s = 0.26 * rigScaleMult;
       clone.scale.setScalar(s);
-      clone.position.set(0.46 * s, 0.34 * s, 0);
+      clone.position.set(0.50 * s, 0.36 * s, 0);
       leftGrip.position.set(-0.42, -0.34, 0.14);
       addLeftGrip = true;
     } else if (prop === 'ak47') {
-      const s = 0.35 * rigScaleMult;
+      const s = 0.44 * rigScaleMult;
       clone.scale.setScalar(s);
-      clone.position.set(0.66 * s, 0.28 * s, 0);
-      leftGrip.position.set(0.32, -0.10, 0.03);
+      clone.position.set(0.66 * s, 0.26 * s, 0);
+      leftGrip.position.set(0.58, 0.04, 0);
       addLeftGrip = true;
     } else if (prop === 'sniper') {
-      const s = 0.32 * rigScaleMult;
+      const s = 0.48 * rigScaleMult;
       clone.scale.setScalar(s);
-      clone.position.set(0.82 * s, 0.28 * s, 0);
-      leftGrip.position.set(0.22, -0.06, 0.03);
+      clone.position.set(0.84 * s, 0.26 * s, 0);
+      leftGrip.position.set(0.45, -0.02, 0.02);
       addLeftGrip = true;
     } else if (prop === 'm14') {
-      const s = 0.35 * rigScaleMult;
+      const s = 0.53 * rigScaleMult;
       clone.scale.setScalar(s);
-      clone.position.set(0.58 * s, 0.16 * s, 0);
-      leftGrip.position.set(0.28, -0.08, 0.03);
+      clone.position.set(0.76 * s, 0.20 * s, 0);
+      leftGrip.position.set(0.52, 0.02, 0.02);
       addLeftGrip = true;
     } else {
       // plasma
-      const s = 0.35 * rigScaleMult;
+      const s = 0.46 * rigScaleMult;
       clone.scale.setScalar(s);
-      clone.position.set(0.62 * s, 0.32 * s, 0);
-      leftGrip.position.set(0.24, -0.10, 0.03);
+      clone.position.set(0.62 * s, 0.30 * s, 0);
+      leftGrip.position.set(0.52, -0.04, 0.02);
       addLeftGrip = true;
     }
 
@@ -3091,6 +3333,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
   const restoreExploreRigsAndVehicles = (clearParked = true) => {
     detachHeldProp();
+    resetFishingState(false);
+    ladderPlaced = false;
+    ladderClimbing = false;
+    worldLadder.root.visible = false;
+    if (Math.abs(camera.fov - baseCameraFov) > 0.05) {
+      camera.fov = baseCameraFov;
+      camera.updateProjectionMatrix();
+    }
     rigs.forEach((r) => {
       if (r.root.parent !== scene) scene.add(r.root);
       r.root.scale.setScalar(1);
@@ -3104,6 +3354,16 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         blend.crouch = 0;
         blend.prone = 0;
         blend.air = 0;
+      }
+      if (r.humanMotion) {
+        r.humanMotion.initialized = false;
+        r.humanMotion.squashY = 0;
+        r.humanMotion.squashVel = 0;
+        r.humanMotion.prevJumpY = 0;
+        r.humanMotion.painWeight = 0;
+        r.humanMotion.stealthFaceWeight = 0;
+        r.humanMotion.surpriseFaceWeight = 0;
+        r.humanMotion.happyFaceWeight = 0;
       }
     });
     sepeda.root.visible = false;
@@ -3436,6 +3696,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       exploreStance = 'stand';
       exploreJumpOffset = 0;
       exploreJumpVel = 0;
+      exploreBaseFallVel = 0;
       exploreGrounded = true;
     }
 
@@ -3445,8 +3706,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       if (explorePos.y < minFlyY) explorePos.y = defFlyY;
     } else if (isFarmGround) {
       explorePos.y = getFarmGroundY(explorePos.x, explorePos.z);
-    } else {
-      explorePos.y = getStudioGroundY(explorePos.x, explorePos.z);
+    } else if (!ladderClimbing) {
+      explorePos.y = getStudioGroundY(explorePos.x, explorePos.z, explorePos.y);
     }
 
     if (exploreVehicle === 'foot') {
@@ -3570,6 +3831,127 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (recenterCam) snapExploreCamera();
     emitDoorPrompt();
     emitVehiclePrompt();
+  };
+
+  const computeLadderGeometryFromTarget = (
+    target: ReturnType<typeof findNearestClimbableTarget>,
+    customHeight?: number,
+  ) => {
+    if (target) {
+      const dx = explorePos.x - target.x;
+      const dz = explorePos.z - target.z;
+      const d = Math.hypot(dx, dz);
+      const ux = d > 0.15 ? dx / d : -Math.sin(exploreYaw);
+      const uz = d > 0.15 ? dz / d : -Math.cos(exploreYaw);
+
+      const topRadius =
+        target.kind === 'roof' ? Math.max(1.4, target.radius * 0.90) : Math.max(0.55, target.radius * 0.62);
+      const topX = target.x + ux * topRadius;
+      const topZ = target.z + uz * topRadius;
+      const surfaceTopY = getStudioGroundY(topX, topZ, target.topY + 0.5);
+      const topReachY = Math.max(target.kind === 'roof' ? 2.4 : 3.2, surfaceTopY + 0.28);
+
+      const footOutward = topRadius + 1.38;
+      const baseX = target.x + ux * footOutward;
+      const baseZ = target.z + uz * footOutward;
+      const baseY = getStudioGroundY(baseX, baseZ, 0.2);
+
+      const dy = Math.max(1.6, topReachY - baseY);
+      const horiz = Math.hypot(topX - baseX, topZ - baseZ);
+      const autoHeight = THREE.MathUtils.clamp(Math.hypot(horiz, dy) + 0.15, 1.8, 10.6);
+      ladderHeightM = customHeight !== undefined ? THREE.MathUtils.clamp(customHeight, 1.8, 10.6) : autoHeight;
+      ladderTiltRad = THREE.MathUtils.clamp(Math.atan2(horiz, dy), 0.16, 0.44);
+      ladderYaw = Math.atan2(topX - baseX, topZ - baseZ);
+      ladderTargetLabel = target.label;
+
+      ladderBasePos.set(baseX, baseY, baseZ);
+      ladderTopPos.set(
+        baseX + Math.sin(ladderYaw) * Math.sin(ladderTiltRad) * ladderHeightM,
+        baseY + Math.cos(ladderTiltRad) * ladderHeightM,
+        baseZ + Math.cos(ladderYaw) * Math.sin(ladderTiltRad) * ladderHeightM,
+      );
+      if (target.kind === 'palm' && target.radius <= 1.65) {
+        ladderLandPos.set(target.landX, target.landY + 0.12, target.landZ);
+      } else {
+        ladderLandPos.set(
+          topX - ux * 0.65,
+          Math.max(surfaceTopY, target.landY - 1.2) + 0.14,
+          topZ - uz * 0.65,
+        );
+      }
+    } else {
+      const fwdX = Math.sin(exploreYaw);
+      const fwdZ = Math.cos(exploreYaw);
+      const baseX = explorePos.x + fwdX * 0.72;
+      const baseZ = explorePos.z + fwdZ * 0.72;
+      const baseY = getStudioGroundY(baseX, baseZ, explorePos.y);
+      ladderHeightM = customHeight !== undefined ? THREE.MathUtils.clamp(customHeight, 1.8, 10.6) : ladderHeightM;
+      ladderTiltRad = 0.28;
+      ladderYaw = exploreYaw;
+      ladderTargetLabel = 'Tangga Bebas';
+      ladderBasePos.set(baseX, baseY, baseZ);
+      ladderTopPos.set(
+        baseX + Math.sin(ladderYaw) * Math.sin(ladderTiltRad) * ladderHeightM,
+        baseY + Math.cos(ladderTiltRad) * ladderHeightM,
+        baseZ + Math.cos(ladderYaw) * Math.sin(ladderTiltRad) * ladderHeightM,
+      );
+      const freeTopGroundY = getStudioGroundY(ladderTopPos.x, ladderTopPos.z, ladderTopPos.y + 0.4);
+      ladderLandPos.set(
+        ladderTopPos.x + fwdX * 0.55,
+        Math.max(ladderTopPos.y - 0.15, freeTopGroundY),
+        ladderTopPos.z + fwdZ * 0.55,
+      );
+    }
+
+    worldLadder.setHeight(ladderHeightM);
+    worldLadder.root.position.copy(ladderBasePos);
+    worldLadder.root.rotation.order = 'YXZ';
+    worldLadder.root.rotation.set(ladderTiltRad, ladderYaw, 0);
+  };
+
+  const emitFishingStatus = (nearWater: boolean) => {
+    if (!fishingStatusCb) return;
+    if (!exploreMode || exploreVehicle !== 'foot' || exploreProp !== 'pancing') {
+      if (lastFishingStatusKey !== '') {
+        lastFishingStatusKey = '';
+        fishingStatusCb(null);
+      }
+      return;
+    }
+    const key = `${nearWater ? 1 : 0}:${fishingPhase}:${fishingFishCount}:${fishingLastCatchName ?? ''}`;
+    if (key !== lastFishingStatusKey) {
+      lastFishingStatusKey = key;
+      fishingStatusCb({
+        nearWater,
+        phase: fishingPhase,
+        fishCount: fishingFishCount,
+        lastCatchName: fishingLastCatchName,
+      });
+    }
+  };
+
+  const emitLadderStatus = (nearestTarget: ReturnType<typeof findNearestClimbableTarget>) => {
+    if (!ladderStatusCb) return;
+    if (!exploreMode || exploreVehicle !== 'foot' || (exploreProp !== 'tangga' && !ladderPlaced && !ladderClimbing)) {
+      if (lastLadderStatusKey !== '') {
+        lastLadderStatusKey = '';
+        ladderStatusCb(null);
+      }
+      return;
+    }
+    const label = ladderPlaced ? ladderTargetLabel : (nearestTarget?.label ?? 'Tangga Bebas');
+    const hRound = Math.round(ladderHeightM * 10) / 10;
+    const key = `${ladderPlaced ? 1 : 0}:${ladderClimbing ? 1 : 0}:${nearestTarget ? 1 : 0}:${label ?? ''}:${hRound}`;
+    if (key !== lastLadderStatusKey) {
+      lastLadderStatusKey = key;
+      ladderStatusCb({
+        placed: ladderPlaced,
+        canPlace: true,
+        climbing: ladderClimbing,
+        targetLabel: label,
+        heightM: hRound,
+      });
+    }
   };
 
   const _camForward = new THREE.Vector3();
@@ -4218,9 +4600,24 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     groundOverrideY = 0,
     poseOverride?: Pose,
     holdArmStyle: HoldArmStyle = 'none',
-    exploreAction?: { jumpY: number; stance: ExploreStance; backpedal: boolean; sprint?: boolean; pickupProgress?: number },
+    exploreAction?: {
+      jumpY: number;
+      stance: ExploreStance;
+      backpedal: boolean;
+      sprint?: boolean;
+      pickupProgress?: number;
+      climbing?: boolean;
+      climbPhase?: number;
+      moveSpeed?: number;
+      stunt?: ExploreStuntId;
+      stuntTimer?: number;
+      stuntDuration?: number;
+      fallImpactImpulse?: number;
+    },
   ) => {
     const t = elapsedTime + rig.phaseOffset;
+    const baseHipY = rigBaseHipY.get(rig.id as ExploreActorId) ?? rig.hipsGroup.position.y;
+    const hm = rig.humanMotion ?? (rig.humanMotion = createHumanMotionState(baseHipY));
 
     if (!seated && !exploreMode) {
       // Smooth horizontal layout shift
@@ -4233,11 +4630,28 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.happyImpulse = damp(rig.happyImpulse, 0, 5.0, dt);
     rig.surpriseImpulse = damp(rig.surpriseImpulse, 0, 7.0, dt);
 
-    // Pose weights
+    // Pose & stunt weights
     const effectivePose = poseOverride ?? currentPose;
-    rig.wWalk = damp(rig.wWalk, effectivePose === 'walk' ? 1 : 0, 8.5, dt);
+    const effectiveStunt: ExploreStuntId =
+      seated
+        ? 'none'
+        : exploreMode
+          ? (exploreAction?.stunt ?? 'none')
+          : effectivePose === 'sembunyi'
+            ? 'sembunyi'
+            : effectivePose === 'breakdance'
+              ? 'breakdance'
+              : 'none';
+    const isBreakdanceActive = effectiveStunt === 'breakdance';
+    const isStealthActive = effectiveStunt === 'sembunyi';
+
+    rig.wWalk = damp(rig.wWalk, effectivePose === 'walk' && !isBreakdanceActive ? 1 : 0, 8.5, dt);
     rig.wWave = damp(rig.wWave, effectivePose === 'wave' ? 1 : 0, 7.5, dt);
-    const wIdle = Math.max(0, 1 - rig.wWalk - rig.wWave);
+    hm.wSit = damp(hm.wSit, !seated && !exploreMode && effectivePose === 'sit' ? 1 : 0, 8.5, dt);
+    hm.wCrouchPose = damp(hm.wCrouchPose, !seated && !exploreMode && effectivePose === 'crouch' ? 1 : 0, 8.5, dt);
+    hm.wStealth = damp(hm.wStealth, isStealthActive ? 1 : 0, 9.5, dt);
+    hm.wBreakdance = damp(hm.wBreakdance, isBreakdanceActive ? 1 : 0, 8.5, dt);
+    const wIdle = Math.max(0, 1 - rig.wWalk - rig.wWave - hm.wSit - hm.wCrouchPose - hm.wBreakdance);
 
     const stanceTargetCrouch = !seated && exploreAction?.stance === 'crouch' ? 1 : 0;
     const stanceTargetProne = !seated && exploreAction?.stance === 'prone' ? 1 : 0;
@@ -4255,6 +4669,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       effectivePose === 'walk' &&
       blend.crouch < 0.25 &&
       blend.prone < 0.25 &&
+      !isStealthActive &&
       !exploreAction?.backpedal
         ? 1
         : 0;
@@ -4274,15 +4689,18 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const walkRateBoost =
       blend.prone > 0.5
         ? 0.52
-        : blend.crouch > 0.5
+        : blend.crouch > 0.5 || isStealthActive
           ? 0.78
           : 1.0 + wSprint * 0.58 - wBack * 0.12;
     const walkDirSign = exploreAction?.backpedal ? -1.0 : 1.0;
-    rig.walkPhase +=
-      dt *
-      walkRateBoost *
-      walkDirSign *
-      (rig.id === 'zezen' ? 7.4 : rig.id === 'dekdun' ? 7.05 : rig.id === 'risma' ? 6.75 : rig.id === 'omyek' ? 5.9 : rig.id === 'walimah' ? 5.65 : 6.4);
+    const nominalBaseRate =
+      rig.id === 'zezen' ? 7.4 : rig.id === 'dekdun' ? 7.05 : rig.id === 'risma' ? 6.75 : rig.id === 'omyek' ? 5.9 : rig.id === 'walimah' ? 5.65 : 6.4;
+    if (exploreMode && exploreAction?.moveSpeed !== undefined && !exploreAction?.climbing) {
+      const speedSync = THREE.MathUtils.clamp(exploreAction.moveSpeed / 2.35, 0.28, 2.08);
+      rig.walkPhase += dt * walkDirSign * nominalBaseRate * speedSync;
+    } else {
+      rig.walkPhase += dt * walkRateBoost * walkDirSign * nominalBaseRate;
+    }
     rig.wavePhase += dt * (rig.id === 'zezen' ? 8.4 : rig.id === 'dekdun' ? 8.1 : rig.id === 'risma' ? 7.6 : rig.id === 'omyek' ? 6.6 : rig.id === 'walimah' ? 6.5 : 7.2);
 
     const breath = Math.sin(t * (rig.id === 'zezen' ? 2.75 : rig.id === 'dekdun' ? 2.55 : rig.id === 'risma' ? 2.3 : rig.id === 'omyek' ? 1.85 : rig.id === 'walimah' ? 1.95 : 2.15));
@@ -4455,8 +4873,42 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
               blushOpacity: 0.28,
             }
           : EXPRESSION_PRESETS[currentExpression];
-    (Object.keys(targetExpr) as (keyof ExpressionParams)[]).forEach((key) => {
-      rig.faceState[key] = damp(rig.faceState[key], targetExpr[key], 10.0, dt);
+
+    // Pre-compute stunt kinematics early so pain / surprise / stealth facial expressions sync accurately!
+    const hasGamis = Boolean(rig.gamisSkirtGroup);
+    const hasSarung = Boolean(rig.updateSarung);
+    const stuntRes: StuntKinematicsResult = computeStuntKinematics({
+      stunt: effectiveStunt,
+      timer: exploreAction?.stuntTimer ?? elapsedTime,
+      duration: exploreAction?.stuntDuration ?? 0,
+      elapsed: elapsedTime,
+      isMoving: rig.wWalk > 0.25,
+      walkPhase: rig.walkPhase,
+      baseHipY,
+      hasGamis,
+      hasSarung,
+    });
+    hm.painWeight = damp(hm.painWeight, stuntRes.active ? stuntRes.painWeight : 0, 14.0, dt);
+    hm.stealthFaceWeight = damp(hm.stealthFaceWeight, stuntRes.active ? stuntRes.stealthWeight : 0, 12.0, dt);
+    hm.surpriseFaceWeight = damp(hm.surpriseFaceWeight, stuntRes.active ? stuntRes.surpriseWeight : 0, 16.0, dt);
+    hm.happyFaceWeight = damp(hm.happyFaceWeight, stuntRes.active ? stuntRes.happyWeight : 0, 10.0, dt);
+
+    let exprWithStunt = targetExpr;
+    if (hm.happyFaceWeight > 0.01) {
+      exprWithStunt = blendExpressionParams(exprWithStunt, EXPRESSION_PRESETS.happy, hm.happyFaceWeight);
+    }
+    if (hm.stealthFaceWeight > 0.01) {
+      exprWithStunt = blendExpressionParams(exprWithStunt, STEALTH_EXPRESSION, hm.stealthFaceWeight);
+    }
+    if (hm.surpriseFaceWeight > 0.01) {
+      exprWithStunt = blendExpressionParams(exprWithStunt, EXPRESSION_PRESETS.surprised, hm.surpriseFaceWeight);
+    }
+    if (hm.painWeight > 0.01) {
+      exprWithStunt = blendExpressionParams(exprWithStunt, PAIN_EXPRESSION, hm.painWeight);
+    }
+
+    (Object.keys(exprWithStunt) as (keyof ExpressionParams)[]).forEach((key) => {
+      rig.faceState[key] = damp(rig.faceState[key], exprWithStunt[key], 12.0, dt);
     });
 
     const lidFinal = Math.min(1, Math.max(rig.faceState.upperLid, rig.blinkAmount));
@@ -4483,7 +4935,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     rig.matBlush.opacity =
       rig.faceState.blushOpacity +
-      (currentExpression === 'normal'
+      (currentExpression === 'normal' && hm.painWeight < 0.2
         ? rig.id === 'risma'
           ? 0.1
           : rig.id === 'zezen'
@@ -4513,9 +4965,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     rig.tongueMesh.scale.set(Math.max(0.04, mW * 0.62), Math.min(0.068, mH * 0.44 * tongueVis), 1);
     rig.tongueMesh.position.y = -mH * 0.5 + rig.tongueMesh.scale.y * 0.5 + 0.005;
 
-    const showCornerCurve = (currentExpression === 'happy' || currentExpression === 'angry') && rig.talkOpen < 0.035;
+    const isPainFace = hm.painWeight > 0.25;
+    const isHappyFace = currentExpression === 'happy' || hm.happyFaceWeight > 0.25;
+    const showCornerCurve = (isHappyFace || currentExpression === 'angry' || isPainFace) && rig.talkOpen < 0.035;
     const cornerOffsetX = Math.max(0.02, mW * 0.5 - 0.008);
-    const cornerOffsetY = showCornerCurve ? (currentExpression === 'happy' ? Math.min(0.018, mH * 0.16) : -Math.min(0.016, mH * 0.16)) : 0;
+    const cornerOffsetY = showCornerCurve
+      ? isHappyFace && !isPainFace
+        ? Math.min(0.018, mH * 0.16)
+        : -Math.min(0.016, mH * 0.16)
+      : 0;
     rig.mouthCornerLeft.visible = showCornerCurve;
     rig.mouthCornerRight.visible = showCornerCurve;
     rig.mouthCornerLeft.position.set(cornerOffsetX, cornerOffsetY, 0);
@@ -4603,11 +5061,17 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     }
 
     // Body Kinematics
-    const wCrouch = blend.crouch;
+    const wCrouch = Math.max(blend.crouch, hm.wCrouchPose);
+    const wSit = hm.wSit;
     const wProne = blend.prone;
     const wAir = blend.air;
-    const wUpright = Math.max(0, 1 - wProne);
+    const stuntAlpha = stuntRes.active ? stuntRes.blendAlpha : 0;
+    const wUpright = Math.max(0, 1 - wProne) * (1 - stuntAlpha * (stuntRes.floorContactMode ? 1 : 0));
+    const wLegIdleStand = Math.max(0, 1 - wProne - wSit - wCrouch * 0.72) * (1 - stuntAlpha * (stuntRes.floorContactMode ? 1 : 0));
     const jumpWorldY = exploreAction?.jumpY ?? 0;
+    const squashY = stepLandingSquash(hm, jumpWorldY, exploreAction?.fallImpactImpulse ?? 0, dt);
+    const stuntWorldY = stuntRes.active ? stuntRes.worldYOffset * stuntAlpha : 0;
+    const totalJumpWorldY = jumpWorldY + stuntWorldY;
 
     // Asymmetric natural human gait: slightly brisker swing arc, softer heel loading, organic pelvic weight shift
     const swRaw = Math.sin(rig.walkPhase);
@@ -4622,7 +5086,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const baseGroundY = groundOverrideY;
     const rigScaleY = rig.root.scale.y || 1;
     rig.root.position.y =
-      baseGroundY + jumpWorldY + Math.max(0, happyBounce + surpriseHop + carefreeBounce) * rigScaleY;
+      baseGroundY + totalJumpWorldY + Math.max(0, happyBounce + surpriseHop + carefreeBounce) * rigScaleY;
 
     rig.contactShadow.position.x = rig.root.position.x;
     rig.contactShadow.position.y = baseGroundY + 0.012;
@@ -4631,12 +5095,13 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const shadowScale =
       baseShadowScale *
       (rig.root.scale.x || 1) *
-      Math.max(0.42, 1 - (Math.max(0, happyBounce + surpriseHop) * 0.45 + jumpWorldY * 0.55));
-    rig.contactShadow.scale.set(shadowScale * (1 + wProne * 0.35), shadowScale * (1 + wProne * 0.65), 1);
+      Math.max(0.42, 1 - (Math.max(0, happyBounce + surpriseHop) * 0.45 + totalJumpWorldY * 0.55));
+    rig.contactShadow.scale.set(
+      shadowScale * (1 + Math.max(wProne, stuntAlpha * (stuntRes.floorContactMode ? 0.8 : 0)) * 0.35),
+      shadowScale * (1 + Math.max(wProne, stuntAlpha * (stuntRes.floorContactMode ? 0.8 : 0)) * 0.65),
+      1,
+    );
 
-    const hasGamis = Boolean(rig.gamisSkirtGroup);
-    const hasSarung = Boolean(rig.updateSarung);
-    const baseHipY = rigBaseHipY.get(rig.id as ExploreActorId) ?? rig.hipsGroup.position.y;
     const thighLen = (rig.root.userData.thighLength as number | undefined) ?? Math.abs(rig.leftLeg.kneeJoint.position.y);
     const calfLen = (rig.root.userData.calfLength as number | undefined) ?? Math.abs(rig.leftLeg.ankleJoint.position.y);
     const hipOffsetY = rig.leftLeg.hipJoint.position.y;
@@ -4644,6 +5109,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const crouchHipX = hasGamis ? -0.74 : hasSarung ? -0.68 : -0.82;
     const crouchKneeX = hasGamis ? 1.38 : hasSarung ? 1.3 : 1.48;
     const crouchAnkX = -(crouchHipX + crouchKneeX);
+    const sitHipX = hasGamis ? -1.28 : hasSarung ? -1.22 : -1.42;
+    const sitKneeX = hasGamis ? 1.28 : hasSarung ? 1.22 : 1.4;
+    const sitAnkX = 0.02;
     const proneHipTarget = 0.25;
 
     // Slow organic idle weight shift (left hip <-> right hip + knee unlock on unloaded side)
@@ -4660,14 +5128,18 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
               : 0.036;
     // Lateral weight shift over stance foot: when cw > 0 left leg is planted (+X), when cw < 0 right leg is planted (-X)
     const walkLatShift = cw * (rig.id === 'risma' ? 0.048 : rig.id === 'omyek' ? 0.036 : 0.042);
-    rig.hipsGroup.position.x =
-      (idleShift * swayAmp + rig.wWalk * walkLatShift + rig.wWave * 0.03) * wUpright;
-    rig.hipsGroup.rotation.x = wProne * (Math.PI * 0.47) + rig.wWalk * (0.025 * strideAbs) * wUpright;
-    rig.hipsGroup.rotation.y =
-      (rig.wWalk * (sw * 0.14) + idleShift * 0.028 + rig.wWave * -0.06) * wUpright;
-    rig.hipsGroup.rotation.z =
+    let targetHipsPosX = (idleShift * swayAmp + rig.wWalk * walkLatShift + rig.wWave * 0.03) * wUpright;
+    let targetHipsRotX = wProne * (Math.PI * 0.47) + wSit * 0.08 + rig.wWalk * (0.025 * strideAbs) * wUpright;
+    let targetHipsRotY = (rig.wWalk * (sw * 0.14) + idleShift * 0.028 + rig.wWave * -0.06) * wUpright;
+    let targetHipsRotZ =
       (idleShift * 0.026 + rig.wWalk * (cw * 0.046) + rig.wWave * 0.04) * wUpright +
       wProne * rig.wWalk * (sw * 0.06);
+    if (stuntAlpha > 0.005) {
+      targetHipsPosX = THREE.MathUtils.lerp(targetHipsPosX, stuntRes.hipsPosX, stuntAlpha);
+      targetHipsRotX = THREE.MathUtils.lerp(targetHipsRotX, stuntRes.hipsRotX, stuntAlpha);
+      targetHipsRotY = THREE.MathUtils.lerp(targetHipsRotY, stuntRes.hipsRotY, stuntAlpha);
+      targetHipsRotZ = THREE.MathUtils.lerp(targetHipsRotZ, stuntRes.hipsRotZ, stuntAlpha);
+    }
 
     const hunchSpine = rig.id === 'walimah' ? 0.22 : 0;
     const hunchHead = rig.id === 'walimah' ? -0.17 : 0;
@@ -4755,45 +5227,76 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         : smooth01(uSwing, 0.0, 0.1) * (1 - smooth01(uSwing, 0.85, 1.0))
       : 0;
 
-    const swingWave = Math.max(hoeChop, sickleSweep, knifeSlash, spearThrust, jabPulse, crossPulse);
+    const isMeleeWorkSwing =
+      exploreProp === 'kapak' ||
+      exploreProp === 'palu' ||
+      exploreProp === 'gergaji' ||
+      exploreProp === 'obeng';
+    const isClimbingNow = Boolean(exploreAction?.climbing);
+    const climbPh = exploreAction?.climbPhase ?? 0;
+    const isBinocularZoom =
+      exploreMode && exploreProp === 'teropong' && exploreToolPressed && !isClimbingNow;
+
     const spraySweep = isSprayActive ? Math.sin(elapsedTime * 4.8) * 0.16 : 0;
     const toolWalkBob = rig.wWalk * Math.sin(rig.walkPhase) * 0.05;
+    const workFreq = exploreProp === 'gergaji' ? 1.85 : exploreProp === 'obeng' ? 2.2 : 1.38;
+    const workCycle =
+      exploreMode && exploreToolPressed && isMeleeWorkSwing
+        ? (elapsedTime * workFreq) % 1
+        : 0;
+    const workKinetic = evaluateKineticChain(workCycle);
+    const workPulse =
+      exploreMode && exploreToolPressed && isMeleeWorkSwing
+        ? -workKinetic.windup * 0.78 + workKinetic.drive * 0.95 + workKinetic.followThrough * 0.28
+        : 0;
 
     const accelLeanX = THREE.MathUtils.clamp(rigSpring.lagForward * 0.12, -0.08, 0.11);
     const spineHoldX =
-      holdArmStyle === 'twoHandRifle'
-        ? 0.11 - recoilKick * 0.18
-        : holdArmStyle === 'pistol'
-          ? 0.06 - recoilKick * 0.12
-          : exploreProp === 'cangkul' && holdArmStyle === 'twoHandTool'
-            ? 0.18 - hoeLift * 0.14 + hoeChop * 0.42 + hoeDigPull * 0.08
-            : exploreProp === 'tombak' && holdArmStyle === 'twoHandTool'
-              ? 0.08 + spearThrust * 0.22
-              : exploreProp === 'sabit' && holdArmStyle === 'oneHand'
-                ? 0.2 + sickleSweep * 0.16
-                : exploreProp === 'pisau' && holdArmStyle === 'oneHand'
-                  ? 0.08 + knifeSlash * 0.14
-                  : punchGuard * 0.1 + crossPulse * 0.14 + pickReach * 0.72;
+      isClimbingNow
+        ? 0.08
+        : holdArmStyle === 'twoHandRifle'
+          ? 0.11 - recoilKick * 0.18
+          : holdArmStyle === 'pistol'
+            ? 0.06 - recoilKick * 0.12
+            : exploreProp === 'cangkul' && holdArmStyle === 'twoHandTool'
+              ? 0.18 - hoeLift * 0.14 + hoeChop * 0.42 + hoeDigPull * 0.08
+              : exploreProp === 'kapak' && holdArmStyle === 'twoHandTool'
+                ? 0.12 + workPulse * 0.24
+                : exploreProp === 'tombak' && holdArmStyle === 'twoHandTool'
+                  ? 0.08 + spearThrust * 0.22
+                  : exploreProp === 'sabit' && holdArmStyle === 'oneHand'
+                    ? 0.2 + sickleSweep * 0.16
+                    : exploreProp === 'pisau' && holdArmStyle === 'oneHand'
+                      ? 0.08 + knifeSlash * 0.14
+                      : exploreProp === 'palu' && holdArmStyle === 'oneHand'
+                        ? 0.06 + Math.max(0, workPulse) * 0.16
+                        : exploreProp === 'gergaji' && holdArmStyle === 'oneHand'
+                          ? 0.14 + workPulse * 0.1
+                          : punchGuard * 0.1 + crossPulse * 0.14 + pickReach * 0.72;
     const spineHoldY =
-      holdArmStyle === 'twoHandRifle'
-        ? -0.38
-        : holdArmStyle === 'pistol'
-          ? -0.08
-          : exploreProp === 'cangkul' && holdArmStyle === 'twoHandTool'
-            ? -0.16 - hoeLift * 0.18 + hoeChop * 0.24
-            : exploreProp === 'tombak' && holdArmStyle === 'twoHandTool'
-              ? -0.26 - spearDraw * 0.22 + spearThrust * 0.36
-              : exploreProp === 'sabit' && holdArmStyle === 'oneHand'
-                ? -0.06 - sickleBack * 0.26 + sickleSweep * 0.36
-                : exploreProp === 'pisau' && holdArmStyle === 'oneHand'
-                  ? -0.08 - knifeWind * 0.24 + knifeSlash * 0.34
-                  : punchGuard * -0.12 - jabPulse * 0.32 + crossPulse * 0.42 - pickReach * 0.16;
+      isClimbingNow
+        ? Math.sin(climbPh) * 0.09
+        : holdArmStyle === 'twoHandRifle'
+          ? -0.38
+          : holdArmStyle === 'pistol'
+            ? -0.08
+            : exploreProp === 'cangkul' && holdArmStyle === 'twoHandTool'
+              ? -0.16 - hoeLift * 0.18 + hoeChop * 0.24
+              : exploreProp === 'kapak' && holdArmStyle === 'twoHandTool'
+                ? -0.14 + workPulse * 0.26
+                : exploreProp === 'tombak' && holdArmStyle === 'twoHandTool'
+                  ? -0.26 - spearDraw * 0.22 + spearThrust * 0.36
+                  : exploreProp === 'sabit' && holdArmStyle === 'oneHand'
+                    ? -0.06 - sickleBack * 0.26 + sickleSweep * 0.36
+                    : exploreProp === 'pisau' && holdArmStyle === 'oneHand'
+                      ? -0.08 - knifeWind * 0.24 + knifeSlash * 0.34
+                      : punchGuard * -0.12 - jabPulse * 0.32 + crossPulse * 0.42 - pickReach * 0.16;
 
     const sprintLeanX = wSprint * 0.24;
     const backUprightShiftX = -wBack * 0.085;
     const walkTwistMult = 1 + wSprint * 0.35 - wBack * 0.35;
 
-    rig.spineGroup.rotation.x =
+    let targetSpineRotX =
       (hunchSpine +
         rig.wWalk * (0.08 + strideAbs * 0.025) +
         sprintLeanX +
@@ -4802,16 +5305,44 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         wIdle * (breath * 0.022 - rig.surpriseImpulse * 0.12) +
         rig.wWave * -0.03) *
         wUpright +
+      wSit * 0.06 +
       wCrouch * 0.36 +
       wProne * -0.18 +
       wAir * 0.12 +
       spineHoldX;
-    rig.spineGroup.rotation.y =
+    let targetSpineRotY =
       (rig.wWalk * (-sw * 0.18 * walkTwistMult) - idleShift * 0.034 + rig.wWave * 0.1) * wUpright +
       wProne * rig.wWalk * (sw * 0.08) +
       spineHoldY;
-    rig.spineGroup.rotation.z =
+    let targetSpineRotZ =
       (-idleShift * 0.028 + rig.wWalk * (-cw * (0.038 + wSprint * 0.02)) - rigSpring.turnLag * 0.06 + rig.wWave * -0.065) * wUpright;
+    if (stuntAlpha > 0.005) {
+      targetSpineRotX = THREE.MathUtils.lerp(targetSpineRotX, stuntRes.spineRotX, stuntAlpha);
+      targetSpineRotY = THREE.MathUtils.lerp(targetSpineRotY, stuntRes.spineRotY, stuntAlpha);
+      targetSpineRotZ = THREE.MathUtils.lerp(targetSpineRotZ, stuntRes.spineRotZ, stuntAlpha);
+    }
+
+    const bodyDamp = stuntAlpha > 0.1 || isClimbingNow ? 20.0 : 16.0;
+    if (!hm.initialized) {
+      hm.hipsPosX = targetHipsPosX;
+      hm.hipsRotX = targetHipsRotX;
+      hm.hipsRotY = targetHipsRotY;
+      hm.hipsRotZ = targetHipsRotZ;
+      hm.spineRotX = targetSpineRotX;
+      hm.spineRotY = targetSpineRotY;
+      hm.spineRotZ = targetSpineRotZ;
+    } else {
+      hm.hipsPosX = damp(hm.hipsPosX, targetHipsPosX, bodyDamp, dt);
+      hm.hipsRotX = damp(hm.hipsRotX, targetHipsRotX, bodyDamp, dt);
+      hm.hipsRotY = damp(hm.hipsRotY, targetHipsRotY, bodyDamp, dt);
+      hm.hipsRotZ = damp(hm.hipsRotZ, targetHipsRotZ, bodyDamp, dt);
+      hm.spineRotX = damp(hm.spineRotX, targetSpineRotX, bodyDamp, dt);
+      hm.spineRotY = damp(hm.spineRotY, targetSpineRotY, bodyDamp, dt);
+      hm.spineRotZ = damp(hm.spineRotZ, targetSpineRotZ, bodyDamp, dt);
+    }
+    rig.hipsGroup.position.x = hm.hipsPosX;
+    rig.hipsGroup.rotation.set(hm.hipsRotX, hm.hipsRotY, hm.hipsRotZ);
+    rig.spineGroup.rotation.set(hm.spineRotX, hm.spineRotY, hm.spineRotZ);
     rig.torsoGroup.scale.set(1 + breath * 0.008, 1 + breath * 0.015, 1 + breath * 0.014);
 
     // Distribute pitch, yaw, and tilt smoothly across neck + head for flexible organic motion
@@ -4826,17 +5357,21 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
               ? 0.14
               : punchGuard * 0.1 + wBack * 0.24;
     const headAimPitch =
-      holdArmStyle === 'twoHandRifle'
-        ? 0.08 - recoilKick * 0.16
-        : exploreProp === 'cangkul' && holdArmStyle === 'twoHandTool'
-          ? 0.14 + hoeChop * 0.24
-          : exploreProp === 'sabit' && holdArmStyle === 'oneHand'
-            ? 0.16
-            : pickReach * 0.36 + wBack * 0.04;
+      isClimbingNow
+        ? -0.34
+        : isBinocularZoom
+          ? -0.06
+          : holdArmStyle === 'twoHandRifle'
+            ? 0.08 - recoilKick * 0.16
+            : exploreProp === 'cangkul' && holdArmStyle === 'twoHandTool'
+              ? 0.14 + hoeChop * 0.24
+              : exploreProp === 'sabit' && holdArmStyle === 'oneHand'
+                ? 0.16
+                : pickReach * 0.36 + wBack * 0.04;
     const headAimRoll = holdArmStyle === 'twoHandRifle' ? -0.14 : 0;
-    const totalHeadYaw =
-      rig.headYaw * (1 - (hasHeldPose ? 0.65 : 0)) + rig.wWalk * (sw * 0.05) * wUpright + rig.wWave * -0.05 + headAimY;
-    const totalHeadPitch =
+    let totalHeadYaw =
+      rig.headYaw * (1 - (hasHeldPose || isClimbingNow ? 0.65 : 0)) + rig.wWalk * (sw * 0.05) * wUpright + rig.wWave * -0.05 + headAimY;
+    let totalHeadPitch =
       hunchHead * wUpright +
       rig.headPitch +
       rig.faceState.headTiltX +
@@ -4844,16 +5379,37 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       wIdle * (-breath * 0.025) +
       rig.wWalk * (Math.abs(cw) * 0.038) * wUpright +
       wCrouch * -0.26 +
+      wSit * -0.04 +
       wProne * -1.04 +
       headAimPitch;
-    const totalHeadRoll =
+    let totalHeadRoll =
       (rig.wWave * (-0.11 + Math.sin(rig.wavePhase * 0.5) * 0.04) +
         wIdle * (breathSlow * (rig.id === 'zezen' ? 0.06 : rig.id === 'dekdun' ? 0.055 : rig.id === 'risma' ? 0.05 : rig.id === 'omyek' ? 0.028 : rig.id === 'walimah' ? 0.03 : 0.035)) +
         (currentExpression === 'happy' || rig.id === 'dekdun' ? Math.sin(t * 2.2) * 0.04 : 0)) *
         wUpright +
       headAimRoll;
-    rig.neckGroup.rotation.set(totalHeadPitch * 0.32, totalHeadYaw * 0.35, totalHeadRoll * 0.34);
-    rig.headGroup.rotation.set(totalHeadPitch * 0.68, totalHeadYaw * 0.65, totalHeadRoll * 0.66);
+    if (stuntAlpha > 0.005) {
+      totalHeadPitch = THREE.MathUtils.lerp(totalHeadPitch, stuntRes.headPitch + rig.faceState.headTiltX * 0.35, stuntAlpha);
+      totalHeadYaw = THREE.MathUtils.lerp(totalHeadYaw, stuntRes.headYaw, stuntAlpha);
+      totalHeadRoll = THREE.MathUtils.lerp(totalHeadRoll, stuntRes.headRoll, stuntAlpha);
+    }
+    if (!hm.initialized) {
+      hm.neckRotX = totalHeadPitch * 0.32;
+      hm.neckRotY = totalHeadYaw * 0.35;
+      hm.neckRotZ = totalHeadRoll * 0.34;
+      hm.headRotX = totalHeadPitch * 0.68;
+      hm.headRotY = totalHeadYaw * 0.65;
+      hm.headRotZ = totalHeadRoll * 0.66;
+    } else {
+      hm.neckRotX = damp(hm.neckRotX, totalHeadPitch * 0.32, bodyDamp, dt);
+      hm.neckRotY = damp(hm.neckRotY, totalHeadYaw * 0.35, bodyDamp, dt);
+      hm.neckRotZ = damp(hm.neckRotZ, totalHeadRoll * 0.34, bodyDamp, dt);
+      hm.headRotX = damp(hm.headRotX, totalHeadPitch * 0.68, bodyDamp, dt);
+      hm.headRotY = damp(hm.headRotY, totalHeadYaw * 0.65, bodyDamp, dt);
+      hm.headRotZ = damp(hm.headRotZ, totalHeadRoll * 0.66, bodyDamp, dt);
+    }
+    rig.neckGroup.rotation.set(hm.neckRotX, hm.neckRotY, hm.neckRotZ);
+    rig.headGroup.rotation.set(hm.headRotX, hm.headRotY, hm.headRotZ);
 
     // Arms (smoothly damped targets prevent snapping when switching stance or props)
     const useLeftWave = activeCharacter === 'all' && rig.id === 'risma';
@@ -4869,7 +5425,21 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     let lSX = 0, lSY = 0, lSZ = 0, lEX = 0, lEY = 0, lEZ = 0;
     let rSX = 0, rSY = 0, rSZ = 0, rEX = 0, rEY = 0, rEZ = 0;
 
-    if (wProne > 0.35) {
+    if (isClimbingNow) {
+      // Alternating ladder rung climbing reach
+      const cL = Math.sin(climbPh);
+      const cR = -cL;
+      lSX = -1.68 + cL * 0.44;
+      lSY = 0.06;
+      lSZ = 0.16;
+      lEX = -0.82 - Math.max(0, -cL) * 0.56;
+      lEZ = -0.08;
+      rSX = -1.68 + cR * 0.44;
+      rSY = -0.06;
+      rSZ = -0.16;
+      rEX = -0.82 - Math.max(0, -cR) * 0.56;
+      rEZ = 0.08;
+    } else if (wProne > 0.35) {
       const crawlL = rig.wWalk * sw * 0.42;
       const crawlR = rig.wWalk * -sw * 0.42;
       const leftAimProne = holdArmStyle === 'twoHandRifle' || holdArmStyle === 'pistol' || holdArmStyle === 'remote';
@@ -4912,13 +5482,44 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         if (exploreProp === 'cangkul') {
           lSX = -0.82 - hoeLift * 0.95 + hoeChop * 0.45 + toolWalkBob * 0.4; lSY = 0.28; lSZ = 0.12; lEX = -0.74 - hoeLift * 0.25 + hoeChop * 0.25; lEZ = -0.12;
           rSX = -0.58 - hoeLift * 1.48 + hoeChop * 0.48 - hoeDigPull * 0.22 + toolWalkBob * 0.5; rSY = -0.06; rSZ = 0.14; rEX = -0.58 - hoeLift * 0.22 + hoeChop * 0.28 - hoeDigPull * 0.28;
+        } else if (exploreProp === 'kapak') {
+          const chopSwing = exploreToolPressed ? workPulse : 0;
+          lSX = -0.84 - chopSwing * 0.72 + toolWalkBob * 0.3; lSY = 0.24; lSZ = 0.12; lEX = -0.72 + chopSwing * 0.28; lEZ = -0.10;
+          rSX = -0.82 - chopSwing * 0.92 + toolWalkBob * 0.35; rSY = -0.04; rSZ = 0.14; rEX = -0.56 + chopSwing * 0.36;
+        } else if (exploreProp === 'teropong') {
+          if (isBinocularZoom) {
+            lSX = -1.32; lSY = 0.26; lSZ = 0.08; lEX = -1.28; lEZ = -0.22;
+            rSX = -1.34; rSY = -0.24; rSZ = -0.08; rEX = -1.30; rEZ = 0.22;
+          } else {
+            lSX = -0.58 + toolWalkBob * 0.25; lSY = 0.24; lSZ = 0.12; lEX = -0.86; lEZ = -0.12;
+            rSX = -0.58 + toolWalkBob * 0.25; rSY = -0.22; rSZ = -0.12; rEX = -0.86; rEZ = 0.12;
+          }
+        } else if (exploreProp === 'pancing') {
+          const castLift =
+            fishingPhase === 'casting'
+              ? Math.sin(Math.min(1, fishingCastTimer / 0.55) * Math.PI) * 0.92
+              : fishingPhase === 'biting'
+                ? 0.24 + Math.sin(elapsedTime * 14.0) * 0.12
+                : fishingPhase === 'reeling'
+                  ? 0.52
+                  : 0;
+          const reelCrank =
+            fishingPhase === 'reeling' || fishingPhase === 'biting'
+              ? Math.sin(elapsedTime * 13.0) * 0.18
+              : 0;
+          lSX = -0.74 - castLift * 0.35 + toolWalkBob * 0.2; lSY = 0.22; lSZ = 0.12; lEX = -0.82 - reelCrank; lEZ = -0.1;
+          rSX = -0.78 - castLift * 0.72 + toolWalkBob * 0.25; rSY = -0.04; rSZ = 0.08; rEX = -0.64 + castLift * 0.28;
+        } else if (exploreProp === 'tangga') {
+          // Carrying extension ladder comfortably at side with left balance arm
+          lSX = -0.45 + toolWalkBob * 0.35; lSY = 0.14; lSZ = 0.18; lEX = -0.68; lEZ = -0.08;
+          rSX = -0.62 + toolWalkBob * 0.25; rSY = -0.08; rSZ = -0.12; rEX = -0.92; rEZ = 0.06;
         } else {
           // tombak two-handed spear thrust
           lSX = -0.92 + spearDraw * 0.22 - spearThrust * 0.42 + toolWalkBob * 0.35; lSY = 0.26; lSZ = 0.12; lEX = -0.68 - spearDraw * 0.25 + spearThrust * 0.5; lEZ = -0.12;
           rSX = -0.24 + spearDraw * 0.52 - spearThrust * 0.98 + toolWalkBob * 0.4; rSY = 0.04; rSZ = 0.22; rEX = -1.12 - spearDraw * 0.32 + spearThrust * 0.94;
         }
       } else {
-        // oneHand (sabit, semprot wand, pisau)
+        // oneHand (sabit, semprot wand, pisau, palu, obeng, bor, gergaji, lem, lakban)
         const airArmX = wAir * -0.52;
         const airArmZ = wAir * 0.36;
         const crouchArmX = wCrouch * -0.28;
@@ -4941,6 +5542,35 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           rSY = -0.12 - knifeSlash * 0.35;
           rSZ = -0.06 - knifeWind * 0.22 + knifeSlash * 0.52;
           rEX = -0.68 - knifeWind * 0.26 + knifeSlash * 0.34;
+        } else if (
+          exploreProp === 'palu' ||
+          exploreProp === 'obeng' ||
+          exploreProp === 'bor' ||
+          exploreProp === 'gergaji' ||
+          exploreProp === 'lem' ||
+          exploreProp === 'lakban'
+        ) {
+          const actActive = exploreToolPressed;
+          const hammerSwing = exploreProp === 'palu' && actActive ? workPulse * 0.72 : 0;
+          const sawStroke = exploreProp === 'gergaji' && actActive ? workPulse * 0.42 : 0;
+          const twist = exploreProp === 'obeng' && actActive ? Math.sin(elapsedTime * 14.0) * 0.24 : 0;
+          const gluePush = (exploreProp === 'lem' || exploreProp === 'lakban') && actActive ? 0.24 + Math.sin(elapsedTime * 6.5) * 0.12 : 0;
+          const drillBrace = exploreProp === 'bor' && actActive ? 0.18 : 0;
+          lSX =
+            (wIdle * (armIdleOffsetX + breath * 0.03 - lTalk) + rig.wWalk * (-sw * sprintSwingAmp)) * (1 - wAir * 0.55) +
+            crouchArmX +
+            airArmX;
+          lSY = walkArmYawL;
+          lSZ = wIdle * (0.09 + breath * 0.032) + walkArmClearL + airArmZ;
+          lEX =
+            wIdle * (-0.16 - Math.max(0, lTalk) * 0.8) +
+            rig.wWalk * (-0.24 - Math.max(0, -sw) * 0.52 + sprintElbowBias) +
+            wCrouch * -0.54 +
+            wAir * -0.48;
+          rSX = -0.82 - hammerSwing - drillBrace - gluePush + sawStroke * 0.55 + toolWalkBob * 0.35;
+          rSY = -0.05 + twist;
+          rSZ = -0.04;
+          rEX = -0.68 + hammerSwing * 0.42 - sawStroke * 0.65 - drillBrace * 0.3;
         } else {
           // semprot
           lSX =
@@ -4994,6 +5624,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         wAir * -0.48;
       rEZ = rig.wWave * (-0.42 + Math.sin(rig.wavePhase - 0.5) * 0.42);
 
+      if (wSit > 0.01) {
+        lSX = THREE.MathUtils.lerp(lSX, -0.38, wSit);
+        lSZ = THREE.MathUtils.lerp(lSZ, 0.14, wSit);
+        lEX = THREE.MathUtils.lerp(lEX, -0.78, wSit);
+        rSX = THREE.MathUtils.lerp(rSX, -0.38, wSit);
+        rSZ = THREE.MathUtils.lerp(rSZ, -0.14, wSit);
+        rEX = THREE.MathUtils.lerp(rEX, -0.78, wSit);
+      }
+
       // Unarmed Jab-Cross Punch (Pukul)
       if (punchGuard > 0.01) {
         const lPunchSX = THREE.MathUtils.lerp(-1.04, -1.52, jabPulse);
@@ -5012,19 +5651,35 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         rEX = THREE.MathUtils.lerp(rEX, rPunchEX, punchGuard);
       }
 
-      // Unarmed Pickup Reach (Ambil)
+      // Unarmed Pickup Reach (Ambil) with left thigh brace
       if (pickReach > 0.01 || pickCarry > 0.01) {
         const pArmW = Math.max(pickReach, pickCarry);
         rSX = THREE.MathUtils.lerp(rSX, -1.16 * pickReach - 0.54 * pickCarry * (1 - pickReach), pArmW);
         rSY = THREE.MathUtils.lerp(rSY, 0.06, pArmW);
         rSZ = THREE.MathUtils.lerp(rSZ, 0.14, pArmW);
         rEX = THREE.MathUtils.lerp(rEX, -0.18 - pickCarry * 0.85, pArmW);
-        lSX = THREE.MathUtils.lerp(lSX, 0.34, pickReach);
-        lEX = THREE.MathUtils.lerp(lEX, -0.36, pickReach);
+        lSX = THREE.MathUtils.lerp(lSX, -0.32, pickReach);
+        lSY = THREE.MathUtils.lerp(lSY, 0.12, pickReach);
+        lEX = THREE.MathUtils.lerp(lEX, -0.62, pickReach);
       }
     }
 
-    const armDamp = isGunFire || swingActive || pickReach > 0.01 ? 26.0 : 16.0;
+    if (stuntAlpha > 0.005) {
+      lSX = THREE.MathUtils.lerp(lSX, stuntRes.lSX, stuntAlpha);
+      lSY = THREE.MathUtils.lerp(lSY, stuntRes.lSY, stuntAlpha);
+      lSZ = THREE.MathUtils.lerp(lSZ, stuntRes.lSZ, stuntAlpha);
+      lEX = THREE.MathUtils.lerp(lEX, stuntRes.lEX, stuntAlpha);
+      lEY = THREE.MathUtils.lerp(lEY, stuntRes.lEY, stuntAlpha);
+      lEZ = THREE.MathUtils.lerp(lEZ, stuntRes.lEZ, stuntAlpha);
+      rSX = THREE.MathUtils.lerp(rSX, stuntRes.rSX, stuntAlpha);
+      rSY = THREE.MathUtils.lerp(rSY, stuntRes.rSY, stuntAlpha);
+      rSZ = THREE.MathUtils.lerp(rSZ, stuntRes.rSZ, stuntAlpha);
+      rEX = THREE.MathUtils.lerp(rEX, stuntRes.rEX, stuntAlpha);
+      rEY = THREE.MathUtils.lerp(rEY, stuntRes.rEY, stuntAlpha);
+      rEZ = THREE.MathUtils.lerp(rEZ, stuntRes.rEZ, stuntAlpha);
+    }
+
+    const armDamp = isGunFire || swingActive || pickReach > 0.01 || stuntAlpha > 0.1 ? 24.0 : 16.0;
     rig.leftArm.shoulderGroup.rotation.set(
       damp(rig.leftArm.shoulderGroup.rotation.x, lSX, armDamp, dt),
       damp(rig.leftArm.shoulderGroup.rotation.y, lSY, armDamp, dt),
@@ -5058,7 +5713,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     let rightHandStyle: HandGripStyle = rig.wWave > 0.45 && !useLeftWave ? 'wave' : 'relaxed';
     let leftHandStyle: HandGripStyle = rig.wWave > 0.45 && useLeftWave ? 'wave' : 'relaxed';
 
-    if (hasHeldPose) {
+    if (isClimbingNow) {
+      rightHandStyle = 'handlebar';
+      leftHandStyle = 'handlebar';
+    } else if (hasHeldPose && stuntAlpha < 0.35) {
       if (holdArmStyle === 'pistol') {
         rightHandStyle = 'pistol';
         leftHandStyle = 'twoHandSupport';
@@ -5077,26 +5735,29 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       } else {
         rightHandStyle = 'oneHand';
       }
+    } else if (stuntAlpha > 0.35 && (stuntRes.rightHandOpen || stuntRes.leftHandOpen)) {
+      if (stuntRes.rightHandOpen) rightHandStyle = 'openReach';
+      if (stuntRes.leftHandOpen) leftHandStyle = 'openReach';
     } else if (punchGuard > 0.25) {
       rightHandStyle = 'punch';
       leftHandStyle = 'punch';
     } else if (pickReach > 0.15 || pickCarry > 0.15) {
       rightHandStyle = pickGrasp > 0.5 ? 'oneHand' : 'openReach';
     } else if (wSprint > 0.45) {
-      rightHandStyle = 'punch';
-      leftHandStyle = 'punch';
+      rightHandStyle = 'sprint';
+      leftHandStyle = 'sprint';
     }
 
     const rHandSway =
       rightHandStyle === 'wave'
         ? Math.sin(rig.wavePhase - 0.6) * 0.8
-        : hoeChop * 0.9 - hoeLift * 0.5 + sickleSweep * 0.7 - knifeSlash * 0.8 + recoilKick * 1.6 + breath * 0.25;
+        : hoeChop * 0.9 - hoeLift * 0.5 + sickleSweep * 0.7 - knifeSlash * 0.8 + workKinetic.wristLag * 0.85 + recoilKick * 1.6 + breath * 0.25;
     const lHandSway =
-      leftHandStyle === 'wave' ? Math.sin(rig.wavePhase - 0.6) * 0.8 : hoeChop * 0.4 + breath * 0.25;
+      leftHandStyle === 'wave' ? Math.sin(rig.wavePhase - 0.6) * 0.8 : hoeChop * 0.4 + workKinetic.wristLag * 0.3 + breath * 0.25;
     poseHandAndWrist(rig.rightArm.hand, rightHandStyle, dt, triggerPull, rHandSway);
     poseHandAndWrist(rig.leftArm.hand, leftHandStyle, dt, 0, lHandSway);
 
-    if (heldLeftGripTarget && hasHeldPose && wProne < 0.35 && exploreMode) {
+    if (heldLeftGripTarget && hasHeldPose && !isClimbingNow && wProne < 0.35 && stuntAlpha < 0.35 && exploreMode) {
       rig.spineGroup.updateMatrixWorld(true);
       heldLeftGripTarget.getWorldPosition(_ikTargetWorld);
       _ikTargetSpine.copy(_ikTargetWorld);
@@ -5141,10 +5802,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         punchGuard > 0.15);
     const combatStagger = isCombatStance ? wIdle * wUpright * (hasSarung ? 0.08 : 0.15) : 0;
     const actionKneeLoad =
-      (hoeChop * 0.22 + spearThrust * 0.2 + crossPulse * 0.14 + pickReach * 0.72) *
+      (hoeChop * 0.22 + spearThrust * 0.2 + crossPulse * 0.14 + pickReach * 0.76) *
       (hasSarung ? 0.62 : hasGamis ? 0.76 : 1.0);
     const actionHipBend =
-      (hoeChop * -0.14 + spearThrust * -0.12 + pickReach * -0.46) *
+      (hoeChop * -0.14 + spearThrust * -0.12 + pickReach * -0.52) *
       (hasSarung ? 0.62 : hasGamis ? 0.76 : 1.0);
 
     // Subtle idle weight-shift unlocks unloaded leg slightly; walk adds stance loading knee cushion
@@ -5153,66 +5814,118 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const lStanceCushion = rig.wWalk * Math.max(0, cw) * (0.095 + wSprint * 0.14);
     const rStanceCushion = rig.wWalk * Math.max(0, -cw) * (0.095 + wSprint * 0.14);
 
-    const lKX =
-      (rig.wWalk * (Math.max(0, -cw * kneeLiftAmp + 0.11 + wSprint * 0.12) + lStanceCushion) +
-        wIdle * (idleLeftRelax + (isCombatStance ? 0.16 : 0))) *
-        wUpright +
-      wCrouch * crouchKneeX +
-      wProne * (0.14 + rig.wWalk * Math.max(0, sw) * 0.22) +
-      wAir * lAirKneeX +
-      actionKneeLoad;
-    const rKX =
-      (rig.wWalk * (Math.max(0, cw * kneeLiftAmp + 0.11 + wSprint * 0.12) + rStanceCushion) +
-        wIdle * (idleRightRelax + (isCombatStance ? 0.14 : 0))) *
-        wUpright +
-      wCrouch * crouchKneeX +
-      wProne * (0.14 + rig.wWalk * Math.max(0, -sw) * 0.22) +
-      wAir * rAirKneeX +
-      actionKneeLoad * 0.85;
+    const climbLegScale = hasSarung ? 0.52 : hasGamis ? 0.68 : 1.0;
+    const climbLiftL = isClimbingNow ? Math.max(0, -Math.sin(climbPh)) * climbLegScale : 0;
+    const climbLiftR = isClimbingNow ? Math.max(0, Math.sin(climbPh)) * climbLegScale : 0;
 
-    const lHipX =
-      (rig.wWalk * (sw * legSwingAmp - wSprint * 0.08) +
-        wIdle * (-0.015 - idleLeftRelax * 0.45 - combatStagger) +
-        rig.wWave * -0.03) *
-        wUpright +
-      wCrouch * crouchHipX +
-      wProne * -0.04 +
-      wAir * lAirHipX +
-      actionHipBend;
-    const lHipZ = (wIdle * (0.018 + idleShift * 0.012 + (isCombatStance ? 0.04 : 0)) + rig.wWave * 0.05) * wUpright + wCrouch * 0.06 + wProne * 0.08;
-    const lAnkX =
-      (rig.wWalk * (-sw * (0.22 + wSprint * 0.14) - lKX * 0.28 + wBack * Math.max(0, sw) * 0.16) +
-        wIdle * (-idleLeftRelax * 0.45)) *
-        wUpright +
-      wCrouch * crouchAnkX +
-      wProne * 0.42 -
-      actionHipBend * 0.45;
+    let targetLKX =
+      isClimbingNow
+        ? 0.42 + climbLiftL * 0.95
+        : rig.wWalk * (Math.max(0, -cw * kneeLiftAmp + 0.11 + wSprint * 0.12) + lStanceCushion) * wUpright +
+          wIdle * (idleLeftRelax + (isCombatStance ? 0.16 : 0)) * wLegIdleStand +
+          wCrouch * crouchKneeX +
+          wSit * sitKneeX +
+          wProne * (0.14 + rig.wWalk * Math.max(0, sw) * 0.22) +
+          wAir * lAirKneeX +
+          actionKneeLoad;
+    let targetRKX =
+      isClimbingNow
+        ? 0.42 + climbLiftR * 0.95
+        : rig.wWalk * (Math.max(0, cw * kneeLiftAmp + 0.11 + wSprint * 0.12) + rStanceCushion) * wUpright +
+          wIdle * (idleRightRelax + (isCombatStance ? 0.14 : 0)) * wLegIdleStand +
+          wCrouch * crouchKneeX +
+          wSit * sitKneeX +
+          wProne * (0.14 + rig.wWalk * Math.max(0, -sw) * 0.22) +
+          wAir * rAirKneeX +
+          actionKneeLoad * 0.85;
 
-    const rHipX =
-      (rig.wWalk * (-sw * legSwingAmp - wSprint * 0.08) +
-        wIdle * (0.015 - idleRightRelax * 0.45 + combatStagger) +
-        rig.wWave * 0.03) *
-        wUpright +
-      wCrouch * crouchHipX +
-      wProne * -0.04 +
-      wAir * rAirHipX +
-      actionHipBend * 0.72;
-    const rHipZ = (wIdle * (-0.018 + idleShift * 0.012 - (isCombatStance ? 0.04 : 0)) + rig.wWave * -0.05) * wUpright + wCrouch * -0.06 + wProne * -0.08;
-    const rAnkX =
-      (rig.wWalk * (sw * (0.22 + wSprint * 0.14) - rKX * 0.28 + wBack * Math.max(0, -sw) * 0.16) +
-        wIdle * (-idleRightRelax * 0.45)) *
-        wUpright +
-      wCrouch * crouchAnkX +
-      wProne * 0.42 -
-      actionHipBend * 0.35;
+    let targetLHipX =
+      isClimbingNow
+        ? -0.22 - climbLiftL * 0.68
+        : (rig.wWalk * (sw * legSwingAmp - wSprint * 0.08) +
+            wIdle * (-0.015 - idleLeftRelax * 0.45 - combatStagger) +
+            rig.wWave * -0.03) *
+            wLegIdleStand +
+          wCrouch * crouchHipX +
+          wSit * sitHipX +
+          wProne * -0.04 +
+          wAir * lAirHipX +
+          actionHipBend;
+    let targetLHipZ = isClimbingNow ? 0.08 : (wIdle * (0.018 + idleShift * 0.012 + (isCombatStance ? 0.04 : 0)) + rig.wWave * 0.05) * wLegIdleStand + wCrouch * 0.06 + wSit * 0.06 + wProne * 0.08;
+    let targetLAnkX =
+      isClimbingNow
+        ? -(targetLHipX + targetLKX) + 0.12
+        : (rig.wWalk * (-sw * (0.22 + wSprint * 0.14) - targetLKX * 0.28 + wBack * Math.max(0, sw) * 0.16) +
+            wIdle * (-idleLeftRelax * 0.45)) *
+            wLegIdleStand +
+          wCrouch * crouchAnkX +
+          wSit * sitAnkX +
+          wProne * 0.42 -
+          actionHipBend * 0.45;
 
-    rig.leftLeg.hipJoint.rotation.set(lHipX, 0, lHipZ);
-    rig.leftLeg.kneeJoint.rotation.set(lKX, 0, 0);
-    rig.leftLeg.ankleJoint.rotation.set(lAnkX, lToeOut * (1 - wProne * 0.6), 0);
+    let targetRHipX =
+      isClimbingNow
+        ? -0.22 - climbLiftR * 0.68
+        : (rig.wWalk * (-sw * legSwingAmp - wSprint * 0.08) +
+            wIdle * (0.015 - idleRightRelax * 0.45 + combatStagger) +
+            rig.wWave * 0.03) *
+            wLegIdleStand +
+          wCrouch * crouchHipX +
+          wSit * sitHipX +
+          wProne * -0.04 +
+          wAir * rAirHipX +
+          actionHipBend * 0.62;
+    let targetRHipZ = isClimbingNow ? -0.08 : (wIdle * (-0.018 + idleShift * 0.012 - (isCombatStance ? 0.04 : 0)) + rig.wWave * -0.05) * wLegIdleStand + wCrouch * -0.06 + wSit * -0.06 + wProne * -0.08;
+    let targetRAnkX =
+      isClimbingNow
+        ? -(targetRHipX + targetRKX) + 0.12
+        : (rig.wWalk * (sw * (0.22 + wSprint * 0.14) - targetRKX * 0.28 + wBack * Math.max(0, -sw) * 0.16) +
+            wIdle * (-idleRightRelax * 0.45)) *
+            wLegIdleStand +
+          wCrouch * crouchAnkX +
+          wSit * sitAnkX +
+          wProne * 0.42 -
+          actionHipBend * 0.3;
 
-    rig.rightLeg.hipJoint.rotation.set(rHipX, 0, rHipZ);
-    rig.rightLeg.kneeJoint.rotation.set(rKX, 0, 0);
-    rig.rightLeg.ankleJoint.rotation.set(rAnkX, rToeOut * (1 - wProne * 0.6), 0);
+    if (stuntAlpha > 0.005) {
+      targetLHipX = THREE.MathUtils.lerp(targetLHipX, stuntRes.lHipX, stuntAlpha);
+      targetLHipZ = THREE.MathUtils.lerp(targetLHipZ, stuntRes.lHipZ, stuntAlpha);
+      targetLKX = THREE.MathUtils.lerp(targetLKX, stuntRes.lKneeX, stuntAlpha);
+      targetLAnkX = THREE.MathUtils.lerp(targetLAnkX, stuntRes.lAnkX, stuntAlpha);
+      targetRHipX = THREE.MathUtils.lerp(targetRHipX, stuntRes.rHipX, stuntAlpha);
+      targetRHipZ = THREE.MathUtils.lerp(targetRHipZ, stuntRes.rHipZ, stuntAlpha);
+      targetRKX = THREE.MathUtils.lerp(targetRKX, stuntRes.rKneeX, stuntAlpha);
+      targetRAnkX = THREE.MathUtils.lerp(targetRAnkX, stuntRes.rAnkX, stuntAlpha);
+    }
+
+    const legDamp = stuntAlpha > 0.1 || isClimbingNow ? 22.0 : 18.0;
+    if (!hm.initialized) {
+      hm.lHipX = targetLHipX;
+      hm.lHipZ = targetLHipZ;
+      hm.lKneeX = targetLKX;
+      hm.lAnkX = targetLAnkX;
+      hm.rHipX = targetRHipX;
+      hm.rHipZ = targetRHipZ;
+      hm.rKneeX = targetRKX;
+      hm.rAnkX = targetRAnkX;
+    } else {
+      hm.lHipX = damp(hm.lHipX, targetLHipX, legDamp, dt);
+      hm.lHipZ = damp(hm.lHipZ, targetLHipZ, legDamp, dt);
+      hm.lKneeX = damp(hm.lKneeX, targetLKX, legDamp, dt);
+      hm.lAnkX = damp(hm.lAnkX, targetLAnkX, legDamp, dt);
+      hm.rHipX = damp(hm.rHipX, targetRHipX, legDamp, dt);
+      hm.rHipZ = damp(hm.rHipZ, targetRHipZ, legDamp, dt);
+      hm.rKneeX = damp(hm.rKneeX, targetRKX, legDamp, dt);
+      hm.rAnkX = damp(hm.rAnkX, targetRAnkX, legDamp, dt);
+    }
+
+    rig.leftLeg.hipJoint.rotation.set(hm.lHipX, 0, hm.lHipZ);
+    rig.leftLeg.kneeJoint.rotation.set(hm.lKneeX, 0, 0);
+    rig.leftLeg.ankleJoint.rotation.set(hm.lAnkX, lToeOut * (1 - wProne * 0.6), 0);
+
+    rig.rightLeg.hipJoint.rotation.set(hm.rHipX, 0, hm.rHipZ);
+    rig.rightLeg.kneeJoint.rotation.set(hm.rKneeX, 0, 0);
+    rig.rightLeg.ankleJoint.rotation.set(hm.rAnkX, rToeOut * (1 - wProne * 0.6), 0);
 
     // Exact planted-foot ground solver: lowest shoe sole (heel vs toe) sits flush at local y = 0.000
     const toeZ = soleDrop * 1.15;
@@ -5226,26 +5939,34 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const toeY = -soleDrop * cosF - toeZ * sinF;
       return ankleY + Math.min(heelY, toeY);
     };
-    const leftSoleY = calcLegMinY(lHipX, lHipZ, lKX, lAnkX);
-    const rightSoleY = calcLegMinY(rHipX, rHipZ, rKX, rAnkX);
+    const leftSoleY = calcLegMinY(hm.lHipX, hm.lHipZ, hm.lKneeX, hm.lAnkX);
+    const rightSoleY = calcLegMinY(hm.rHipX, hm.rHipZ, hm.rKneeX, hm.rAnkX);
     const sprintBounceOffset = wSprint * (Math.abs(sw) * 0.045 - 0.025);
-    const hipsGroundedY = -hipOffsetY - Math.min(leftSoleY, rightSoleY) + sprintBounceOffset;
+    const hipsGroundedY = -hipOffsetY - Math.min(leftSoleY, rightSoleY) + sprintBounceOffset + squashY * 0.42;
     let targetHipY = THREE.MathUtils.lerp(hipsGroundedY, baseHipY * 0.96, wAir * 0.82);
+    if (wSit > 0.001) {
+      targetHipY = THREE.MathUtils.lerp(targetHipY, baseHipY * 0.56, wSit);
+    }
     if (wProne > 0.001) {
       targetHipY = THREE.MathUtils.lerp(targetHipY, proneHipTarget, wProne);
     }
-    rig.hipsGroup.position.y = damp(rig.hipsGroup.position.y, targetHipY, 18.0, dt);
+    if (stuntAlpha > 0.001 && stuntRes.hipsYOverride !== null) {
+      targetHipY = THREE.MathUtils.lerp(targetHipY, stuntRes.hipsYOverride, stuntAlpha);
+    }
+    hm.hipsPosY = !hm.initialized ? targetHipY : damp(hm.hipsPosY, targetHipY, legDamp, dt);
+    rig.hipsGroup.position.y = hm.hipsPosY;
+    hm.initialized = true;
 
     const skirtLegPose: SkirtLegPose | undefined =
       hasGamis || hasSarung
         ? {
-            lHipX,
-            lKneeX: lKX,
-            lHipZ,
-            rHipX,
-            rKneeX: rKX,
-            rHipZ,
-            crouchWeight: wCrouch,
+            lHipX: hm.lHipX,
+            lKneeX: hm.lKneeX,
+            lHipZ: hm.lHipZ,
+            rHipX: hm.rHipX,
+            rKneeX: hm.rKneeX,
+            rHipZ: hm.rHipZ,
+            crouchWeight: Math.max(wCrouch, wSit * 0.85),
             airWeight: wAir,
             proneWeight: wProne,
             thighLen,
@@ -5255,7 +5976,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         : undefined;
 
     if (rig.gamisSkirtGroup) {
-      const skirtUprightSway = Math.max(0, 1 - Math.max(wCrouch, wProne));
+      const skirtUprightSway = Math.max(0, 1 - Math.max(wCrouch, wProne, wSit * 0.85));
       rig.gamisSkirtGroup.position.set(0, 0.08, 0);
       rig.gamisSkirtGroup.rotation.set(
         (rig.wWalk * (Math.abs(sw) * -0.02 + 0.008) - rigSpring.lagForward * 0.035) * skirtUprightSway,
@@ -5623,9 +6344,23 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         exploreVehicle === 'transplanter' ||
         exploreVehicle === 'harvester';
       const isFoot = exploreVehicle === 'foot';
-      const isBackpedaling = isFoot && exploreInput.backpedal && exploreStance !== 'prone';
-      const analogMag = Math.min(1, Math.hypot(exploreInput.x, exploreInput.z));
-      const hasHoriz = analogMag > 0.02 || isBackpedaling;
+      exploreFallImpactPending = 0;
+      exploreMudSlipCooldown = Math.max(0, exploreMudSlipCooldown - dt);
+      if (exploreStunt !== 'none') {
+        exploreStuntTimer += dt;
+        if (exploreStuntDuration > 0 && exploreStuntTimer >= exploreStuntDuration) {
+          exploreStunt = 'none';
+          exploreStuntTimer = 0;
+          exploreStuntDuration = 0;
+          emitStuntChange('none');
+        }
+      }
+      const stuntBlocksMove =
+        isFoot &&
+        (exploreStunt === 'kepeleset' || exploreStunt === 'jatuh_sakit' || exploreStunt === 'breakdance');
+      const isBackpedaling = isFoot && exploreInput.backpedal && exploreStance !== 'prone' && !stuntBlocksMove;
+      const analogMag = stuntBlocksMove ? 0 : Math.min(1, Math.hypot(exploreInput.x, exploreInput.z));
+      const hasHoriz = !stuntBlocksMove && (analogMag > 0.02 || isBackpedaling);
       const hasVert = isFlying && Math.abs(exploreInput.v) > 0.01;
 
       const isMeleeProp =
@@ -5638,7 +6373,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       if (explorePickupTimer > 0 && isFoot) {
         explorePickupTimer = Math.max(0, explorePickupTimer - dt);
       }
-      if (exploreToolPressed && isFoot) {
+      if (exploreToolPressed && isFoot && !stuntBlocksMove) {
         exploreToolTimer += dt;
         if (isMeleeProp) {
           const swingSpeed =
@@ -5663,35 +6398,44 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         }
       }
       if (heldFlashGroup) {
-        const showFlash =
-          isFoot &&
-          exploreToolPressed &&
-          (exploreProp === 'pistol' ||
-            exploreProp === 'ak47' ||
-            exploreProp === 'sniper' ||
-            exploreProp === 'm14' ||
-            exploreProp === 'plasma');
-        const rate = exploreProp === 'sniper' ? 1.55 : exploreProp === 'pistol' ? 3.8 : 6.4;
-        const shotPh = showFlash ? (elapsedTime * rate) % 1 : 1;
-        const pulseOn = showFlash && shotPh < 0.24;
-        heldFlashGroup.visible = pulseOn;
-        if (pulseOn) {
-          heldFlashGroup.scale.setScalar(0.85 + Math.sin((shotPh / 0.24) * Math.PI) * 0.45);
+        if (isFoot && exploreToolPressed && !ladderClimbing && !stuntBlocksMove) {
+          const pulse = (elapsedTime * 11.5) % 1 < 0.34;
+          heldFlashGroup.visible = pulse;
+          heldFlashGroup.rotation.z = elapsedTime * 18.0;
+          const s = pulse ? 0.85 + Math.sin(elapsedTime * 60.0) * 0.28 : 0.01;
+          heldFlashGroup.scale.setScalar(s);
+        } else {
+          heldFlashGroup.visible = false;
         }
       }
       if (heldSprayCone) {
-        const spraying = isFoot && exploreToolPressed && exploreProp === 'semprot';
-        heldSprayCone.visible = spraying;
-        if (spraying) {
-          (heldSprayCone.material as THREE.MeshBasicMaterial).opacity =
-            0.26 + Math.sin(elapsedTime * 16.0) * 0.1;
-          const sc = 0.92 + Math.sin(elapsedTime * 14.0) * 0.1;
-          heldSprayCone.scale.set(sc, 1.0, sc);
+        if (isFoot && exploreToolPressed && exploreProp === 'semprot' && !ladderClimbing && !stuntBlocksMove) {
+          heldSprayCone.visible = true;
+          heldSprayCone.scale.setScalar(0.88 + Math.sin(elapsedTime * 22.0) * 0.14);
+        } else {
+          heldSprayCone.visible = false;
         }
       }
+      if (heldSpinPart && isFoot && exploreToolPressed && exploreProp === 'bor' && !stuntBlocksMove) {
+        heldSpinPart.rotation.z += dt * 38.0;
+      }
+
+      // Binocular optical zoom (Teropong)
+      const wantBinocFov =
+        isFoot && exploreProp === 'teropong' && exploreToolPressed && !ladderClimbing && !stuntBlocksMove ? 16 : baseCameraFov;
+      if (Math.abs(camera.fov - wantBinocFov) > 0.05) {
+        camera.fov = damp(camera.fov, wantBinocFov, 10.0, dt);
+        camera.updateProjectionMatrix();
+      }
+
+      // Rising-edge button trigger for Fishing cast/reel & Ladder placement
+      const toolJustPressed = exploreToolPressed && !prevExploreToolPressed;
+      prevExploreToolPressed = exploreToolPressed;
 
       const sprintActive =
-        exploreInput.sprint || (analogMag > 0.9 && exploreStance === 'stand' && !isBackpedaling);
+        !stuntBlocksMove &&
+        exploreStunt !== 'sembunyi' &&
+        (exploreInput.sprint || (analogMag > 0.9 && exploreStance === 'stand' && !isBackpedaling));
       let baseSpeed =
         exploreVehicle === 'foot'
           ? sprintActive
@@ -5731,7 +6475,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
       if (isFoot) {
         if (exploreStance === 'prone') baseSpeed *= 0.34;
-        else if (exploreStance === 'crouch') baseSpeed *= 0.56;
+        else if (exploreStance === 'crouch' || exploreStunt === 'sembunyi') baseSpeed *= 0.56;
         else if (isBackpedaling) baseSpeed *= 0.68;
       }
       const moveSpeed = baseSpeed * (isBackpedaling && analogMag < 0.05 ? 1 : Math.max(0.28, analogMag));
@@ -5741,7 +6485,119 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const prevZ = explorePos.z;
       let moveLen = 0;
 
-      if (hasHoriz) {
+      const explorerRadius =
+        exploreVehicle === 'foot'
+          ? 0.22
+          : exploreVehicle === 'sepeda' || exploreVehicle === 'scoopy'
+            ? 0.42
+            : exploreVehicle === 'traktor'
+              ? 0.68
+              : exploreVehicle === 'transplanter'
+                ? 0.85
+                : exploreVehicle === 'harvester'
+                  ? 1.45
+                  : exploreVehicle === 'robot'
+                    ? 0.92
+                    : 1.05;
+
+      // Flexible World Ladder climbing & auto-latch handling
+      if (ladderCooldown > 0) ladderCooldown = Math.max(0, ladderCooldown - dt);
+      const nearestClimb =
+        isFoot && !ladderPlaced
+          ? findNearestClimbableTarget(explorePos.x, explorePos.z, 7.5)
+          : null;
+
+      if (toolJustPressed && isFoot && exploreProp === 'tangga') {
+        if (ladderClimbing) {
+          ladderClimbing = false;
+          ladderCooldown = 0.85;
+        } else if (ladderPlaced) {
+          const distBot = Math.hypot(explorePos.x - ladderBasePos.x, explorePos.z - ladderBasePos.z);
+          const distTop = Math.hypot(explorePos.x - ladderTopPos.x, explorePos.z - ladderTopPos.z);
+          if (distBot < 1.35 && Math.abs(explorePos.y - ladderBasePos.y) < 1.4) {
+            ladderClimbing = true;
+            ladderClimbT = 0.08;
+            exploreYaw = ladderYaw;
+          } else if (distTop < 1.55 && Math.abs(explorePos.y - ladderTopPos.y) < 1.75) {
+            ladderClimbing = true;
+            ladderClimbT = 0.92;
+            exploreYaw = ladderYaw;
+          } else {
+            ladderPlaced = false;
+            worldLadder.root.visible = false;
+            attachExploreProp(actorRigById(exploreActorId), exploreProp);
+          }
+        } else {
+          computeLadderGeometryFromTarget(nearestClimb);
+          ladderPlaced = true;
+          worldLadder.root.visible = true;
+          attachExploreProp(actorRigById(exploreActorId), exploreProp);
+        }
+      }
+
+      if (
+        isFoot &&
+        ladderPlaced &&
+        !ladderClimbing &&
+        ladderCooldown <= 0 &&
+        hasHoriz &&
+        exploreInput.z < -0.25
+      ) {
+        const distBot = Math.hypot(explorePos.x - ladderBasePos.x, explorePos.z - ladderBasePos.z);
+        const distTop = Math.hypot(explorePos.x - ladderTopPos.x, explorePos.z - ladderTopPos.z);
+        if (distBot < 0.88 && Math.abs(explorePos.y - ladderBasePos.y) < 1.1) {
+          ladderClimbing = true;
+          ladderClimbT = 0.06;
+          exploreYaw = ladderYaw;
+        } else if (distTop < 1.05 && Math.abs(explorePos.y - ladderTopPos.y) < 1.45) {
+          ladderClimbing = true;
+          ladderClimbT = 0.92;
+          exploreYaw = ladderYaw;
+        }
+      }
+
+      if (ladderClimbing && (!isFoot || !ladderPlaced)) {
+        ladderClimbing = false;
+      }
+
+      if (ladderClimbing) {
+        camTransitioning = false;
+        const climbInput = Math.abs(exploreInput.z) > 0.08 ? -exploreInput.z : 0;
+        const climbSpeed = (sprintActive ? 2.65 : 1.75) / Math.max(1.8, ladderHeightM);
+        ladderClimbT += climbInput * climbSpeed * dt;
+        moveLen = Math.abs(climbInput) * (sprintActive ? 2.65 : 1.75);
+
+        const sinY = Math.sin(ladderYaw);
+        const cosY = Math.cos(ladderYaw);
+        const sinT = Math.sin(ladderTiltRad);
+        const cosT = Math.cos(ladderTiltRad);
+
+        if (ladderClimbT >= 0.995) {
+          ladderClimbing = false;
+          ladderCooldown = 1.05;
+          explorePos.copy(ladderLandPos);
+          exploreBaseFallVel = 0;
+        } else if (ladderClimbT <= 0.015 && climbInput < 0) {
+          ladderClimbing = false;
+          ladderCooldown = 0.95;
+          explorePos.set(
+            ladderBasePos.x - sinY * 0.55,
+            getStudioGroundY(ladderBasePos.x - sinY * 0.55, ladderBasePos.z - cosY * 0.55, ladderBasePos.y),
+            ladderBasePos.z - cosY * 0.55,
+          );
+          exploreBaseFallVel = 0;
+        } else {
+          ladderClimbT = THREE.MathUtils.clamp(ladderClimbT, 0.02, 0.99);
+          const distAlong = ladderClimbT * ladderHeightM;
+          const rx = ladderBasePos.x + sinY * sinT * distAlong - sinY * 0.24;
+          const ry = ladderBasePos.y + cosT * distAlong - 0.14;
+          const rz = ladderBasePos.z + cosY * sinT * distAlong - cosY * 0.24;
+          explorePos.set(rx, Math.max(ladderBasePos.y, ry), rz);
+          exploreYaw = ladderYaw;
+          exploreBaseFallVel = 0;
+        }
+        emitDoorPrompt();
+      } else if (hasHoriz) {
         camTransitioning = false;
         camera.getWorldDirection(_camForward);
         _camForward.y = 0;
@@ -5763,37 +6619,24 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           _moveVec.normalize();
           const tryX = explorePos.x + _moveVec.x * moveSpeed * dt;
           const tryZ = explorePos.z + _moveVec.z * moveSpeed * dt;
-          const radius =
-            exploreVehicle === 'foot'
-              ? 0.22
-              : exploreVehicle === 'sepeda' || exploreVehicle === 'scoopy'
-                ? 0.42
-                : exploreVehicle === 'traktor'
-                  ? 0.68
-                  : exploreVehicle === 'transplanter'
-                    ? 0.85
-                    : exploreVehicle === 'harvester'
-                      ? 1.45
-                      : exploreVehicle === 'robot'
-                        ? 0.92
-                        : 1.05;
 
           const res = resolveStudioMove(
             explorePos.x,
             explorePos.z,
             tryX,
             tryZ,
-            radius,
+            explorerRadius,
             doorOpenState,
             isFlying,
             isFarmGround,
+            explorePos.y,
           );
           explorePos.x = res.x;
           explorePos.z = res.z;
 
           if (!isFlying && parkedVehicles.size > 0) {
             parkedVehicles.forEach((pst, pvid) => {
-              const minClear = getParkedVehicleCollisionRadius(pvid) + radius;
+              const minClear = getParkedVehicleCollisionRadius(pvid) + explorerRadius;
               const pdx = explorePos.x - pst.x;
               const pdz = explorePos.z - pst.z;
               const pdist = Math.hypot(pdx, pdz);
@@ -5805,10 +6648,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
                   explorePos.z,
                   pst.x + nx * minClear,
                   pst.z + nz * minClear,
-                  radius,
+                  explorerRadius,
                   doorOpenState,
                   false,
                   isFarmGround,
+                  explorePos.y,
                 );
                 explorePos.x = pushed.x;
                 explorePos.z = pushed.z;
@@ -5844,19 +6688,46 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         emitDoorPrompt();
       }
 
+      if (!isFlying && !ladderClimbing) {
+        setStudioExplorerObstacle(explorePos.x, explorePos.z, explorerRadius);
+      } else {
+        clearStudioExplorerObstacle();
+      }
+
       if (hasVert) {
+        exploreBaseFallVel = 0;
         camTransitioning = false;
         const vSpeed = sprintActive ? 10.5 : 6.8;
         const minY = exploreVehicle === 'drone' ? Math.max(0.25, getStudioGroundY(explorePos.x, explorePos.z)) + 0.55 : 1.8;
         explorePos.y = THREE.MathUtils.clamp(explorePos.y + exploreInput.v * vSpeed * dt, minY, 22.0);
-      } else if (!isFlying) {
+      } else if (!isFlying && !ladderClimbing) {
         const targetGroundY = isFarmGround
           ? getFarmGroundY(explorePos.x, explorePos.z)
-          : getStudioGroundY(explorePos.x, explorePos.z);
-        explorePos.y = damp(explorePos.y, targetGroundY, 14.0, dt);
+          : getStudioGroundY(explorePos.x, explorePos.z, explorePos.y);
+        if (targetGroundY < explorePos.y - 0.12) {
+          exploreBaseFallVel = Math.max(exploreBaseFallVel - 18.0 * dt, -14.0);
+          explorePos.y += exploreBaseFallVel * dt;
+          if (explorePos.y <= targetGroundY) {
+            const landingVel = exploreBaseFallVel;
+            explorePos.y = targetGroundY;
+            exploreBaseFallVel = 0;
+            if (isFoot && landingVel < -7.2 && exploreStunt !== 'jatuh_sakit') {
+              exploreStunt = 'jatuh_sakit';
+              exploreStuntTimer = 0;
+              exploreStuntDuration = 2.45;
+              exploreFallImpactPending = 3.2;
+              emitStuntChange('jatuh_sakit');
+            } else if (isFoot && landingVel < -2.6) {
+              exploreFallImpactPending = Math.min(2.6, Math.abs(landingVel) * 0.35);
+            }
+          }
+        } else {
+          exploreBaseFallVel = 0;
+          explorePos.y = damp(explorePos.y, targetGroundY, 16.0, dt);
+        }
       }
 
-      if (isFoot && (!exploreGrounded || exploreJumpOffset > 0 || exploreJumpVel > 0)) {
+      if (isFoot && !ladderClimbing && (!exploreGrounded || exploreJumpOffset > 0 || exploreJumpVel > 0)) {
         exploreJumpVel -= 16.5 * dt;
         exploreJumpOffset += exploreJumpVel * dt;
         if (exploreJumpOffset <= 0) {
@@ -5873,11 +6744,40 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       exploreMovingSpeed = damp(exploreMovingSpeed, moveLen, 10.0, dt);
       const isMovingNow = exploreMovingSpeed > 0.2;
 
-      emitVehiclePrompt();
+      // Auto-slip ('kepeleset') when making a sharp sprint turn on wet riverbank or mud
+      let yawDeltaSlip = exploreYaw - explorePrevYawForSlip;
+      while (yawDeltaSlip > Math.PI) yawDeltaSlip -= Math.PI * 2;
+      while (yawDeltaSlip < -Math.PI) yawDeltaSlip += Math.PI * 2;
+      explorePrevYawForSlip = exploreYaw;
+      if (
+        isFoot &&
+        sprintActive &&
+        isMovingNow &&
+        exploreGrounded &&
+        exploreStunt === 'none' &&
+        exploreMudSlipCooldown <= 0 &&
+        Math.abs(yawDeltaSlip) / Math.max(dt, 0.001) > 3.2
+      ) {
+        const curWetY = getStudioGroundY(explorePos.x, explorePos.z, explorePos.y);
+        if (
+          curWetY < -0.05 ||
+          getRiverSignedDist(explorePos.x, explorePos.z) < 0.25 ||
+          getTelagaSignedDist(explorePos.x, explorePos.z) < 0.15
+        ) {
+          exploreStunt = 'kepeleset';
+          exploreStuntTimer = 0;
+          exploreStuntDuration = 1.75;
+          exploreMudSlipCooldown = 7.0;
+          emitStuntChange('kepeleset');
+        }
+      }
 
-      // Auto-open roof when stepping inside Rumah Desa Besar so interior is crystal clear
+      emitVehiclePrompt();
+      emitLadderStatus(nearestClimb);
+
+      // Auto-open roof only when inside Rumah Desa Besar on the ground floor (not walking on top of roof!)
       if (!isFlying) {
-        const insideHouse = isInsideRumahBesar(explorePos.x, explorePos.z);
+        const insideHouse = isInsideRumahBesar(explorePos.x, explorePos.z) && explorePos.y < 3.4;
         if (insideHouse && !exploreAutoRoof) {
           exploreAutoRoof = true;
           lokasiGroup.studio.setRoofOpen(true);
@@ -5887,6 +6787,16 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
 
       // Lock GTA target onto character center & smoothly track vertical elevation
+      const stuntFocusY =
+        exploreStunt === 'kepeleset'
+          ? 0.58
+          : exploreStunt === 'jatuh_sakit'
+            ? 0.72
+            : exploreStunt === 'sembunyi'
+              ? 0.68
+              : exploreStunt === 'breakdance'
+                ? 0.78
+                : null;
       const focusHeightOffset =
         isFlying
           ? exploreVehicle === 'drone'
@@ -5897,7 +6807,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
             : exploreVehicle === 'robot'
               ? 2.2
               : isFoot
-                ? (exploreStance === 'prone' ? 0.36 : exploreStance === 'crouch' ? 0.70 : 1.05) +
+                ? (stuntFocusY ?? (exploreStance === 'prone' ? 0.36 : exploreStance === 'crouch' ? 0.70 : 1.05)) +
                   exploreJumpOffset * 0.55
                 : 1.05;
       if (!camTransitioning) {
@@ -5941,7 +6851,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         }
 
         // GTA-style third-person auto-follow behind character direction while moving
-        if (hasHoriz && !isBackpedaling && !explorePointerDown && exploreManualOrbitCooldown <= 0) {
+        if (hasHoriz && !ladderClimbing && !isBackpedaling && !explorePointerDown && exploreManualOrbitCooldown <= 0) {
           const moveDotCam = _moveVec.x * _camForward.x + _moveVec.z * _camForward.z;
           const allowAutoFollow =
             exploreVehicle === 'foot' ? moveDotCam > -0.45 : moveDotCam > -0.6;
@@ -5989,6 +6899,13 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
       renderParkedExploreVehicles(dt, elapsedTime);
 
+      if (exploreVehicle !== 'foot') {
+        if (fishingBucket.root.visible || bobberGroup.visible || fishingLine.visible) {
+          resetFishingState(false);
+        }
+        emitFishingStatus(false);
+      }
+
       if (exploreVehicle === 'foot') {
         actor.root.scale.setScalar(EXPLORE_HUMAN_SCALE);
         actor.root.position.x = explorePos.x;
@@ -6002,7 +6919,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           isTalking,
           false,
           explorePos.y,
-          isMovingNow ? 'walk' : 'idle',
+          isMovingNow && !ladderClimbing && !stuntBlocksMove ? 'walk' : 'idle',
           holdStyle,
           {
             jumpY: exploreJumpOffset,
@@ -6010,8 +6927,194 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
             backpedal: isBackpedaling,
             sprint: sprintActive && isMovingNow,
             pickupProgress,
+            climbing: ladderClimbing,
+            climbPhase: ladderClimbT * ladderHeightM * 3.8,
+            moveSpeed: exploreMovingSpeed,
+            stunt: exploreStunt,
+            stuntTimer: exploreStuntTimer,
+            stuntDuration: exploreStuntDuration,
+            fallImpactImpulse: exploreFallImpactPending,
           },
         );
+
+        // Interactive Fishing System (Pancing + Timba + Ikan Sungai)
+        if (exploreProp === 'pancing' && !ladderClimbing) {
+          const waterSpot = getNearestWaterPointForFishing(explorePos.x, explorePos.z, exploreYaw, 13.5);
+          if (!fishingBucketHasAnchor || fishingPhase === 'idle') {
+            const bx = explorePos.x + Math.cos(exploreYaw) * 0.56;
+            const bz = explorePos.z - Math.sin(exploreYaw) * 0.56;
+            const by = Math.max(-0.02, getStudioGroundY(bx, bz, explorePos.y));
+            fishingBucketAnchor.set(bx, by, bz);
+            fishingBucketHasAnchor = true;
+          }
+          fishingBucket.root.visible = true;
+          fishingBucket.root.position.copy(fishingBucketAnchor);
+          fishingBucket.root.rotation.y = exploreYaw + 0.35;
+          // Swim miniature caught fish happily inside water bucket
+          for (let fi = 0; fi < fishingBucketFishMeshes.length; fi++) {
+            const fm = fishingBucketFishMeshes[fi];
+            const ang = elapsedTime * 2.1 + fi * 1.35;
+            const rad = 0.032 + (fi % 2) * 0.022;
+            fm.position.set(Math.cos(ang) * rad, (fi % 3) * 0.014 - 0.01, Math.sin(ang) * rad);
+            fm.rotation.y = -ang;
+          }
+
+          if (toolJustPressed) {
+            if (fishingPhase === 'idle' && waterSpot.inWater) {
+              fishingPhase = 'casting';
+              fishingCastTimer = 0;
+              if (heldRodTipAnchor) {
+                heldRodTipAnchor.getWorldPosition(fishingCastStartPos);
+              } else {
+                fishingCastStartPos.set(explorePos.x + fwdX * 1.5, explorePos.y + 1.3, explorePos.z + fwdZ * 1.5);
+              }
+              fishingCastTargetPos.set(waterSpot.x, waterSpot.y, waterSpot.z);
+              fishingBobberPos.copy(fishingCastStartPos);
+            } else if (fishingPhase === 'waiting') {
+              fishingPhase = 'idle';
+              fishingWaitTimer = 0;
+            } else if (fishingPhase === 'biting') {
+              fishingPhase = 'reeling';
+              fishingReelTimer = 0;
+              const fSys = lokasiGroup.studio.fishSystem;
+              if (fSys) {
+                fishingReelingMesh = fSys.createCaughtFishMesh(fishingCaughtSpeciesIdx);
+                fishingReelingMesh.position.copy(fishingBobberPos);
+                scene.add(fishingReelingMesh);
+              }
+            }
+          }
+
+          if (heldRodTipAnchor) {
+            heldRodTipAnchor.getWorldPosition(_rodTipWorld);
+          } else {
+            _rodTipWorld.set(explorePos.x + fwdX * 1.6, explorePos.y + 1.3, explorePos.z + fwdZ * 1.6);
+          }
+
+          let activeBait: { x: number; y: number; z: number } | null = null;
+          if (fishingPhase === 'idle') {
+            fishingBobberPos.set(_rodTipWorld.x, Math.max(explorePos.y + 0.25, _rodTipWorld.y - 0.28), _rodTipWorld.z);
+            bobberRippleMesh.visible = false;
+            if (heldRodFlexGroup) heldRodFlexGroup.rotation.x = damp(heldRodFlexGroup.rotation.x, 0.04, 8, dt);
+          } else if (fishingPhase === 'casting') {
+            fishingCastTimer += dt;
+            const u = Math.min(1, fishingCastTimer / 0.55);
+            fishingBobberPos.lerpVectors(fishingCastStartPos, fishingCastTargetPos, u);
+            fishingBobberPos.y += Math.sin(u * Math.PI) * 1.45;
+            bobberRippleMesh.visible = false;
+            if (heldRodFlexGroup) heldRodFlexGroup.rotation.x = Math.sin(u * Math.PI) * 0.24;
+            if (u >= 1) {
+              fishingPhase = 'waiting';
+              fishingWaitTimer = 0;
+            }
+          } else if (fishingPhase === 'waiting') {
+            fishingWaitTimer += dt;
+            fishingBobberPos.set(
+              fishingCastTargetPos.x,
+              fishingCastTargetPos.y + Math.sin(elapsedTime * 3.4) * 0.014,
+              fishingCastTargetPos.z,
+            );
+            activeBait = { x: fishingBobberPos.x, y: fishingBobberPos.y, z: fishingBobberPos.z };
+            bobberRippleMesh.visible = true;
+            const ripS = 0.7 + ((elapsedTime * 0.85) % 1) * 1.8;
+            bobberRippleMesh.position.set(fishingBobberPos.x, fishingCastTargetPos.y + 0.015, fishingBobberPos.z);
+            bobberRippleMesh.scale.setScalar(ripS);
+            (bobberRippleMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.55 * (1 - ((elapsedTime * 0.85) % 1)));
+            if (heldRodFlexGroup) heldRodFlexGroup.rotation.x = damp(heldRodFlexGroup.rotation.x, 0.08, 8, dt);
+          } else if (fishingPhase === 'biting') {
+            fishingBiteTimer -= dt;
+            fishingBobberPos.set(
+              fishingCastTargetPos.x + Math.sin(elapsedTime * 19.0) * 0.04,
+              fishingCastTargetPos.y - 0.04 + Math.sin(elapsedTime * 26.0) * 0.035,
+              fishingCastTargetPos.z + Math.cos(elapsedTime * 17.0) * 0.04,
+            );
+            bobberRippleMesh.visible = true;
+            const ripS = 0.8 + ((elapsedTime * 2.2) % 1) * 2.4;
+            bobberRippleMesh.position.set(fishingBobberPos.x, fishingCastTargetPos.y + 0.018, fishingBobberPos.z);
+            bobberRippleMesh.scale.setScalar(ripS);
+            (bobberRippleMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.72 * (1 - ((elapsedTime * 2.2) % 1)));
+            if (heldRodFlexGroup) {
+              heldRodFlexGroup.rotation.x = damp(heldRodFlexGroup.rotation.x, 0.28 + Math.sin(elapsedTime * 22) * 0.08, 16, dt);
+            }
+            if (fishingBiteTimer <= 0) {
+              fishingPhase = 'waiting';
+              fishingWaitTimer = 0;
+            }
+          } else if (fishingPhase === 'reeling') {
+            fishingReelTimer += dt;
+            const u = Math.min(1, fishingReelTimer / 0.72);
+            const bucketTop = new THREE.Vector3(
+              fishingBucketAnchor.x,
+              fishingBucketAnchor.y + 0.26,
+              fishingBucketAnchor.z,
+            );
+            fishingBobberPos.lerpVectors(fishingCastTargetPos, bucketTop, u);
+            fishingBobberPos.y += Math.sin(u * Math.PI) * 1.15;
+            bobberRippleMesh.visible = false;
+            if (fishingReelingMesh) {
+              fishingReelingMesh.position.copy(fishingBobberPos);
+              fishingReelingMesh.rotation.y += dt * 12;
+              fishingReelingMesh.rotation.z = Math.sin(elapsedTime * 24) * 0.35;
+            }
+            if (heldRodFlexGroup) heldRodFlexGroup.rotation.x = damp(heldRodFlexGroup.rotation.x, 0.34 * (1 - u), 10, dt);
+            if (u >= 1) {
+              fishingPhase = 'idle';
+              fishingFishCount += 1;
+              const sp = RIVER_FISH_SPECIES[fishingCaughtSpeciesIdx % RIVER_FISH_SPECIES.length];
+              fishingLastCatchName = sp.name;
+              if (fishingReelingMesh) {
+                scene.remove(fishingReelingMesh);
+                if (fishingBucketFishMeshes.length < 6) {
+                  fishingBucket.fishSlot.add(fishingReelingMesh);
+                  fishingReelingMesh.rotation.set(0, 0, 0);
+                  fishingReelingMesh.scale.multiplyScalar(0.42);
+                  fishingBucketFishMeshes.push(fishingReelingMesh);
+                }
+                fishingReelingMesh = null;
+              }
+            }
+          }
+
+          if (lokasiGroup.studio.root.visible && lokasiGroup.studio.fishSystem) {
+            const fishRes = lokasiGroup.studio.fishSystem.update(dt, elapsedTime, activeBait);
+            lokasiGroup.studio.root.userData.fishUpdatedExternally = true;
+            if (fishingPhase === 'waiting') {
+              const hooked =
+                (fishRes.bitingFish && fishRes.nearestBaitDist < 0.76 && fishingWaitTimer > 0.9) ||
+                fishingWaitTimer > 5.2;
+              if (hooked) {
+                fishingPhase = 'biting';
+                fishingBiteTimer = 3.2;
+                if (fishRes.bitingFish) {
+                  fishingCaughtSpeciesIdx = fishRes.bitingFish.speciesIdx;
+                  lokasiGroup.studio.fishSystem.respawnCaughtFish(fishRes.bitingFish);
+                } else {
+                  fishingCaughtSpeciesIdx = Math.floor(Math.random() * RIVER_FISH_SPECIES.length);
+                }
+              }
+            }
+          }
+
+          bobberGroup.visible = true;
+          bobberGroup.position.copy(fishingBobberPos);
+          fishingLine.visible = true;
+          const attr = fishingLineGeo.attributes.position as THREE.BufferAttribute;
+          const slack = fishingPhase === 'idle' ? 0.04 : fishingPhase === 'waiting' ? 0.14 : 0.02;
+          for (let li = 0; li <= 20; li++) {
+            const lt = li / 20;
+            const lx = THREE.MathUtils.lerp(_rodTipWorld.x, fishingBobberPos.x, lt);
+            const ly = THREE.MathUtils.lerp(_rodTipWorld.y, fishingBobberPos.y, lt) - Math.sin(lt * Math.PI) * slack;
+            const lz = THREE.MathUtils.lerp(_rodTipWorld.z, fishingBobberPos.z, lt);
+            attr.setXYZ(li, lx, ly, lz);
+          }
+          attr.needsUpdate = true;
+          emitFishingStatus(waterSpot.inWater);
+        } else {
+          if (fishingBucket.root.visible || bobberGroup.visible || fishingLine.visible) {
+            resetFishingState(false);
+          }
+          emitFishingStatus(false);
+        }
       } else if (exploreVehicle === 'scoopy') {
         scoopy.root.scale.setScalar(EXPLORE_SCOOPY_SCALE);
         scoopy.root.position.set(explorePos.x, explorePos.y, explorePos.z);
@@ -6294,7 +7397,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           .copy(controls.target)
           .addScaledVector(_rayDir, Math.min(desiredDist, exploreCurrentDist));
 
-        const camGroundY = getStudioGroundY(camera.position.x, camera.position.z);
+        const camGroundY = getStudioGroundY(camera.position.x, camera.position.z, camera.position.y - 0.5);
         if (camera.position.y < camGroundY + 0.32) {
           camera.position.y = camGroundY + 0.32;
         }
@@ -6486,24 +7589,49 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         }
         syncExploreSetup(!wasEnabled);
       } else {
+        clearStudioExplorerObstacle();
         exploreAutoRoof = false;
         exploreStance = 'stand';
         exploreJumpOffset = 0;
         exploreJumpVel = 0;
+        exploreBaseFallVel = 0;
         exploreGrounded = true;
         exploreToolPressed = false;
+        prevExploreToolPressed = false;
         exploreToolSwing = 0;
         exploreToolTimer = 0;
         explorePickupTimer = 0;
-        explorePickupTimer = 0;
         exploreMachineWorking = false;
+        if (exploreStunt !== 'none') {
+          exploreStunt = 'none';
+          exploreStuntTimer = 0;
+          exploreStuntDuration = 0;
+          emitStuntChange('none');
+        }
+        exploreFallImpactPending = 0;
+        ladderClimbing = false;
+        ladderPlaced = false;
+        worldLadder.root.visible = false;
+        resetFishingState(false);
+        if (Math.abs(camera.fov - baseCameraFov) > 0.05) {
+          camera.fov = baseCameraFov;
+          camera.updateProjectionMatrix();
+        }
         emitDoorPrompt(null);
         emitVehiclePrompt();
+        emitFishingStatus(false);
+        emitLadderStatus(null);
         applyActiveCharacter(activeCharacter);
       }
     },
     setExploreVehicle(vehicle: ExploreVehicleId) {
       exploreMachineWorking = false;
+      if (exploreStunt !== 'none') {
+        exploreStunt = 'none';
+        exploreStuntTimer = 0;
+        exploreStuntDuration = 0;
+        emitStuntChange('none');
+      }
       const prevVehicle = exploreVehicle;
       if (exploreMode && prevVehicle !== 'foot' && vehicle === 'foot') {
         if (prevVehicle === 'drone') {
@@ -6584,6 +7712,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     dismountExploreVehicle() {
       if (!exploreMode || exploreVehicle === 'foot') return;
       exploreMachineWorking = false;
+      if (exploreStunt !== 'none') {
+        exploreStunt = 'none';
+        exploreStuntTimer = 0;
+        exploreStuntDuration = 0;
+        emitStuntChange('none');
+      }
       const prevVid = exploreVehicle;
       if (prevVid === 'drone') {
         const parkY = getFarmGroundY(explorePos.x, explorePos.z);
@@ -6622,6 +7756,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const nearest = findNearestParkedVehicle();
       if (!nearest) return;
       exploreMachineWorking = false;
+      if (exploreStunt !== 'none') {
+        exploreStunt = 'none';
+        exploreStuntTimer = 0;
+        exploreStuntDuration = 0;
+        emitStuntChange('none');
+      }
       const st = parkedVehicles.get(nearest);
       if (nearest === 'drone') {
         dronePilotPos.set(explorePos.x, getStudioGroundY(explorePos.x, explorePos.z), explorePos.z);
@@ -6643,8 +7783,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     setExploreProp(prop: ExplorePropId) {
       exploreProp = prop;
       exploreToolPressed = false;
+      prevExploreToolPressed = false;
       exploreToolSwing = 0;
       exploreToolTimer = 0;
+      if (prop !== 'pancing') {
+        resetFishingState(false);
+      }
       if (exploreMode) {
         const actor = actorRigById(exploreActorId);
         if (exploreVehicle === 'foot') {
@@ -6656,10 +7800,69 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           exploreVehicle === 'transplanter' ||
           exploreVehicle === 'harvester'
         ) {
-          if (prop === 'caping') attachExploreProp(actor, 'caping');
-          else detachHeldProp();
+          if (prop === 'caping' || prop === 'tas_camping') attachExploreProp(actor, prop);
+          else {
+            detachHeldProp();
+            attachCampingBackpackIfActive(actor, prop);
+          }
         }
       }
+    },
+    setExploreCampingPack(equipped: boolean) {
+      campingPackEquipped = equipped;
+      if (exploreMode) {
+        const actor = actorRigById(exploreActorId);
+        if (exploreVehicle === 'foot') {
+          attachExploreProp(actor, exploreProp);
+        } else {
+          detachHeldProp();
+          if (exploreProp === 'caping') attachExploreProp(actor, 'caping');
+          else attachCampingBackpackIfActive(actor, exploreProp);
+        }
+      }
+    },
+    toggleExploreLadderPlace() {
+      if (!exploreMode || exploreVehicle !== 'foot') return;
+      const actor = actorRigById(exploreActorId);
+      if (ladderClimbing) {
+        ladderClimbing = false;
+        ladderCooldown = 0.9;
+        return;
+      }
+      if (ladderPlaced) {
+        ladderPlaced = false;
+        worldLadder.root.visible = false;
+        if (exploreProp === 'tangga') attachExploreProp(actor, 'tangga');
+        emitLadderStatus(findNearestClimbableTarget(explorePos.x, explorePos.z, 7.5));
+      } else {
+        const nearest = findNearestClimbableTarget(explorePos.x, explorePos.z, 7.5);
+        computeLadderGeometryFromTarget(nearest);
+        ladderPlaced = true;
+        worldLadder.root.visible = true;
+        if (exploreProp === 'tangga') attachExploreProp(actor, 'tangga');
+        emitLadderStatus(nearest);
+      }
+    },
+    adjustExploreLadderHeight(deltaM: number) {
+      ladderHeightM = THREE.MathUtils.clamp(ladderHeightM + deltaM, 1.8, 10.6);
+      worldLadder.setHeight(ladderHeightM);
+      if (ladderPlaced) {
+        const sinY = Math.sin(ladderYaw);
+        const cosY = Math.cos(ladderYaw);
+        const sinT = Math.sin(ladderTiltRad);
+        const cosT = Math.cos(ladderTiltRad);
+        ladderTopPos.set(
+          ladderBasePos.x + sinY * sinT * ladderHeightM,
+          ladderBasePos.y + cosT * ladderHeightM,
+          ladderBasePos.z + cosY * sinT * ladderHeightM,
+        );
+        ladderLandPos.set(
+          ladderTopPos.x + sinY * 0.55,
+          Math.max(ladderTopPos.y - 0.15, getStudioGroundY(ladderTopPos.x + sinY * 0.55, ladderTopPos.z + cosY * 0.55, ladderTopPos.y + 0.5)),
+          ladderTopPos.z + cosY * 0.55,
+        );
+      }
+      emitLadderStatus(findNearestClimbableTarget(explorePos.x, explorePos.z, 7.5));
     },
     setExploreToolPressed(pressed: boolean) {
       exploreToolPressed = pressed;
@@ -6688,9 +7891,30 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     },
     setExploreStance(stance: ExploreStance) {
       exploreStance = stance;
+      if (stance !== 'stand' && exploreStunt !== 'none') {
+        exploreStunt = 'none';
+        exploreStuntTimer = 0;
+        exploreStuntDuration = 0;
+        emitStuntChange('none');
+      }
     },
     triggerExploreJump() {
-      if (!exploreMode || exploreVehicle !== 'foot' || !exploreGrounded) return;
+      if (!exploreMode || exploreVehicle !== 'foot') return;
+      if (ladderClimbing) {
+        ladderClimbing = false;
+        ladderCooldown = 0.85;
+        return;
+      }
+      if (exploreStunt === 'kepeleset' || exploreStunt === 'jatuh_sakit' || exploreStunt === 'salto') {
+        return;
+      }
+      if (exploreStunt === 'breakdance' || exploreStunt === 'sembunyi') {
+        exploreStunt = 'none';
+        exploreStuntTimer = 0;
+        exploreStuntDuration = 0;
+        emitStuntChange('none');
+      }
+      if (!exploreGrounded) return;
       if (exploreStance === 'prone' || exploreStance === 'crouch') {
         exploreStance = 'stand';
       }
@@ -6700,13 +7924,36 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     },
     triggerExplorePickup() {
       if (!exploreMode || exploreVehicle !== 'foot') return;
+      if (exploreStunt === 'kepeleset' || exploreStunt === 'jatuh_sakit') return;
       if (exploreStance === 'prone') exploreStance = 'stand';
       explorePickupTimer = EXPLORE_PICKUP_DURATION;
     },
-    triggerExplorePickup() {
-      if (!exploreMode || exploreVehicle !== 'foot') return;
-      if (exploreStance === 'prone') exploreStance = 'stand';
-      explorePickupTimer = EXPLORE_PICKUP_DURATION;
+    triggerExploreStunt(stunt: Exclude<ExploreStuntId, 'none'>) {
+      if (!exploreMode || exploreVehicle !== 'foot' || ladderClimbing) return;
+      if ((stunt === 'sembunyi' || stunt === 'breakdance') && exploreStunt === stunt) {
+        exploreStunt = 'none';
+        exploreStuntTimer = 0;
+        exploreStuntDuration = 0;
+        emitStuntChange('none');
+        return;
+      }
+      exploreStance = 'stand';
+      exploreToolPressed = false;
+      explorePickupTimer = 0;
+      const dur =
+        stunt === 'salto'
+          ? 1.08
+          : stunt === 'kepeleset'
+            ? 1.75
+            : stunt === 'jatuh_sakit'
+              ? 2.45
+              : stunt === 'lempar'
+                ? 0.72
+                : 0;
+      exploreStunt = stunt;
+      exploreStuntTimer = 0;
+      exploreStuntDuration = dur;
+      emitStuntChange(stunt);
     },
     toggleNearestDoor() {
       if (!exploreMode) return;
@@ -6725,6 +7972,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     },
     onExploreVehicleChange(cb: (vehicle: ExploreVehicleId) => void) {
       vehicleChangeCb = cb;
+    },
+    onExploreFishingStatus(cb: (status: ExploreFishingStatus | null) => void) {
+      fishingStatusCb = cb;
+    },
+    onExploreLadderStatus(cb: (status: ExploreLadderStatus | null) => void) {
+      ladderStatusCb = cb;
+    },
+    onExploreStuntChange(cb: (stunt: ExploreStuntId) => void) {
+      exploreStuntCb = cb;
     },
     resetCamera() {
       if (exploreMode) {
@@ -6786,6 +8042,24 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
       restoreExploreRigsAndVehicles();
+      resetFishingState(true);
+      scene.remove(fishingBucket.root);
+      fishingBucket.dispose();
+      scene.remove(bobberGroup);
+      bobberTopMesh.geometry.dispose();
+      (bobberTopMesh.material as THREE.Material).dispose();
+      bobberBotMesh.geometry.dispose();
+      (bobberBotMesh.material as THREE.Material).dispose();
+      bobberPinMesh.geometry.dispose();
+      (bobberPinMesh.material as THREE.Material).dispose();
+      scene.remove(bobberRippleMesh);
+      bobberRippleMesh.geometry.dispose();
+      (bobberRippleMesh.material as THREE.Material).dispose();
+      scene.remove(fishingLine);
+      fishingLineGeo.dispose();
+      fishingLineMat.dispose();
+      scene.remove(worldLadder.root);
+      worldLadder.dispose();
       skyAtmosphere.dispose();
       colorGrading.dispose();
       surfaceMaps.dispose();

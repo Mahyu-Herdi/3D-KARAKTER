@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LokasiMaterialSet } from './lokasiMaterials';
 import { buildDuckFlock, buildFlyingBirdFlock, buildScenicSun } from './lokasiWildlife';
+import type { RiverFishSystem } from './riverFish';
 
 export interface BuiltLokasiScene {
   root: THREE.Group;
@@ -8,6 +9,7 @@ export interface BuiltLokasiScene {
   setRoofOpen?: (open: boolean) => void;
   setDoorOpen?: (doorId: 'front' | 'bedroom' | 'toilet', open: boolean) => void;
   setAtmosphere?: (wSiang: number, wSore: number, wMalam: number) => void;
+  fishSystem?: RiverFishSystem;
   dispose?: () => void;
 }
 

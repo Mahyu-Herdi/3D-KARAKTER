@@ -14,8 +14,11 @@ import {
   type DownloadableHtmlId,
   type ExploreActorId,
   type ExploreDoorPrompt,
+  type ExploreFishingStatus,
+  type ExploreLadderStatus,
   type ExplorePropId,
   type ExploreStance,
+  type ExploreStuntId,
   type ExploreVehicleId,
   type ExploreVehiclePrompt,
   type Expression,
@@ -59,6 +62,10 @@ export default function App() {
   const [exploreBackpedal, setExploreBackpedal] = useState(false);
   const [exploreToolPressed, setExploreToolPressed] = useState(false);
   const [exploreMachineWorking, setExploreMachineWorking] = useState(false);
+  const [exploreCampingPack, setExploreCampingPack] = useState(false);
+  const [exploreStunt, setExploreStunt] = useState<ExploreStuntId>('none');
+  const [fishingStatus, setFishingStatus] = useState<ExploreFishingStatus | null>(null);
+  const [ladderStatus, setLadderStatus] = useState<ExploreLadderStatus | null>(null);
   const [doorPrompt, setDoorPrompt] = useState<ExploreDoorPrompt | null>(null);
   const [vehiclePrompt, setVehiclePrompt] = useState<ExploreVehiclePrompt | null>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -131,10 +138,14 @@ export default function App() {
     controllerRef.current = controller;
     controller.onExploreDoorPrompt?.((prompt) => setDoorPrompt(prompt));
     controller.onExploreVehiclePrompt?.((prompt) => setVehiclePrompt(prompt));
+    controller.onExploreFishingStatus?.((status) => setFishingStatus(status));
+    controller.onExploreLadderStatus?.((status) => setLadderStatus(status));
+    controller.onExploreStuntChange?.((stunt) => setExploreStunt(stunt));
     controller.onExploreVehicleChange?.((vid) => {
       setExploreVehicle(vid);
       setExploreMachineWorking(false);
       setExploreToolPressed(false);
+      setExploreStunt('none');
       controller.setExploreMachineWorking?.(false);
       controller.setExploreToolPressed?.(false);
       if (vid !== 'foot') {
@@ -340,6 +351,9 @@ export default function App() {
       setExploreBackpedal(false);
       setExploreToolPressed(false);
       setExploreMachineWorking(false);
+      setExploreStunt('none');
+      setFishingStatus(null);
+      setLadderStatus(null);
       keysRef.current.clear();
       dpadRef.current = { x: 0, z: 0, v: 0 };
       controllerRef.current?.setExploreMoveInput?.(0, 0, 0, false, false);
@@ -469,6 +483,9 @@ export default function App() {
         setExploreBackpedal(false);
         setExploreToolPressed(false);
         setExploreMachineWorking(false);
+        setExploreStunt('none');
+        setFishingStatus(null);
+        setLadderStatus(null);
         keysRef.current.clear();
         dpadRef.current = { x: 0, z: 0, v: 0 };
         controllerRef.current?.setExploreMoveInput?.(0, 0, 0, false, false);
@@ -502,6 +519,14 @@ export default function App() {
     controllerRef.current?.setExploreProp?.(prop);
   };
 
+  const handleToggleCampingPack = () => {
+    setExploreCampingPack((prev) => {
+      const next = !prev;
+      controllerRef.current?.setExploreCampingPack?.(next);
+      return next;
+    });
+  };
+
   const handleToolPressedChange = (pressed: boolean) => {
     setExploreToolPressed(pressed);
     controllerRef.current?.setExploreToolPressed?.(pressed);
@@ -529,17 +554,6 @@ export default function App() {
   const handleExploreJump = () => {
     setExploreStance('stand');
     controllerRef.current?.triggerExploreJump?.();
-  };
-
-  const handleExplorePickup = () => {
-    setExploreStance((prev) => {
-      if (prev === 'prone') {
-        controllerRef.current?.setExploreStance?.('stand');
-        return 'stand';
-      }
-      return prev;
-    });
-    controllerRef.current?.triggerExplorePickup?.();
   };
 
   const handleExplorePickup = () => {
@@ -802,9 +816,12 @@ export default function App() {
           backpedal={exploreBackpedal}
           toolPressed={exploreToolPressed}
           machineWorking={exploreMachineWorking}
+          activeStunt={exploreStunt}
           dockCollapsed={collapsed}
           doorPrompt={doorPrompt}
           vehiclePrompt={vehiclePrompt}
+          fishingStatus={fishingStatus}
+          ladderStatus={ladderStatus}
           onAnalogChange={handleAnalogChange}
           onVerticalChange={handleVerticalChange}
           onJump={handleExploreJump}
@@ -814,9 +831,15 @@ export default function App() {
           onBackpedalChange={handleBackpedalChange}
           onToolPressedChange={handleToolPressedChange}
           onToggleMachineWork={handleToggleMachineWork}
+          onTriggerStunt={(stunt) => {
+            setExploreStance('stand');
+            controllerRef.current?.triggerExploreStunt?.(stunt);
+          }}
           onDismount={() => controllerRef.current?.dismountExploreVehicle?.()}
           onMountNearest={() => controllerRef.current?.mountNearestExploreVehicle?.()}
           onToggleDoor={() => controllerRef.current?.toggleNearestDoor?.()}
+          onToggleLadderPlace={() => controllerRef.current?.toggleExploreLadderPlace?.()}
+          onAdjustLadderHeight={(delta) => controllerRef.current?.adjustExploreLadderHeight?.(delta)}
         />
       )}
 
@@ -859,6 +882,7 @@ export default function App() {
         exploreActor={exploreActor}
         exploreVehicle={exploreVehicle}
         exploreProp={exploreProp}
+        exploreCampingPack={exploreCampingPack}
         collapsed={collapsed}
         onCharacterChange={handleCharacterChange}
         onExpressionChange={handleExpression}
@@ -882,6 +906,7 @@ export default function App() {
         onExploreActorChange={handleExploreActorChange}
         onExploreVehicleChange={handleExploreVehicleChange}
         onExplorePropChange={handleExplorePropChange}
+        onExploreCampingPackToggle={handleToggleCampingPack}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
         onDownloadCharacterHtml={handleDownloadCharacterHtml}
         customizerSnapshot={customizerSnapshot}

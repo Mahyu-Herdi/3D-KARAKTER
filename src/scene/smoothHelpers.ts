@@ -1377,6 +1377,7 @@ export interface HandRig {
 
 export type HandGripStyle =
   | 'relaxed'
+  | 'sprint'
   | 'wave'
   | 'oneHand'
   | 'pistol'
@@ -1928,6 +1929,19 @@ export function poseHandAndWrist(
     tRotY = s * 0.62;
     tCurl = 0.92;
     tDist = 0.84;
+  } else if (style === 'sprint') {
+    wristX = -0.06 + sway * 0.14;
+    wristY = s * -0.18;
+    wristZ = s * (-0.02 + sway * 0.04);
+    c0 = 0.44;
+    c1 = 0.56;
+    c2 = 0.66;
+    c3 = 0.74;
+    dMult = 0.85;
+    tRotX = 0.36;
+    tRotY = s * 0.24;
+    tCurl = 0.34;
+    tDist = 0.26;
   } else if (style === 'openReach') {
     wristX = 0.18;
     wristY = s * 0.18;

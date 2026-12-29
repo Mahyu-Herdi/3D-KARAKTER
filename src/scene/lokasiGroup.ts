@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createLokasiMaterials } from './lokasiMaterials';
 import { buildUnifiedLokasiStudio } from './lokasiStudio';
 import type { DoorId } from './studioCollision';
+import type { RiverFishSystem } from './riverFish';
 
 export interface LokasiRig {
   root: THREE.Group;
@@ -9,6 +10,7 @@ export interface LokasiRig {
   setRoofOpen: (open: boolean) => void;
   setDoorOpen: (doorId: DoorId, open: boolean) => void;
   setAtmosphere: (wSiang: number, wSore: number, wMalam: number) => void;
+  fishSystem?: RiverFishSystem;
 }
 
 export interface LokasiGroupController {
@@ -50,6 +52,7 @@ export function buildLokasiGroup(
 
   const studio: LokasiRig = {
     root: built.root,
+    fishSystem: built.fishSystem,
     update: (dt: number, elapsed: number) => {
       mats.updateWind(elapsed);
       built.animate(dt, elapsed);

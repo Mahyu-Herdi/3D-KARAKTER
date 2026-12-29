@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LokasiMaterialSet } from './lokasiMaterials';
 import { buildMicroDetailPack, buildStoneOrEarthPbr } from './pbrWeathering';
+import { registerCircleColliders, registerSoilMounds, type CircleCollider, type SoilMoundSpec } from './studioCollision';
 
 export interface BuiltKebunTanaman {
   root: THREE.Group;
@@ -53,11 +54,15 @@ function addSignboard(
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   trackMat: <T extends THREE.Material>(mat: T) => T,
   trackTex: <T extends THREE.Texture>(t: T) => T,
+  signColliders?: CircleCollider[],
 ) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.rotation.y = ry;
   parent.add(g);
+  if (signColliders) {
+    signColliders.push({ x, z, r: 0.45 });
+  }
 
   // Twin wooden stakes
   const postGeo = trackGeo(new THREE.CylinderGeometry(0.038, 0.045, 1.25, 8));
@@ -773,6 +778,9 @@ export function buildKebunTanaman(
     }),
   );
 
+  const moundSpecs: SoilMoundSpec[] = [];
+  const signColliders: CircleCollider[] = [];
+
   // Helper for raised tilled soil bed mounds
   const buildMound = (x: number, y: number, z: number, w: number, l: number, rotY = 0) => {
     const shape = new THREE.Shape();
@@ -796,6 +804,16 @@ export function buildKebunTanaman(
     mesh.receiveShadow = true;
     mesh.castShadow = false;
     root.add(mesh);
+    const isRot90 = Math.abs(Math.sin(rotY)) > 0.7;
+    moundSpecs.push({
+      cx: x,
+      cz: z,
+      halfX: (isRot90 ? l : w) * 0.5 + 0.07,
+      halfZ: (isRot90 ? w : l) * 0.5 + 0.07,
+      w,
+      baseY: y,
+      peakY: y + 0.29,
+    });
     return mesh;
   };
 
@@ -803,7 +821,7 @@ export function buildKebunTanaman(
   // 1. KEBUN JAGUNG (Corn Plantation: x: 38..56, z: -8..6)
   //    Logical height: ~1.55–1.95 m (shoulder to slightly above 1.75 m adult)
   // -----------------------------------------------------------------------
-  addSignboard(root, 'KEBUN JAGUNG', 39.5, 0.0, 7.2, -0.25, m, trackGeo, trackMat, trackTex);
+  addSignboard(root, 'KEBUN JAGUNG', 39.5, 0.0, 7.2, -0.25, m, trackGeo, trackMat, trackTex, signColliders);
   for (let r = 0; r < 5; r++) {
     const zPos = -6 + r * 2.8;
     buildMound(47.0, -0.01, zPos, 1.35, 17.5, Math.PI / 2);
@@ -854,7 +872,7 @@ export function buildKebunTanaman(
   // 2. KEBUN TEBU (Tall Segmented Sugarcane Stands: x: 40..60, z: -18..-9)
   //    Logical height: ~2.15–2.75 m with natural arching leaf plumes
   // -----------------------------------------------------------------------
-  addSignboard(root, 'KEBUN TEBU', 40.5, 0.0, -8.6, 0.05, m, trackGeo, trackMat, trackTex);
+  addSignboard(root, 'KEBUN TEBU', 40.5, 0.0, -8.6, 0.05, m, trackGeo, trackMat, trackTex, signColliders);
   for (let r = 0; r < 3; r++) {
     const zPos = -16.5 + r * 3.2;
     buildMound(49.5, -0.01, zPos, 1.45, 19.5, Math.PI / 2);
@@ -895,7 +913,7 @@ export function buildKebunTanaman(
   // -----------------------------------------------------------------------
   // 3. KEBUN TIMUN (Cucumber Vines on Bamboo A-Frame Trellises: x: 38..52, z: -28..-19)
   // -----------------------------------------------------------------------
-  addSignboard(root, 'KEBUN TIMUN', 38.5, 0.0, -19.2, 0.15, m, trackGeo, trackMat, trackTex);
+  addSignboard(root, 'KEBUN TIMUN', 38.5, 0.0, -19.2, 0.15, m, trackGeo, trackMat, trackTex, signColliders);
   for (let r = 0; r < 3; r++) {
     const zPos = -26.5 + r * 3.4;
     buildMound(45.5, -0.01, zPos, 1.25, 14.5, Math.PI / 2);
@@ -977,7 +995,7 @@ export function buildKebunTanaman(
   // 4. KEBUN MELON (Netted Melons on Fibrous Straw Beds + Creeping Vines)
   //    Logical diameter: ~0.28–0.32 m
   // -----------------------------------------------------------------------
-  addSignboard(root, 'KEBUN MELON', 38.5, 0.0, -29.2, 0.12, m, trackGeo, trackMat, trackTex);
+  addSignboard(root, 'KEBUN MELON', 38.5, 0.0, -29.2, 0.12, m, trackGeo, trackMat, trackTex, signColliders);
   for (let r = 0; r < 3; r++) {
     const zPos = -36.5 + r * 3.4;
     buildMound(45.5, -0.01, zPos, 1.45, 14.5, Math.PI / 2);
@@ -1030,7 +1048,7 @@ export function buildKebunTanaman(
   // -----------------------------------------------------------------------
   // 5. KEBUN UBI (Creeping Broad-Leaf Sweet Potato Vines + Half-Nested Tubers)
   // -----------------------------------------------------------------------
-  addSignboard(root, 'KEBUN UBI', 53.5, 0.0, -19.2, -0.15, m, trackGeo, trackMat, trackTex);
+  addSignboard(root, 'KEBUN UBI', 53.5, 0.0, -19.2, -0.15, m, trackGeo, trackMat, trackTex, signColliders);
   for (let r = 0; r < 3; r++) {
     const zPos = -26.5 + r * 3.4;
     buildMound(58.5, -0.01, zPos, 1.4, 11.5, Math.PI / 2);
@@ -1074,7 +1092,7 @@ export function buildKebunTanaman(
   // 6. KEBUN LABU (Ribbed Orange & Green Pumpkins + Curved Stems + Vine Leaves)
   //    Logical diameter: ~0.36–0.46 m
   // -----------------------------------------------------------------------
-  addSignboard(root, 'KEBUN LABU', 53.5, 0.0, -29.2, -0.15, m, trackGeo, trackMat, trackTex);
+  addSignboard(root, 'KEBUN LABU', 53.5, 0.0, -29.2, -0.15, m, trackGeo, trackMat, trackTex, signColliders);
   for (let r = 0; r < 3; r++) {
     const zPos = -36.5 + r * 3.4;
     buildMound(58.5, -0.01, zPos, 1.5, 11.5, Math.PI / 2);
@@ -1122,6 +1140,9 @@ export function buildKebunTanaman(
   finalizeInstanced(imPumpkins, root, true);
   finalizeInstanced(imPumpkinStems, root, false);
   finalizeInstanced(imPumpkinVines, root, false);
+
+  registerSoilMounds(moundSpecs);
+  registerCircleColliders(signColliders);
 
   return {
     root,
