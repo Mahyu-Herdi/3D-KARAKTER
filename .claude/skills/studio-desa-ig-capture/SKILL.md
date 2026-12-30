@@ -81,8 +81,9 @@ Agar screenshot/cover langsung menghentikan jari saat orang scroll:
 ## 4. Pengaturan Render Scene (Wajib Tajam, Bersih dari HUD)
 
 Sebelum menekan capture atau memulai rekaman frame:
-1. **Sembunyikan Seluruh UI Editor:**
-   - Sembunyikan `TopNav`, `ControlDock`, `ExploreHud`, dan `CustomizerPanel` (jangan biarkan tombol dock, kursor mouse, atau teks petunjuk ikut terekam ke dalam SS/video IG!).
+1. **Sembunyikan Seluruh UI Editor & Pakai Build Statis:**
+   - Buka hasil build (`npm run build && npx vite preview --port 4173 --host 127.0.0.1`) dengan query **`?clean=1`** (jangan pakai `vite dev` untuk capture karena rawan `Rate exceeded.`). Template eksekusi siap pakai tersedia di `scripts/capture-reels.mjs`.
+   - Query `?clean=1` otomatis menyembunyikan `TopNav`, `ControlDock`, `ExploreHud`, dan `CustomizerPanel` (jangan biarkan tombol dock, kursor mouse, atau teks petunjuk ikut terekam ke dalam SS/video IG!).
 2. **Aktifkan Pipeline Kualitas Penuh (`src/scene/characterScene.ts`):**
    - `antialias: true`
    - `toneMapping: THREE.ACESFilmicToneMapping`

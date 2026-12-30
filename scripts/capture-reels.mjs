@@ -1,0 +1,276 @@
+#!/usr/bin/env node
+/**
+ * Template capture video Reels 9:16 langsung dari app asli Studio Desa 3D.
+ *
+ * Cara pakai:
+ *   1. npm run build
+ *   2. npx vite preview --port 4173 --host 127.0.0.1
+ *   3. Cek keyframe dulu:
+ *        node scripts/capture-reels.mjs --keyframes-only
+ *   4. Render penuh + encode MP4 (butuh playwright & ffmpeg terpasang):
+ *        node scripts/capture-reels.mjs
+ */
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+function parseArgs(argv) {
+  const opts = {
+    url: 'http://127.0.0.1:4173/?clean=1',
+    outDir: 'capture_out',
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    keyframesOnly: false,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--url' && argv[i + 1]) opts.url = argv[++i];
+    else if (a === '--out' && argv[i + 1]) opts.outDir = argv[++i];
+    else if (a === '--width' && argv[i + 1]) opts.width = Number(argv[++i]);
+    else if (a === '--height' && argv[i + 1]) opts.height = Number(argv[++i]);
+    else if (a === '--fps' && argv[i + 1]) opts.fps = Number(argv[++i]);
+    else if (a === '--keyframes-only') opts.keyframesOnly = true;
+  }
+  return opts;
+}
+
+const STORYBOARD = {
+  timeOfDay: 'sore',
+  shots: [
+    {
+      id: 'S1_establishing_bridge',
+      durationSec: 2.5,
+      mode: 'location',
+      activeCharacter: 'rumah_desa',
+      doors: { front: true },
+      cameraStart: { pos: [-1.8, 2.1, 10.5], target: [17.8, 2.2, -1.5], fov: 48, rollDeg: 0 },
+      cameraEnd: { pos: [1.8, 2.4, 8.2], target: [17.8, 2.1, -1.5], fov: 48, rollDeg: 0 },
+    },
+    {
+      id: 'S2_lateral_truck_yard',
+      durationSec: 2.5,
+      mode: 'explore',
+      exploreActor: 'bayu',
+      vehicle: 'scoopy',
+      transform: { x: 21.3, z: 7.6, yawRad: Math.PI },
+      expression: 'happy',
+      cameraStart: { pos: [16.5, 1.35, 10.8], target: [21.3, 1.15, 7.6], fov: 42, rollDeg: 0 },
+      cameraEnd: { pos: [23.8, 1.45, 10.4], target: [21.3, 1.15, 7.6], fov: 42, rollDeg: 0 },
+    },
+    {
+      id: 'S3_low_hero_saung',
+      durationSec: 2.5,
+      mode: 'explore',
+      exploreActor: 'zezen',
+      vehicle: 'foot',
+      transform: { x: -8.4, z: -1.2, yawRad: 0.45 },
+      expression: 'surprised',
+      stunt: 'salto',
+      cameraStart: { pos: [-5.2, 0.75, 2.6], target: [-8.4, 0.9, -1.2], fov: 38, rollDeg: 0 },
+      cameraEnd: { pos: [-4.6, 1.05, 0.8], target: [-8.4, 1.0, -1.2], fov: 38, rollDeg: 0 },
+    },
+    {
+      id: 'S4_mcu_closing',
+      durationSec: 2.5,
+      mode: 'explore',
+      exploreActor: 'bayu',
+      vehicle: 'foot',
+      transform: { x: 21.3, z: 7.6, yawRad: 0.3 },
+      pose: 'wave',
+      expression: 'happy',
+      talking: true,
+      cameraStart: { pos: [22.9, 1.55, 9.6], target: [21.3, 1.32, 7.6], fov: 34, rollDeg: 0 },
+      cameraEnd: { pos: [22.6, 1.58, 9.35], target: [21.3, 1.32, 7.6], fov: 34, rollDeg: 0 },
+    },
+  ],
+};
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function lerpVec3(a, b, t) {
+  return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+
+  let playwright;
+  try {
+    playwright = await import('playwright');
+  } catch {
+    console.error(
+      'Playwright belum tersedia di environment ini. Jangan bikin HTML mandiri — pasang playwright atau jalankan skrip ini di mesin lokal yang memiliki Chromium + Playwright.',
+    );
+    process.exit(1);
+  }
+
+  if (!opts.keyframesOnly) {
+    const ffCheck = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    if (ffCheck.status !== 0) {
+      console.error('ffmpeg belum tersedia. Gunakan --keyframes-only atau pasang ffmpeg terlebih dahulu.');
+      process.exit(1);
+    }
+  }
+
+  const framesDir = path.join(opts.outDir, 'frames');
+  const keyframesDir = path.join(opts.outDir, 'keyframes');
+  fs.mkdirSync(keyframesDir, { recursive: true });
+  if (!opts.keyframesOnly) fs.mkdirSync(framesDir, { recursive: true });
+
+  const browser = await playwright.chromium.launch({
+    headless: true,
+    args: ['--use-gl=angle', '--enable-webgl', '--ignore-gpu-blocklist'],
+  });
+
+  try {
+    const context = await browser.newContext({
+      viewport: { width: opts.width, height: opts.height },
+      deviceScaleFactor: 1,
+    });
+    const page = await context.newPage();
+    await page.goto(opts.url, { waitUntil: 'networkidle', timeout: 60000 });
+    await page.waitForFunction(() => Boolean(window.__studioCapture), { timeout: 30000 });
+
+    const info = await page.evaluate(() => {
+      const api = window.__studioCapture;
+      api.setPaused(true);
+      return api.getInfo();
+    });
+
+    console.log('Studio Capture Info:', info);
+    if (info.isSoftwareGl) {
+      console.warn('PERINGATAN: WebGL berjalan di software GL. Gunakan GPU untuk render final anti-burik.');
+    }
+
+    let globalFrame = 0;
+
+    for (const shot of STORYBOARD.shots) {
+      await page.evaluate(
+        ({ s, timeOfDay }) => {
+          const api = window.__studioCapture;
+          api.setTimeOfDay(timeOfDay);
+          api.setTalking(false);
+          api.setExploreMoveInput(0, 0);
+
+          if (s.mode === 'explore') {
+            api.setExploreMode(true, s.exploreActor);
+            api.setExploreVehicle(s.vehicle ?? 'foot');
+            api.setExploreProp(s.prop ?? 'none');
+            if (s.transform) {
+              api.setExploreTransform(s.transform.x, s.transform.z, s.transform.yawRad, s.transform.y);
+            }
+          } else {
+            api.setExploreMode(false, 'bayu');
+            api.setActiveCharacter(s.activeCharacter ?? 'rumah_desa');
+          }
+
+          if (s.doors) {
+            for (const [doorId, open] of Object.entries(s.doors)) {
+              api.setDoorOpen(doorId, Boolean(open));
+            }
+          }
+          if (typeof s.roofOpen === 'boolean') api.setHouseRoofOpen(s.roofOpen);
+          if (s.pose) api.setPose(s.pose);
+          if (s.expression) api.setExpression(s.expression);
+          if (typeof s.talking === 'boolean') api.setTalking(s.talking);
+
+          // Warmup frame agar animasi pintu/kamera/culling stabil
+          const warmup = s.doors ? 30 : 4;
+          for (let i = 0; i < warmup; i++) api.stepFrame(1 / 60);
+
+          if (s.stunt) api.triggerExploreStunt(s.stunt);
+        },
+        { s: shot, timeOfDay: STORYBOARD.timeOfDay },
+      );
+
+      const totalFrames = Math.max(1, Math.round(shot.durationSec * opts.fps));
+      const midFrame = Math.floor(totalFrames / 2);
+
+      for (let f = 0; f < totalFrames; f++) {
+        const shouldCapture = opts.keyframesOnly ? f === midFrame : true;
+        if (opts.keyframesOnly && f > midFrame) break;
+
+        const u = totalFrames > 1 ? f / (totalFrames - 1) : 0;
+        const pos = lerpVec3(shot.cameraStart.pos, shot.cameraEnd.pos, u);
+        const target = lerpVec3(shot.cameraStart.target, shot.cameraEnd.target, u);
+        const fov = lerp(shot.cameraStart.fov, shot.cameraEnd.fov, u);
+        const rollDeg = lerp(shot.cameraStart.rollDeg ?? 0, shot.cameraEnd.rollDeg ?? 0, u);
+
+        await page.evaluate(
+          ({ pos, target, fov, rollDeg, dt }) => {
+            const api = window.__studioCapture;
+            api.setCamera(pos, target, fov, rollDeg);
+            api.stepFrame(dt);
+          },
+          { pos, target, fov, rollDeg, dt: 1 / opts.fps },
+        );
+
+        if (shouldCapture) {
+          if (f === midFrame) {
+            await page.screenshot({
+              path: path.join(keyframesDir, `${shot.id}_mid.png`),
+              type: 'png',
+            });
+          }
+          if (!opts.keyframesOnly) {
+            const file = path.join(framesDir, `frame_${String(globalFrame).padStart(5, '0')}.png`);
+            await page.screenshot({ path: file, type: 'png' });
+            globalFrame++;
+          }
+        }
+      }
+      console.log(`Selesai shot: ${shot.id}`);
+    }
+
+    if (!opts.keyframesOnly) {
+      const mp4Path = path.join(opts.outDir, 'reels.mp4');
+      const res = spawnSync(
+        'ffmpeg',
+        [
+          '-y',
+          '-framerate',
+          String(opts.fps),
+          '-i',
+          path.join(framesDir, 'frame_%05d.png'),
+          '-c:v',
+          'libx264',
+          '-crf',
+          '16',
+          '-preset',
+          'slow',
+          '-profile:v',
+          'high',
+          '-level',
+          '4.2',
+          '-pix_fmt',
+          'yuv420p',
+          '-colorspace',
+          'bt709',
+          '-color_primaries',
+          'bt709',
+          '-color_trc',
+          'bt709',
+          '-movflags',
+          '+faststart',
+          mp4Path,
+        ],
+        { stdio: 'inherit' },
+      );
+      if (res.status !== 0) process.exit(res.status ?? 1);
+      console.log(`Video selesai: ${mp4Path}`);
+    } else {
+      console.log(`Keyframe tersimpan di: ${keyframesDir}`);
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

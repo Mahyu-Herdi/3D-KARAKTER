@@ -7254,7 +7254,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           isTalking,
           false,
           explorePos.y,
-          isMovingNow && !ladderClimbing && !stuntBlocksMove ? 'walk' : 'idle',
+          isMovingNow && !ladderClimbing && !stuntBlocksMove
+            ? 'walk'
+            : currentPose === 'wave' && !ladderClimbing && !stuntBlocksMove && exploreStance === 'stand'
+              ? 'wave'
+              : 'idle',
           holdStyle,
           {
             jumpY: exploreJumpOffset,
@@ -8560,7 +8564,18 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         cameraPos: [camera.position.x, camera.position.y, camera.position.z] as [number, number, number],
         cameraTarget: [controls.target.x, controls.target.y, controls.target.z] as [number, number, number],
         fov: camera.fov,
+        exploreMode,
+        exploreActorId,
+        exploreVehicle,
+        exploreProp,
+        exploreStance,
+        explorePos: [explorePos.x, explorePos.y, explorePos.z] as [number, number, number],
+        exploreYaw,
+        doors: { ...doorOpenState },
       };
+    },
+    getGroundY(x: number, z: number, curY?: number) {
+      return getStudioGroundY(x, z, curY);
     },
     setCamera(
       pos: [number, number, number],
@@ -8617,8 +8632,49 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     setExpression: (expr: Expression) => controller.setExpression(expr),
     setTalking: (talking: boolean) => controller.setTalking(talking),
     setHouseRoofOpen: (open: boolean) => controller.setHouseRoofOpen?.(open),
+    setDoorOpen(doorId: DoorId, open: boolean) {
+      doorOpenState[doorId] = open;
+      lokasiGroup.studio.setDoorOpen(doorId, open);
+    },
     setExploreMode: (enabled: boolean, actorId: ExploreActorId) =>
       controller.setExploreMode?.(enabled, actorId),
+    setExploreTransform(x: number, z: number, yawRad?: number, y?: number) {
+      const isFlying =
+        exploreVehicle === 'roket' || exploreVehicle === 'ufo' || exploreVehicle === 'drone';
+      const isFarmGround =
+        exploreVehicle === 'traktor' ||
+        exploreVehicle === 'transplanter' ||
+        exploreVehicle === 'harvester';
+      const nextY =
+        typeof y === 'number'
+          ? y
+          : isFlying
+            ? Math.max(explorePos.y, exploreVehicle === 'drone' ? 3.1 : 4.2)
+            : isFarmGround
+              ? getFarmGroundY(x, z)
+              : getStudioGroundY(x, z, explorePos.y);
+      explorePos.set(x, nextY, z);
+      if (typeof yawRad === 'number') {
+        exploreYaw = yawRad;
+      }
+      exploreJumpOffset = 0;
+      exploreJumpVel = 0;
+      exploreBaseFallVel = 0;
+      exploreFallImpactPending = 0;
+      exploreGrounded = !isFlying;
+      if (exploreMode) {
+        syncExploreSetup(false);
+      }
+    },
+    setExploreMoveInput: (
+      x: number,
+      z: number,
+      vertical = 0,
+      sprint = false,
+      backpedal = false,
+    ) => controller.setExploreMoveInput?.(x, z, vertical, sprint, backpedal),
+    setExploreStance: (stance: ExploreStance) => controller.setExploreStance?.(stance),
+    triggerExploreJump: () => controller.triggerExploreJump?.(),
     setExploreVehicle: (vehicle: ExploreVehicleId) => controller.setExploreVehicle?.(vehicle),
     setExploreProp: (prop: ExplorePropId) => controller.setExploreProp?.(prop),
     triggerExploreStunt: (stunt: Exclude<ExploreStuntId, 'none'>) =>
