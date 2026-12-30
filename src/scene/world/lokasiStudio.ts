@@ -19,6 +19,8 @@ import { buildDiverseFauna, buildMixedFlora } from './lokasiFloraFauna';
 import { buildKebunTanaman } from './kebunTanaman';
 import { buildRumahBesar } from './rumahBesar';
 import { buildRiverFishSystem } from './riverFish';
+import { createTaniMaterials } from '../props/tani/taniMaterials';
+import { buildIkanJagungBakar } from '../props/tani/taniPropsPart2';
 import {
   MAIN_RIVER_ANCHORS,
   NORTH_FORK_ANCHORS,
@@ -1995,6 +1997,15 @@ export function buildUnifiedLokasiStudio(
   // Complete farm plantations: corn, sugarcane, cucumber trellises, melon beds, sweet potatoes, pumpkins
   const kebunTanaman = buildKebunTanaman(root, m, trackGeo, trackMat, trackTex);
 
+  // Live kampung Ikan & Jagung Bakar station on open front-left yard of Rumah Desa Besar
+  const grillMats = createTaniMaterials(maxAniso);
+  const grillStation = buildIkanJagungBakar(grillMats, trackGeo, trackMat, trackTex);
+  grillStation.root.position.set(12.0, 0.0, 5.05);
+  grillStation.root.rotation.y = 0.42;
+  grillStation.root.scale.setScalar(1.08);
+  root.add(grillStation.root);
+  registerCircleColliders([{ x: 12.0, z: 5.05, r: 0.72 }]);
+
   // Diverse wildlife & farm animals (sapi, kerbau, serigala, gajah, monyet, kambing, domba,
   // biri-biri, rusa, unta, singa, harimau, badak, beruang, jerapah) + barns & watering hole
   const diverseFauna = buildDiverseFauna(root, m, getTerrainOrHillY, trackGeo, trackMat, isSoftwareGl);
@@ -2281,6 +2292,7 @@ export function buildUnifiedLokasiStudio(
       mixedFlora.update(dt, elapsed);
       diverseFauna.update(dt, elapsed);
       kebunTanaman.animate(dt, elapsed);
+      grillStation.animateWithWind(dt, elapsed, wind.dirX, wind.dirZ, wind.gust);
       birds.update(dt, elapsed);
       ducks.update(dt, elapsed);
       // Fish system also accepts active baitPos when called directly by characterScene, and updates baseline swimming here when idle
@@ -2294,6 +2306,7 @@ export function buildUnifiedLokasiStudio(
       clearDynamicStudioColliders();
       diverseFauna.dispose?.();
       fishSystem.dispose();
+      grillMats.dispose();
     },
   };
 }

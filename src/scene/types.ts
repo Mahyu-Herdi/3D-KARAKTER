@@ -42,7 +42,8 @@ export type TaniId =
   | 'meja_makan'
   | 'nasi_panas'
   | 'sambal'
-  | 'ikan_telur';
+  | 'ikan_telur'
+  | 'ikan_jagung_bakar';
 
 export type LokasiId =
   | 'pematang'
@@ -302,6 +303,7 @@ export const TANI_IDS: TaniId[] = [
   'nasi_panas',
   'sambal',
   'ikan_telur',
+  'ikan_jagung_bakar',
 ];
 
 export function isHorrorCharacterId(id: CharacterId): id is HorrorCharacterId {
@@ -447,6 +449,7 @@ export const TANI_ITEMS: TaniItemMeta[] = [
   { id: 'nasi_panas', label: 'Nasi Panas', category: 'ending' },
   { id: 'sambal', label: 'Sambal Merah', category: 'ending' },
   { id: 'ikan_telur', label: 'Ikan Asin & Telur', category: 'ending' },
+  { id: 'ikan_jagung_bakar', label: 'Ikan & Jagung Bakar', category: 'ending' },
 ];
 
 export interface LokasiItemMeta {

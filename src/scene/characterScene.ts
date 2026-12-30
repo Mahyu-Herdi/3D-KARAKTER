@@ -623,6 +623,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     nasi_panas: [new THREE.Vector3(0.92, 0.68, 1.42), new THREE.Vector3(0, 0.12, 0)],
     sambal: [new THREE.Vector3(0.65, 0.52, 1.05), new THREE.Vector3(0, 0.1, 0)],
     ikan_telur: [new THREE.Vector3(0.88, 0.72, 1.28), new THREE.Vector3(0, 0.1, 0)],
+    ikan_jagung_bakar: [new THREE.Vector3(1.18, 0.92, 1.88), new THREE.Vector3(0, 0.28, 0)],
   };
   const lokasiOverview: [THREE.Vector3, THREE.Vector3] = [
     new THREE.Vector3(6.2, 16.5, 38.0),
@@ -2357,6 +2358,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       nasi_panas: [4.2, -2.6, -0.08],
       sambal: [6.1, -2.6, 0.05],
       ikan_telur: [8.0, -2.6, -0.12],
+      ikan_jagung_bakar: [10.2, -2.6, -0.2],
       // Row 4 (back): Lingkungan & Pendukung
       saung: [-9.2, -8.2, 0.22],
       kopi: [-5.5, -7.2, 0.08],
@@ -2654,6 +2656,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         initialCharacter === 'nasi_panas' ||
         initialCharacter === 'sambal' ||
         initialCharacter === 'ikan_telur';
+      void (initialCharacter === 'ikan_jagung_bakar');
       updateShadowBounds(isLarge ? 'large' : isSmall ? 'small' : 'medium');
     }
   } else if (isLokasiView(initialCharacter)) {
@@ -6448,6 +6451,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         id === 'nasi_panas' ||
         id === 'sambal' ||
         id === 'ikan_telur';
+      void (id === 'ikan_jagung_bakar');
       updateShadowBounds(isLarge ? 'large' : isSmall ? 'small' : 'medium');
     } else if (isLokasiView(id)) {
       setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);

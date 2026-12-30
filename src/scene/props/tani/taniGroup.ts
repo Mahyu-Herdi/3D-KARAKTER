@@ -17,6 +17,7 @@ import {
   type BuiltTaniProp,
 } from './taniPropsPart1';
 import {
+  buildIkanJagungBakar,
   buildIkanTelur,
   buildKarung,
   buildKopi,
@@ -61,6 +62,7 @@ export function buildTaniGroup(
 ): TaniGroupController {
   const disposablesGeo: THREE.BufferGeometry[] = [];
   const disposablesMat: THREE.Material[] = [];
+  const disposablesTex: THREE.Texture[] = [];
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     disposablesGeo.push(g);
@@ -69,6 +71,10 @@ export function buildTaniGroup(
   const trackMat = <T extends THREE.Material>(m: T): T => {
     disposablesMat.push(m);
     return m;
+  };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    disposablesTex.push(t);
+    return t;
   };
 
   const mats = createTaniMaterials(maxAniso);
@@ -102,6 +108,7 @@ export function buildTaniGroup(
     ['nasi_panas', buildNasiPanas(mats, trackGeo, trackMat)],
     ['sambal', buildSambal(mats, trackGeo)],
     ['ikan_telur', buildIkanTelur(mats, trackGeo)],
+    ['ikan_jagung_bakar', buildIkanJagungBakar(mats, trackGeo, trackMat, trackTex)],
   ];
 
   const rigs: TaniRig[] = [];
@@ -147,6 +154,7 @@ export function buildTaniGroup(
       });
       disposablesGeo.forEach((g) => g.dispose());
       disposablesMat.forEach((m) => m.dispose());
+      disposablesTex.forEach((t) => t.dispose());
       mats.dispose();
     },
   };

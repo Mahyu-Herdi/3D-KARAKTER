@@ -569,6 +569,323 @@ function createUbiTuberGeo(trackGeo: <T extends THREE.BufferGeometry>(g: T) => T
   return trackGeo(geo);
 }
 
+/** Tender young corn sprout (tunas jagung muda 18–32 cm) with stem sheath & gracefully curved ribbon leaves */
+function createCornSproutGeo(
+  leafCount: number,
+  stemH: number,
+  leafLen: number,
+  leafW: number,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const segs = 6;
+
+  // Tender central curved stem sheath (tapered ribbon cross-plane)
+  const addBlade = (yaw: number, yStart: number, length: number, archH: number, width: number, droop: number) => {
+    const vBase = positions.length / 3;
+    const sinY = Math.sin(yaw);
+    const cosY = Math.cos(yaw);
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const out = t * length;
+      const y = yStart + Math.sin(t * Math.PI * 0.72) * archH - t * t * droop;
+      const w = width * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.78 + 0.16) * (1 - t * 0.85);
+      const cx = sinY * out;
+      const cz = cosY * out;
+      positions.push(cx - cosY * w, y, cz + sinY * w, cx + cosY * w, y, cz - sinY * w);
+      uvs.push(0, t, 1, t);
+    }
+    for (let i = 0; i < segs; i++) {
+      const a = vBase + i * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  };
+
+  // Emerging upright central shoot leaf
+  addBlade(0.3, 0.0, stemH * 1.05, stemH * 0.88, leafW * 0.65, -0.02);
+  addBlade(Math.PI + 0.3, 0.02, stemH * 0.72, stemH * 0.65, leafW * 0.55, 0.01);
+
+  for (let l = 0; l < leafCount; l++) {
+    const yaw = (l / leafCount) * Math.PI * 2 + (l % 2) * 0.42;
+    const yStart = 0.04 + (l / leafCount) * stemH * 0.48;
+    const len = leafLen * (0.82 + (l % 3) * 0.14);
+    addBlade(yaw, yStart, len, len * 0.55, leafW, len * 0.44);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return trackGeo(geo);
+}
+
+/** Realistic wet freshly-watered tilled soil color texture with damp dark clods & moisture gradient */
+function buildWetSoilTex(trackTex: <T extends THREE.Texture>(t: T) => T): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 512);
+  // Dark rich volcanic moist loam base
+  ctx.fillStyle = '#332014';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle moist darker center vs slightly lighter damp edges along bed
+  const grad = ctx.createLinearGradient(0, 0, 512, 0);
+  grad.addColorStop(0.0, 'rgba(96, 67, 45, 0.35)');
+  grad.addColorStop(0.22, 'rgba(42, 26, 15, 0.48)');
+  grad.addColorStop(0.5, 'rgba(26, 15, 9, 0.62)');
+  grad.addColorStop(0.78, 'rgba(42, 26, 15, 0.48)');
+  grad.addColorStop(1.0, 'rgba(96, 67, 45, 0.35)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Organic soil clods & humus crumb speckles
+  let s = 4177;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const rx = 2.5 + rand() * 9;
+    const ry = 2.0 + rand() * 6.5;
+    const shade = rand();
+    ctx.fillStyle =
+      shade < 0.35
+        ? 'rgba(20, 12, 7, 0.55)'
+        : shade < 0.7
+          ? 'rgba(61, 39, 24, 0.46)'
+          : 'rgba(84, 57, 36, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Tiny damp sand grains & quartz flecks catching low sun
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const r = 0.7 + rand() * 1.4;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(138, 108, 78, 0.32)' : 'rgba(18, 10, 6, 0.5)';
+    ctx.fillRect(x, y, r, r);
+  }
+  return registerCanvasTex(c, trackTex, 2.5, 1.0);
+}
+
+/** Realistic galvanized weathered zinc texture for the village watering can (gembor) */
+function buildZincCanTex(trackTex: <T extends THREE.Texture>(t: T) => T): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = '#8b9499';
+  ctx.fillRect(0, 0, 256, 256);
+  let s = 919;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  // Spangle metallic crystal pattern of real galvanized tin
+  for (let i = 0; i < 180; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const w = 8 + rand() * 24;
+    const h = 6 + rand() * 18;
+    const v = 115 + Math.floor(rand() * 55);
+    ctx.fillStyle = `rgba(${v}, ${v + 4}, ${v + 7}, 0.25)`;
+    ctx.fillRect(x, y, w, h);
+  }
+  // Bottom soil splashes & faint damp rust patina near seams
+  const botGrad = ctx.createLinearGradient(0, 175, 0, 256);
+  botGrad.addColorStop(0, 'rgba(78, 56, 36, 0.0)');
+  botGrad.addColorStop(1, 'rgba(68, 46, 28, 0.48)');
+  ctx.fillStyle = botGrad;
+  ctx.fillRect(0, 175, 256, 81);
+  // Subtle water drip streaks
+  for (let i = 0; i < 24; i++) {
+    ctx.fillStyle = 'rgba(210, 224, 232, 0.14)';
+    ctx.fillRect(rand() * 256, rand() * 120, 2, 50 + rand() * 90);
+  }
+  return registerCanvasTex(c, trackTex);
+}
+
+/** Realistic brass sprinkler rose texture with dark perforated pinholes */
+function buildRoseHeadTex(trackTex: <T extends THREE.Texture>(t: T) => T): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(128, 128);
+  ctx.fillStyle = '#9c7e42';
+  ctx.fillRect(0, 0, 128, 128);
+  const cx = 64;
+  const cy = 64;
+  ctx.fillStyle = '#1f1910';
+  for (let r = 0; r <= 42; r += 10) {
+    const count = r === 0 ? 1 : Math.floor((Math.PI * 2 * r) / 10);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  return registerCanvasTex(c, trackTex);
+}
+
+/** Builds a detailed traditional Indonesian zinc watering can (gembor seng) grounded on a low wooden block */
+function buildWateringCanProp(
+  x: number,
+  z: number,
+  ry: number,
+  m: LokasiMaterialSet,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(mat: T) => T,
+  trackTex: <T extends THREE.Texture>(t: T) => T,
+): { group: THREE.Group; nozzleWorldOffset: THREE.Vector3 } {
+  const group = new THREE.Group();
+  group.name = 'GemborSeng';
+  group.position.set(x, 0.0, z);
+  group.rotation.y = ry;
+
+  const zincTex = buildZincCanTex(trackTex);
+  const roseTex = buildRoseHeadTex(trackTex);
+
+  const matZinc = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: zincTex,
+      roughness: 0.42,
+      metalness: 0.72,
+      envMapIntensity: 0.65,
+    }),
+  );
+  const matBrass = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xa68545,
+      roughness: 0.36,
+      metalness: 0.78,
+      envMapIntensity: 0.75,
+    }),
+  );
+  const matRoseFace = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: roseTex,
+      roughness: 0.5,
+      metalness: 0.65,
+    }),
+  );
+
+  // Low flat wooden support plank grounded flush at y = 0 so tilted watering can rests realistically
+  const plankGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.045, 0.34));
+  const plank = new THREE.Mesh(plankGeo, m.woodAged);
+  plank.position.set(0, 0.0225, 0);
+  plank.castShadow = true;
+  plank.receiveShadow = true;
+  group.add(plank);
+
+  // Short cradle wedge under the rear edge so tilt looks physically supported
+  const wedgeGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.075, 0.28));
+  const wedge = new THREE.Mesh(wedgeGeo, m.woodDark);
+  wedge.position.set(-0.14, 0.08, 0);
+  wedge.castShadow = true;
+  wedge.receiveShadow = true;
+  group.add(wedge);
+
+  // Tilted can pivot resting cleanly on the plank & wedge
+  const canPivot = new THREE.Group();
+  canPivot.position.set(-0.02, 0.22, 0);
+  canPivot.rotation.z = -0.26;
+  group.add(canPivot);
+
+  // Slightly oval/tapered galvanized cylinder body
+  const bodyGeo = trackGeo(new THREE.CylinderGeometry(0.135, 0.145, 0.31, 20));
+  const body = new THREE.Mesh(bodyGeo, matZinc);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  canPivot.add(body);
+
+  // Top shoulder dome rim + filling aperture lip
+  const rimGeo = trackGeo(new THREE.TorusGeometry(0.135, 0.011, 8, 22));
+  rimGeo.rotateX(Math.PI / 2);
+  const topRim = new THREE.Mesh(rimGeo, matZinc);
+  topRim.position.y = 0.155;
+  canPivot.add(topRim);
+
+  const botRimGeo = trackGeo(new THREE.TorusGeometry(0.145, 0.012, 8, 22));
+  botRimGeo.rotateX(Math.PI / 2);
+  const botRim = new THREE.Mesh(botRimGeo, matZinc);
+  botRim.position.y = -0.15;
+  canPivot.add(botRim);
+
+  // Partial domed top hood covering front half of opening (real gembor detail)
+  const capGeo = trackGeo(new THREE.CylinderGeometry(0.125, 0.135, 0.022, 18, 1, false, -Math.PI * 0.5, Math.PI));
+  const cap = new THREE.Mesh(capGeo, matZinc);
+  cap.position.set(0.0, 0.15, 0);
+  cap.rotation.y = Math.PI * 0.5;
+  canPivot.add(cap);
+
+  // Long tapered spout emerging near bottom front
+  const spoutCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.12, -0.09, 0),
+    new THREE.Vector3(0.28, -0.01, 0),
+    new THREE.Vector3(0.42, 0.08, 0),
+  ]);
+  const spoutGeo = trackGeo(new THREE.TubeGeometry(spoutCurve, 12, 0.028, 10, false));
+  const spout = new THREE.Mesh(spoutGeo, matZinc);
+  spout.castShadow = true;
+  canPivot.add(spout);
+
+  // Diagonal strengthening brace strut between upper body and spout
+  const strutGeo = trackGeo(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 6));
+  const strut = new THREE.Mesh(strutGeo, matZinc);
+  strut.position.set(0.21, 0.045, 0);
+  strut.rotation.z = Math.PI * 0.36;
+  canPivot.add(strut);
+
+  // Flared brass rose sprinkler head (kepala gembor)
+  const roseBodyGeo = trackGeo(new THREE.CylinderGeometry(0.056, 0.028, 0.068, 16));
+  const rose = new THREE.Mesh(roseBodyGeo, matBrass);
+  rose.position.set(0.448, 0.10, 0);
+  rose.rotation.z = -Math.PI * 0.32;
+  rose.castShadow = true;
+  canPivot.add(rose);
+
+  const roseFaceGeo = trackGeo(new THREE.CircleGeometry(0.054, 16));
+  const roseFace = new THREE.Mesh(roseFaceGeo, matRoseFace);
+  roseFace.position.set(0.478, 0.118, 0);
+  roseFace.rotation.y = Math.PI * 0.5;
+  roseFace.rotation.z = -Math.PI * 0.32;
+  canPivot.add(roseFace);
+
+  // Arched top carry handle
+  const carryCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.12, 0.145, 0),
+    new THREE.Vector3(-0.08, 0.30, 0),
+    new THREE.Vector3(0.05, 0.31, 0),
+    new THREE.Vector3(0.11, 0.155, 0),
+  ]);
+  const carryGeo = trackGeo(new THREE.TubeGeometry(carryCurve, 14, 0.011, 8, false));
+  const carry = new THREE.Mesh(carryGeo, matZinc);
+  carry.castShadow = true;
+  canPivot.add(carry);
+
+  // Rear pouring loop handle
+  const rearCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.13, 0.11, 0),
+    new THREE.Vector3(-0.26, 0.06, 0),
+    new THREE.Vector3(-0.26, -0.07, 0),
+    new THREE.Vector3(-0.14, -0.12, 0),
+  ]);
+  const rearGeo = trackGeo(new THREE.TubeGeometry(rearCurve, 12, 0.011, 8, false));
+  const rear = new THREE.Mesh(rearGeo, matZinc);
+  rear.castShadow = true;
+  canPivot.add(rear);
+
+  // Compute approximate nozzle tip in world space relative to group origin
+  const nozzleLocal = new THREE.Vector3(0.49, 0.105, 0).applyAxisAngle(
+    new THREE.Vector3(0, 0, 1),
+    canPivot.rotation.z,
+  );
+  nozzleLocal.add(canPivot.position);
+  const nozzleWorldOffset = nozzleLocal.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+
+  return { group, nozzleWorldOffset };
+}
+
+
 /**
  * COMPREHENSIVE AGRICULTURAL CROPS MODULE
  * 6 realistic Indonesian village vegetable & crop plots scaled logically to ~1.75m adult characters:
@@ -624,6 +941,73 @@ export function buildKebunTanaman(
       roughness: 1.0,
       metalness: 0.0,
       envMapIntensity: 0.08,
+    }),
+  );
+
+  // Freshly watered wet soil pack (dark glossy volcanic loam catching sky speculars!)
+  const wetSoilTex = buildWetSoilTex(trackTex);
+  const wetSoilPbr = buildStoneOrEarthPbr('#2f1e12', 4, 3, 1, trackTex, {
+    moss: 0.08,
+    strength: 5.4,
+    minRough: 0.18,
+    maxRough: 0.56,
+    seed: 941,
+  });
+  const matWetSoil = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      map: wetSoilTex,
+      normalMap: wetSoilPbr.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: wetSoilPbr.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.02,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.28,
+      envMapIntensity: 0.42,
+    }),
+  );
+  const matDampSoil = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: wetSoilTex,
+      color: 0xbda38a,
+      normalMap: wetSoilPbr.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughness: 0.62,
+      metalness: 0.0,
+      envMapIntensity: 0.18,
+    }),
+  );
+  const matFurrowWater = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x362d20,
+      roughness: 0.09,
+      metalness: 0.08,
+      transmission: 0.0,
+      transparent: true,
+      opacity: 0.68,
+      reflectivity: 0.85,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 0.78,
+    }),
+  );
+  const matWaterDrop = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd9eef8,
+      roughness: 0.08,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.72,
+      envMapIntensity: 0.85,
+    }),
+  );
+  const matRippleRing = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xe6f4fb,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     }),
   );
 
@@ -781,8 +1165,16 @@ export function buildKebunTanaman(
   const moundSpecs: SoilMoundSpec[] = [];
   const signColliders: CircleCollider[] = [];
 
-  // Helper for raised tilled soil bed mounds
-  const buildMound = (x: number, y: number, z: number, w: number, l: number, rotY = 0) => {
+  // Helper for raised tilled soil bed mounds (supports custom wet/damp/dry soil material)
+  const buildMound = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    l: number,
+    rotY = 0,
+    customMat?: THREE.Material,
+  ) => {
     const shape = new THREE.Shape();
     shape.moveTo(-w * 0.5, 0);
     shape.quadraticCurveTo(-w * 0.45, 0.18, 0, 0.21);
@@ -798,7 +1190,7 @@ export function buildKebunTanaman(
       }),
     );
     geo.center();
-    const mesh = new THREE.Mesh(geo, matBedSoil);
+    const mesh = new THREE.Mesh(geo, customMat ?? matBedSoil);
     mesh.position.set(x, y + 0.105, z);
     mesh.rotation.y = rotY;
     mesh.receiveShadow = true;
@@ -819,21 +1211,109 @@ export function buildKebunTanaman(
 
   // -----------------------------------------------------------------------
   // 1. KEBUN JAGUNG (Corn Plantation: x: 38..56, z: -8..6)
-  //    Logical height: ~1.55–1.95 m (shoulder to slightly above 1.75 m adult)
+  //    3 realistic growth stages on watered soil beds:
+  //    - Row 4 (z=+5.2) & Row 3 (z=+2.4): Tanah basah baru disiram + tunas muda (18–34 cm)
+  //    - Row 2 (z=-0.4): Tanah lembap + jagung fase pertumbuhan (65–105 cm)
+  //    - Row 1 (z=-3.2) & Row 0 (z=-6.0): Jagung dewasa berbuah (1.55–1.95 m)
   // -----------------------------------------------------------------------
   addSignboard(root, 'KEBUN JAGUNG', 39.5, 0.0, 7.2, -0.25, m, trackGeo, trackMat, trackTex, signColliders);
   for (let r = 0; r < 5; r++) {
     const zPos = -6 + r * 2.8;
-    buildMound(47.0, -0.01, zPos, 1.35, 17.5, Math.PI / 2);
+    const rowMat = r >= 3 ? matWetSoil : r === 2 ? matDampSoil : matBedSoil;
+    buildMound(47.0, -0.01, zPos, 1.35, 17.5, Math.PI / 2, rowMat);
   }
 
+  // Shallow irrigation furrow puddles sitting between watered corn rows catching sky glint
+  const puddleGeo = trackGeo(new THREE.PlaneGeometry(16.8, 0.72));
+  const puddleMeshes: THREE.Mesh[] = [];
+  ([3.8, 1.0, -1.8] as const).forEach((pz, idx) => {
+    const puddle = new THREE.Mesh(puddleGeo, matFurrowWater);
+    puddle.rotation.x = -Math.PI * 0.5;
+    puddle.position.set(47.0, 0.008 + idx * 0.001, pz);
+    puddle.scale.set(idx === 0 ? 1.0 : idx === 1 ? 0.94 : 0.72, idx === 0 ? 1.08 : 0.85, 1);
+    puddle.receiveShadow = true;
+    root.add(puddle);
+    puddleMeshes.push(puddle);
+  });
+
+  // Extra dark wet splashed soil oval right under the watering can rose head
+  const wetSplashGeo = trackGeo(new THREE.CircleGeometry(0.95, 22));
+  const wetSplash = new THREE.Mesh(wetSplashGeo, matFurrowWater);
+  wetSplash.rotation.x = -Math.PI * 0.5;
+  wetSplash.scale.set(1.25, 0.88, 1);
+  wetSplash.position.set(41.95, 0.01, 4.18);
+  root.add(wetSplash);
+
+  // Realistic galvanized zinc watering can (gembor seng) grounded at edge of watered bed
+  const gembor = buildWateringCanProp(41.4, 4.25, -0.14, m, trackGeo, trackMat, trackTex);
+  root.add(gembor.group);
+  signColliders.push({ x: 41.4, z: 4.25, r: 0.36 });
+
+  const dropOriginX = 41.4 + gembor.nozzleWorldOffset.x;
+  const dropOriginY = gembor.nozzleWorldOffset.y;
+  const dropOriginZ = 4.25 + gembor.nozzleWorldOffset.z;
+
+  // Animated water droplets dripping gently from the brass rose sprinkler holes onto the wet puddle
+  const waterDropGeo = trackGeo(new THREE.SphereGeometry(0.011, 6, 5));
+  waterDropGeo.scale(0.85, 1.85, 0.85);
+  const waterDrops: Array<{ mesh: THREE.Mesh; phase: number; ox: number; oz: number; speed: number }> = [];
+  for (let i = 0; i < 12; i++) {
+    const drop = new THREE.Mesh(waterDropGeo, matWaterDrop);
+    const ox = ((i % 4) - 1.5) * 0.022;
+    const oz = (Math.floor(i / 4) - 1) * 0.022;
+    drop.position.set(dropOriginX + ox, dropOriginY, dropOriginZ + oz);
+    root.add(drop);
+    waterDrops.push({ mesh: drop, phase: i / 12, ox, oz, speed: 1.45 + (i % 3) * 0.18 });
+  }
+
+  // Expanding concentric splash ripple rings on the wet puddle beneath the spout
+  const rippleGeo = trackGeo(new THREE.RingGeometry(0.06, 0.082, 24));
+  rippleGeo.rotateX(-Math.PI * 0.5);
+  const rippleRings: Array<{ mesh: THREE.Mesh; phase: number }> = [];
+  for (let i = 0; i < 3; i++) {
+    const rMat = matRippleRing.clone();
+    trackMat(rMat);
+    const ring = new THREE.Mesh(rippleGeo, rMat);
+    ring.position.set(dropOriginX + 0.05, 0.014, dropOriginZ);
+    root.add(ring);
+    rippleRings.push({ mesh: ring, phase: i / 3 });
+  }
+
+  // Stage 1: Tender young sprouts (18–32 cm) on freshly watered soil mounds (r=3, 4)
+  const cornSproutGeo = createCornSproutGeo(4, 0.22, 0.24, 0.028, trackGeo);
+  const sproutClodGeo = trackGeo(new THREE.SphereGeometry(0.11, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.55));
+  sproutClodGeo.scale(1.25, 0.45, 1.15);
+  const matSproutLeaf = trackMat(
+    m.attachSubsurface(
+      new THREE.MeshStandardMaterial({
+        color: 0x67b438,
+        normalMap: leafMicro.normalMap,
+        normalScale: leafMicro.normalScale,
+        roughness: 0.72,
+        envMapIntensity: 0.16,
+        side: THREE.DoubleSide,
+      }),
+      0xb6e868,
+      0.28,
+    ),
+  );
+
+  // Stage 2: Growing young leafy corn stalks (65–105 cm) (r=2)
+  const cornMidStalkGeo = trackGeo(new THREE.CylinderGeometry(0.02, 0.032, 0.92, 7));
+  cornMidStalkGeo.translate(0, 0.46, 0);
+  const cornMidLeavesGeo = createStalkLeavesGeo(5, 0.2, 0.84, 0.42, 0.046, 0.18, trackGeo);
+
+  // Stage 3: Mature tall corn with golden cobs & silk (1.55–1.95 m) (r=0, 1)
   const cornStalkGeo = trackGeo(new THREE.CylinderGeometry(0.026, 0.044, 1.72, 7));
   cornStalkGeo.translate(0, 0.86, 0);
   const cornLeavesGeo = createStalkLeavesGeo(6, 0.36, 1.38, 0.54, 0.055, 0.22, trackGeo);
   const cornCobGeo = createCornCobGeo(trackGeo);
   const cornTasselGeo = createCornTasselGeo(1.72, trackGeo);
 
-  const cornPlacements: Array<[number, number, number, number]> = [];
+  const sproutPlacements: Array<[number, number, number, number]> = [];
+  const midPlacements: Array<[number, number, number, number]> = [];
+  const maturePlacements: Array<[number, number, number, number]> = [];
+
   for (let r = 0; r < 5; r++) {
     const zPos = -6 + r * 2.8;
     for (let c = 0; c < 22; c++) {
@@ -842,16 +1322,60 @@ export function buildKebunTanaman(
       const jz = zPos + Math.cos(r * 7 + c * 13) * 0.1;
       const sc = 0.88 + ((c + r * 3) % 5) * 0.055;
       const ry = (((c * 43) % 100) / 100) * Math.PI * 2;
-      cornPlacements.push([jx, jz, sc, ry]);
+      if (r >= 3) {
+        sproutPlacements.push([jx, jz, r === 4 ? sc * 0.82 : sc * 1.18, ry]);
+      } else if (r === 2) {
+        midPlacements.push([jx, jz, sc, ry]);
+      } else {
+        maturePlacements.push([jx, jz, sc, ry]);
+      }
     }
   }
 
-  const imCornStalk = new THREE.InstancedMesh(cornStalkGeo, matCornStalk, cornPlacements.length);
-  const imCornLeaves = new THREE.InstancedMesh(cornLeavesGeo, matCornLeaf, cornPlacements.length);
-  const imCornCob = new THREE.InstancedMesh(cornCobGeo, matCornCob, cornPlacements.length);
-  const imCornTassel = new THREE.InstancedMesh(cornTasselGeo, matCornSilk, cornPlacements.length);
+  // Stage 1 meshes (sprouts + wet clod collars)
+  const imSprouts = new THREE.InstancedMesh(cornSproutGeo, matSproutLeaf, sproutPlacements.length);
+  const imSproutClods = new THREE.InstancedMesh(sproutClodGeo, matWetSoil, sproutPlacements.length);
+  sproutPlacements.forEach(([x, z, sc, ry], i) => {
+    _obj.position.set(x, 0.175, z);
+    _obj.rotation.set(0, ry, 0);
+    _obj.scale.setScalar(1.0);
+    _obj.updateMatrix();
+    imSproutClods.setMatrixAt(i, _obj.matrix);
 
-  cornPlacements.forEach(([x, z, sc, ry], i) => {
+    _obj.position.set(x, 0.195, z);
+    _obj.rotation.set((i % 2 === 0 ? 1 : -1) * 0.04, ry, (i % 3 === 0 ? 1 : -1) * 0.03);
+    _obj.scale.set(sc, sc * 1.08, sc);
+    _obj.updateMatrix();
+    imSprouts.setMatrixAt(i, _obj.matrix);
+    _color.setHex(i % 3 === 0 ? 0x76c43e : i % 3 === 1 ? 0x62af33 : 0x82cc49);
+    imSprouts.setColorAt(i, _color);
+  });
+  finalizeInstanced(imSproutClods, root, false);
+  finalizeInstanced(imSprouts, root, false);
+
+  // Stage 2 meshes (mid-height growing corn)
+  const imMidStalk = new THREE.InstancedMesh(cornMidStalkGeo, matCornStalk, midPlacements.length);
+  const imMidLeaves = new THREE.InstancedMesh(cornMidLeavesGeo, matCornLeaf, midPlacements.length);
+  midPlacements.forEach(([x, z, sc, ry], i) => {
+    _obj.position.set(x, 0.16, z);
+    _obj.rotation.set(i % 2 === 0 ? 0.035 : -0.035, ry, i % 3 === 0 ? 0.03 : -0.03);
+    _obj.scale.set(sc, sc * (0.94 + (i % 4) * 0.09), sc);
+    _obj.updateMatrix();
+    imMidStalk.setMatrixAt(i, _obj.matrix);
+    imMidLeaves.setMatrixAt(i, _obj.matrix);
+    _color.setHex(i % 2 === 0 ? 0x5ca436 : 0x4e932e);
+    imMidLeaves.setColorAt(i, _color);
+  });
+  finalizeInstanced(imMidStalk, root, true);
+  finalizeInstanced(imMidLeaves, root, false);
+
+  // Stage 3 meshes (mature tall corn with golden cobs & tassels)
+  const imCornStalk = new THREE.InstancedMesh(cornStalkGeo, matCornStalk, maturePlacements.length);
+  const imCornLeaves = new THREE.InstancedMesh(cornLeavesGeo, matCornLeaf, maturePlacements.length);
+  const imCornCob = new THREE.InstancedMesh(cornCobGeo, matCornCob, maturePlacements.length);
+  const imCornTassel = new THREE.InstancedMesh(cornTasselGeo, matCornSilk, maturePlacements.length);
+
+  maturePlacements.forEach(([x, z, sc, ry], i) => {
     _obj.position.set(x, 0.16, z);
     _obj.rotation.set(i % 2 === 0 ? 0.03 : -0.03, ry, i % 3 === 0 ? 0.025 : -0.025);
     _obj.scale.set(sc, sc * 1.02, sc);
@@ -1146,8 +1670,32 @@ export function buildKebunTanaman(
 
   return {
     root,
-    animate: (_dt, _elapsed) => {
-      // Solid grounded agricultural plantation beds
+    animate: (_dt, elapsed) => {
+      // Animate falling water droplets from the brass watering can rose head
+      for (let i = 0; i < waterDrops.length; i++) {
+        const d = waterDrops[i];
+        const t = (elapsed * d.speed + d.phase) % 1;
+        const y = dropOriginY - t * t * (dropOriginY - 0.012);
+        d.mesh.position.set(
+          dropOriginX + d.ox + t * 0.065,
+          Math.max(0.01, y),
+          dropOriginZ + d.oz,
+        );
+        const s = t < 0.88 ? 0.75 + t * 0.35 : 0.4;
+        d.mesh.scale.set(s, s * 1.15, s);
+      }
+      // Subtle expanding concentric water ripples in the puddle below the watering can
+      for (let i = 0; i < rippleRings.length; i++) {
+        const r = rippleRings[i];
+        const t = (elapsed * 0.82 + r.phase) % 1;
+        const scale = 0.65 + t * 3.8;
+        r.mesh.scale.set(scale, 1, scale);
+        (r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * (1 - t) * 0.42;
+      }
+      // Subtle sky shimmer modulation across shallow furrow irrigation puddles
+      for (let i = 0; i < puddleMeshes.length; i++) {
+        puddleMeshes[i].position.y = 0.008 + i * 0.001 + Math.sin(elapsed * 1.6 + i * 1.7) * 0.0015;
+      }
     },
   };
 }
