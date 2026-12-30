@@ -82,14 +82,14 @@ Agar screenshot/cover langsung menghentikan jari saat orang scroll:
 
 Sebelum menekan capture atau memulai rekaman frame:
 1. **Sembunyikan Seluruh UI Editor & Pakai Build Statis:**
-   - Buka hasil build (`npm run build && npx vite preview --port 4173 --host 127.0.0.1`) dengan query **`?clean=1`** (jangan pakai `vite dev` untuk capture karena rawan `Rate exceeded.`). Template eksekusi siap pakai tersedia di `scripts/capture-reels.mjs`.
+   - Buka hasil build (`npm run build && npx vite preview --port 4173 --host 127.0.0.1`) dengan query **`?clean=1&hq=1`** (jangan pakai `vite dev` untuk capture karena rawan `Rate exceeded.`). Template eksekusi siap pakai tersedia di `scripts/capture-reels.mjs`.
    - Query `?clean=1` otomatis menyembunyikan `TopNav`, `ControlDock`, `ExploreHud`, dan `CustomizerPanel` (jangan biarkan tombol dock, kursor mouse, atau teks petunjuk ikut terekam ke dalam SS/video IG!).
 2. **Aktifkan Pipeline Kualitas Penuh (`src/scene/characterScene.ts`):**
    - `antialias: true`
    - `toneMapping: THREE.ACESFilmicToneMapping`
    - `shadowMap.enabled: true` & `PCFSoftShadowMap`
    - `pixelRatio` minimal `1` pada resolusi native penuh (lebih tajam pakai `deviceScaleFactor: 2` / supersampling `2160×3840` lalu *downsample* Lanczos ke `1080×1920` untuk tepi rambut/daun super mulus!).
-   - **Hindari software GL (`SwiftShader`/CPU renderer)** untuk render final karena `characterScene.ts` otomatis menonaktifkan `antialias` dan `shadowMap` pada mode tersebut.
+   - **Tanpa GPU (CPU / `SwiftShader`):** tetap lanjut render dengan **`?hq=1`** agar `antialias`, `shadowMap`, dan `colorGrading` penuh tetap menyala (proses per frame lebih lambat, tetapi hasil tetap tajam dan boleh dijadikan render final).
 3. **Tunggu Aset & Stabilisasi Frame:**
    - Tunggu minimal beberapa frame (`3–6` tick) setelah ganti waktu (`setTimeOfDay`), ganti pose (`setPose`), ganti ekspresi (`setExpression`), atau teleport kamera agar `damp` eksponensial, exposure, kabut, dan bayangan stabil penuh.
 4. **Pastikan Aspect Ratio Tepat:**
@@ -143,7 +143,7 @@ Tolak dan ulangi render jika ada satu saja item di bawah yang gagal:
 - [ ] **Resolusi & Rasio Native:** pas `1080×1920` (Reels), `1080×1350` (Feed `4:5`), `1080×1080` (Square), atau `1920×1080` (16:9) — tanpa gepeng/melar/upscale.
 - [ ] **Safe Zone Lulus:** wajah utama, aksi penting, logo, dan teks aman di dalam kotak tengah (`y = 269–1248 px`, `x = 65–1015 px` menjauhi tombol kanan), serta tetap utuh saat di-crop `4:5` (feed) & `3:4` (profil).
 - [ ] **Bebas HUD Editor:** tidak ada dock, tombol nav, analog stick, tooltip, atau kursor mouse yang ikut tertangkap.
-- [ ] **Tajam & Anti-Burik:** tepi rambut, daun, padi, dan kulit jernih (`antialias` + `shadowMap` aktif, bukan software GL kasar, encoding `CRF 16–18`, `yuv420p`, `bt709`).
+- [ ] **Tajam & Anti-Burik:** tepi rambut, daun, padi, dan kulit jernih (`antialias` + `shadowMap` aktif via GPU atau `?hq=1` di CPU, encoding `CRF 16–18`, `yuv420p`, `bt709`).
 - [ ] **Pencahayaan & Warna Seimbang:** mood `siang`/`sore`/`malam` utuh, wajah tidak gelap pekat (*crushed*) dan langit/baju putih tidak silau pecah (*blown-out*).
 - [ ] **Simetri & Framing Rapi:** horizon rata (`roll = 0°` kecuali Dutch sengaja), headroom lega, tidak ada kepala/sendi terpotong canggung, dan wajah tidak tertutup objek.
 - [ ] **Keyframes Diverifikasi Visual:** sudah periksa screenshot awal, tengah, dan akhir tiap shot (tidak ada clipping, karakter melayang, atau tekstur blur).

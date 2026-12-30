@@ -92,9 +92,9 @@ Di Studio Desa gunakan **`EXPLORE_HUMAN_SCALE = 0.52`** (`EXPLORE_SCOOPY_SCALE =
    npm run build
    npx vite preview --port 4173 --host 127.0.0.1
    ```
-2. Buka **`http://127.0.0.1:4173/?clean=1`** di viewport native **`1080×1920`** (Reels `9:16`), **`1080×1350`** (Feed `4:5`), atau **`1920×1080`** (Landscape `16:9`). Seluruh HUD editor otomatis disembunyikan.
+2. Buka **`http://127.0.0.1:4173/?clean=1&hq=1`** di viewport native **`1080×1920`** (Reels `9:16`), **`1080×1350`** (Feed `4:5`), atau **`1920×1080`** (Landscape `16:9`). Query `clean=1` menyembunyikan HUD editor, sedangkan `hq=1` menjaga `antialias`, `shadowMap`, dan `colorGrading` penuh tetap aktif meskipun di CPU/software GL (`SwiftShader`).
 3. Gunakan bridge global **`window.__studioCapture`** (lihat contoh eksekusi di `scripts/capture-reels.mjs`):
-   - `getInfo()` — ukuran canvas, `isSoftwareGl`, kamera, karakter aktif, `timeOfDay`, serta status jelajah (`exploreMode`, `exploreActorId`, `exploreVehicle`, `exploreProp`, `exploreStance`, `explorePos`, `exploreYaw`, `doors`).
+   - `getInfo()` — ukuran canvas, `isSoftwareGl`, `rawSoftwareGl`, `forceHq`, kamera, karakter aktif, `timeOfDay`, serta status jelajah (`exploreMode`, `exploreActorId`, `exploreVehicle`, `exploreProp`, `exploreStance`, `explorePos`, `exploreYaw`, `doors`).
    - `getGroundY(x, z, curY?)` — ambil tinggi permukaan tanah/lantai akurat.
    - `setActiveCharacter(id)` — pindah tampilan (`'bayu'`, `'lokasi'`, `'rumah_desa'`, `'pematang'`, `'ikan_jagung_bakar'`, `'all'`, dll.).
    - `setTimeOfDay('siang' | 'sore' | 'malam')` — ikuti suasana langit, awan, fog, dan lampu asli.
@@ -126,7 +126,7 @@ Seluruh field di bawah langsung dipetakan ke metode nyata `window.__studioCaptur
   "resolution": [1080, 1920],
   "fps": 30,
   "timeOfDay": "sore",
-  "url": "http://127.0.0.1:4173/?clean=1",
+  "url": "http://127.0.0.1:4173/?clean=1&hq=1",
   "shots": [
     {
       "id": "S1_establishing_bridge",

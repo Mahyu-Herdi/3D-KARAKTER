@@ -17,12 +17,13 @@ import path from 'node:path';
 
 function parseArgs(argv) {
   const opts = {
-    url: 'http://127.0.0.1:4173/?clean=1',
+    url: 'http://127.0.0.1:4173/?clean=1&hq=1',
     outDir: 'capture_out',
     width: 1080,
     height: 1920,
     fps: 30,
     keyframesOnly: false,
+    softwareGl: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -32,6 +33,7 @@ function parseArgs(argv) {
     else if (a === '--height' && argv[i + 1]) opts.height = Number(argv[++i]);
     else if (a === '--fps' && argv[i + 1]) opts.fps = Number(argv[++i]);
     else if (a === '--keyframes-only') opts.keyframesOnly = true;
+    else if (a === '--software-gl') opts.softwareGl = true;
   }
   return opts;
 }
@@ -121,10 +123,30 @@ async function main() {
   fs.mkdirSync(keyframesDir, { recursive: true });
   if (!opts.keyframesOnly) fs.mkdirSync(framesDir, { recursive: true });
 
-  const browser = await playwright.chromium.launch({
-    headless: true,
-    args: ['--use-gl=angle', '--enable-webgl', '--ignore-gpu-blocklist'],
-  });
+  const launchArgs = [
+    '--use-gl=angle',
+    '--enable-webgl',
+    '--ignore-gpu-blocklist',
+    '--enable-unsafe-swiftshader',
+  ];
+  if (opts.softwareGl) {
+    launchArgs.push('--use-angle=swiftshader');
+  }
+
+  let browser;
+  try {
+    browser = await playwright.chromium.launch({
+      headless: true,
+      args: launchArgs,
+    });
+  } catch (err) {
+    if (opts.softwareGl) throw err;
+    console.warn('Launch default gagal, mencoba fallback CPU/SwiftShader...');
+    browser = await playwright.chromium.launch({
+      headless: true,
+      args: [...launchArgs, '--use-angle=swiftshader'],
+    });
+  }
 
   try {
     const context = await browser.newContext({
@@ -133,7 +155,7 @@ async function main() {
     });
     const page = await context.newPage();
     await page.goto(opts.url, { waitUntil: 'networkidle', timeout: 60000 });
-    await page.waitForFunction(() => Boolean(window.__studioCapture), { timeout: 30000 });
+    await page.waitForFunction(() => Boolean(window.__studioCapture), { timeout: 60000 });
 
     const info = await page.evaluate(() => {
       const api = window.__studioCapture;
@@ -142,8 +164,10 @@ async function main() {
     });
 
     console.log('Studio Capture Info:', info);
-    if (info.isSoftwareGl) {
-      console.warn('PERINGATAN: WebGL berjalan di software GL. Gunakan GPU untuk render final anti-burik.');
+    if (info.rawSoftwareGl && info.forceHq) {
+      console.log('Mode render: CPU/SwiftShader dengan ?hq=1 (antialias & shadowMap tetap aktif).');
+    } else if (info.isSoftwareGl) {
+      console.log('Mode render: CPU/SwiftShader standar (tambahkan ?hq=1 pada URL untuk bayangan & AA penuh).');
     }
 
     let globalFrame = 0;
@@ -214,11 +238,12 @@ async function main() {
             await page.screenshot({
               path: path.join(keyframesDir, `${shot.id}_mid.png`),
               type: 'png',
+              timeout: 60000,
             });
           }
           if (!opts.keyframesOnly) {
             const file = path.join(framesDir, `frame_${String(globalFrame).padStart(5, '0')}.png`);
-            await page.screenshot({ path: file, type: 'png' });
+            await page.screenshot({ path: file, type: 'png', timeout: 60000 });
             globalFrame++;
           }
         }

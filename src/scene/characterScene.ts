@@ -479,7 +479,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     onContextLost,
     onContextRestored,
   } = options;
-  const isSoftwareGl = detectSoftwareGl();
+  const rawSoftwareGl = detectSoftwareGl();
+  const forceHq =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('hq') === '1';
+  const isSoftwareGl = rawSoftwareGl && !forceHq;
 
   const renderer = new THREE.WebGLRenderer({
     antialias: !isSoftwareGl,
@@ -8554,6 +8558,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         height: renderer.domElement.height,
         pixelRatio: renderer.getPixelRatio(),
         isSoftwareGl,
+        rawSoftwareGl,
+        forceHq,
         activeCharacter,
         timeOfDay: currentTimeOfDay,
         pose: currentPose,

@@ -96,7 +96,7 @@ Saat mengambil footage, screenshot, atau merender video dari repo ini (via recor
   - Untuk encoding MP4/H.264 gunakan kualitas tinggi (`CRF 16–18`, `pix_fmt yuv420p`, preset `slow`/`medium` atau bitrate `>= 12–16 Mbps` untuk 1080p) agar daun, padi, air, dan tekstur kulit/kain tidak pecah atau *banding*.
 - **Renderer Tajam (Anti-Software GL Kasar):**
   - Pastikan `antialias`, `ACESFilmicToneMapping`, `PCFSoftShadowMap`, dan `pixelRatio >= 1` (ideal `min(devicePixelRatio, 2)` / `deviceScaleFactor: 2` saat capture) aktif.
-  - Perhatikan bahwa di `src/scene/characterScene.ts`, mode **software GL** otomatis mematikan `antialias` dan `shadowMap` — gunakan GPU/WebGL akselerasi perangkat keras untuk render final.
+  - Perhatikan bahwa di `src/scene/characterScene.ts`, mode **software GL** otomatis mematikan `antialias` dan `shadowMap` demi kelancaran pratinjau. Saat render video tanpa GPU (CPU/`SwiftShader`), **tambahkan `?hq=1`** (misalnya `?clean=1&hq=1`) agar `antialias`, `shadowMap`, dan `colorGrading` penuh tetap menyala.
 - **Wajib QA Keyframe Sebelum Render Final:**
   - Ambil dan periksa visual *keyframe* awal, tengah, dan akhir tiap shot sebelum menggabungkannya jadi video final.
   - Tolak dan ulangi shot jika ada: tekstur burik/blur, shadow bergerigi keras, clipping/tembus badan atau dinding, karakter kaku melayang, horizon miring tak disengaja, atau wajah tertutup objek/HUD.
@@ -113,5 +113,5 @@ Saat mengambil footage, screenshot, atau merender video dari repo ini (via recor
 - [ ] Apakah kamera bebas tembus tanah, pohon, dan dinding?
 - [ ] Apakah mood waktu & cuaca selaras dengan sistem existing (`siang`/`sore`/`malam`, awan, kabut, angin, dan lampu rumah/kendaraan otomatis)?
 - [ ] Apakah dunia terlihat hidup (flora, fauna, burung/bebek/ikan, angin), karakter tidak kaku seperti patung (napas, kedip, pandangan, gerak kain/rambut), dan material memakai tekstur PBR/weathering realistis (bukan plastik polos)?
-- [ ] Apakah footage dirender pada resolusi native tajam (`1080×1920` / `1920×1080`, `30/60 FPS`, bitrate/CRF tinggi, GPU antialias & shadow aktif) dan lolos cek visual keyframe?
+- [ ] Apakah footage dirender pada resolusi native tajam (`1080×1920` / `1920×1080`, `30/60 FPS`, bitrate/CRF tinggi, `antialias` & `shadow` aktif via GPU atau `?hq=1` di CPU) dan lolos cek visual keyframe?
 - [ ] Apakah ritme enak diikuti di HP (`9:16`) maupun PC (`16:9`)?

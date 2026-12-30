@@ -10,7 +10,8 @@ Jangan pernah mengarang scene Three.js baru atau membuat file HTML mandiri dari 
    npm run build
    npx vite preview --port 4173 --host 127.0.0.1
    ```
-2. **Gunakan app asli + `scripts/capture-reels.mjs`** dengan URL `http://127.0.0.1:4173/?clean=1`.
+2. **Gunakan app asli + `scripts/capture-reels.mjs`** dengan URL `http://127.0.0.1:4173/?clean=1&hq=1`.
+   - Query `hq=1` memaksa `antialias`, `shadowMap`, dan `colorGrading` penuh tetap aktif meskipun berjalan di CPU/software GL (`SwiftShader`/`llvmpipe`).
    - Buka `WORLD_MAP.md` terlebih dahulu untuk koordinat akurat, daftar enum valid, dan signature lengkap `window.__studioCapture`.
    - Untuk mengatur posisi karakter/kendaraan gunakan `setExploreTransform(x, z, yawRad?, y?)`; untuk pintu rumah gunakan `setDoorOpen(doorId, open)` lalu `stepFrame` ~30 frame agar animasi selesai.
 3. **Cek keyframe PNG dulu, baru encode MP4** (`--keyframes-only` lalu render penuh ke `MP4` `libx264`, `CRF 16–18`, `yuv420p`, `bt709`).
@@ -20,7 +21,7 @@ Jangan pernah mengarang scene Three.js baru atau membuat file HTML mandiri dari 
 | --- | --- |
 | Muncul `Rate exceeded.` / putih saat load dev server | Pindah ke hasil build: `npm run build && npx vite preview --port 4173 --host 127.0.0.1` |
 | `playwright` atau `ffmpeg` tidak tersedia di mesin | **STOP dan beri tahu user** apa yang kurang. **DILARANG** bikin HTML/video mandiri sebagai pengganti. |
-| `getInfo().isSoftwareGl === true` | Hentikan render final, beri tahu user bahwa browser berjalan di software GL (butuh GPU untuk anti-burik). |
+| Tidak ada GPU (`rawSoftwareGl === true`) | **TETAP LANJUT RENDER** memakai CPU/software GL (`SwiftShader`) dengan **`?clean=1&hq=1`** agar `antialias` dan `shadowMap` tetap penuh (lebih lambat per frame, tetapi tetap memakai aset repo & hasil final tetap tajam). **DILARANG** berhenti atau bikin HTML mandiri. |
 | Karakter/kendaraan tidak berpindah ke titik shot | Panggil `setExploreMode(true, actorId)` lalu `setExploreTransform(x, z, yawRad)` dan `stepFrame(1 / 60)`. |
 | Pintu rumah masih tertutup di frame pertama | Panggil `setDoorOpen('front' | 'bedroom' | 'toilet', true)` lalu `stepFrame(1 / 60)` ~30 kali. |
 | Storyboard butuh >1 karakter aktif bergerak bersamaan | API `window.__studioCapture` saat ini mengontrol 1 aktor jelajah per waktu (`exploreMode`). Gunakan potongan shot/OTS atau minta persetujuan user untuk menambah kontrol multi-karakter di `characterScene.ts` — **jangan** bikin scene baru. |
@@ -81,7 +82,7 @@ Jangan pernah mengarang scene Three.js baru atau membuat file HTML mandiri dari 
 - **DILARANG** membuat shot monoton yang hanya *zoom in/out* atau *dolly in/out* lurus.
 - Gunakan kombinasi sudut nyata (`Establishing 3/4` dengan parallax foreground, `Lateral Truck`, `Arc Orbit`, `OTS`, `Low-Angle Hero`, `Crane/Pedestal Reveal`, `MCU/CU 3/4`, `Dutch Angle` seperlunya), ditambah 1–2 shot kreatif (*frame-within-a-frame*, *reveal wipe* pohon/kusen, refleksi sungai, POV alat, atau *match-cut* gerak).
 - Jaga **simetri & kerapian frame**, aturan `30°` & `180°`, bidik tinggi dada/mata karakter, dan pakai FOV natural (`30°–54°`).
-- **Wajib Anti-Burik & QA Keyframe:** render pada resolusi native (`1080×1920` untuk `9:16` atau `1920×1080` untuk `16:9`), `30/60 FPS`, kualitas encoding tinggi (`CRF 16–18`, `yuv420p`), GPU `antialias` + `shadowMap` aktif, dan periksa screenshot keyframe tiap shot sebelum render final.
+- **Wajib Anti-Burik & QA Keyframe:** render pada resolusi native (`1080×1920` untuk `9:16` atau `1920×1080` untuk `16:9`), `30/60 FPS`, kualitas encoding tinggi (`CRF 16–18`, `yuv420p`, `bt709`), gunakan `?clean=1&hq=1` agar `antialias` + `shadowMap` aktif baik di GPU maupun CPU (`SwiftShader`), dan periksa screenshot keyframe tiap shot sebelum render final.
 
 ## 5. Wajib Jaga Dunia Hidup, Karakter Alami & Material Realistis
 - **Jangan dunia kosong:** selalu tampilkan lingkungan Studio Desa lengkap (`lokasiFloraFauna.ts`, `lokasiWildlife.ts`, `riverFish.ts`, `kebunTanaman.ts`, `rumahBesar.ts`, properti desa/tani, serta angin daun/padi `GlobalWindState`).
