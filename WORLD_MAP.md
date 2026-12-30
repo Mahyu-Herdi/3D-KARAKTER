@@ -33,6 +33,12 @@ Gunakan `window.__studioCapture.getGroundY(x, z, curY)` (atau `getStudioGroundY(
 | **Kebun Labu** | Sekitar papan `(53.5, -29.2)` | Labu oranye & hijau |
 | **Sungai Utama & Air Terjun** | Utara `(12, -65.5)` -> Timur `(75.8, 7.5)` -> Selatan `(21.2, 40.5)` -> Barat `(-66.8, 5.5)` | Cek jarak air via `getRiverSignedDist(x, z)` (`< 0` = air) |
 | **Percabangan Utara / Bendungan** | `(12, -65.5)` -> `(-3.2, -62.0)` -> `(-54.0, -62.5)` | `NORTH_FORK_ANCHORS` |
+| **Pangkalan ERBEA (Lahan Datar Selatan)** | Pusat `(21.2, 65.5)`, `x: -3.8..46.2`, `z: 48.5..84.5` | Tanah lapang datar (`y = 0.06`) di selatan Jembatan Sungai Desa |
+| **Landasan Beton & Marka Parkir** | `x: 2.2..40.2`, `z: 50.5..79.5`, `ERBEA PAD-01` di `(13.2, 59.5)` | Lantai beton (`y = 0.115`), rambu landasan & lampu tepi |
+| **Hanggar Pesawat Besar & Pintu Otomatis** | Pusat `(29.2, 70.0)`, gerbang hadap Utara di `z = 62.54` | Lebar dalam `14.2m × 14.4m`, lantai `y = 0.13`, pintu buka `10.6m × 4.6m` via `setHangarDoorOpen(true)` |
+| **Menara Pengawas (Ruang Kaca + Radar)** | `(5.4, 70.5)` | Dek observasi `y = 6.9..9.1m`, atap `y = 9.42m` |
+| **Ruang Perbaikan Pesawat** | `(36.0, 56.8)` | Kanopi servis, crane hoist, meja kerja & layar diagnostik |
+| **Papan Nama `PANGKALAN ERBEA`** | `(14.2, 49.4)` | Monumen pintu masuk menghadap jalan jembatan (`rotY = 0.28`) |
 
 ### Area Interior Rumah Besar (Koordinat Dunia)
 - **Ruang Tamu (Sofa / TV / Meja):** `x ≈ 12.3 .. 17.6`, `z ≈ -2.0 .. 1.5`
@@ -76,7 +82,7 @@ Di Studio Desa gunakan **`EXPLORE_HUMAN_SCALE = 0.52`** (`EXPLORE_SCOOPY_SCALE =
 - **`ExploreVehicleId`:** `'foot' | 'scoopy' | 'sepeda' | 'traktor' | 'transplanter' | 'harvester' | 'drone' | 'roket' | 'robot' | 'ufo'`
 - **`ExplorePropId`:** `'none' | 'cangkul' | 'sabit' | 'semprot' | 'caping' | 'controller' | 'pistol' | 'ak47' | 'sniper' | 'm14' | 'pisau' | 'tombak' | 'plasma' | 'kapak' | 'palu' | 'obeng' | 'bor' | 'teropong' | 'gergaji' | 'lem' | 'lakban' | 'tangga' | 'pancing' | 'tas_camping'`
 - **`TaniId`:** `'cangkul' | 'sabit' | 'semprot' | 'thresher' | 'caping' | 'traktor' | 'transplanter' | 'drone' | 'controller' | 'harvester' | 'iot' | 'tablet' | 'saung' | 'kopi' | 'sawah_lumpur' | 'sawah_hijau' | 'sawah_kuning' | 'karung' | 'meja_makan' | 'nasi_panas' | 'sambal' | 'ikan_telur' | 'ikan_jagung_bakar'`
-- **`LokasiId`:** `'pematang' | 'saung_eksterior' | 'rumah_desa' | 'ruang_tamu' | 'ruang_makan' | 'kamar_tidur' | 'toilet' | 'sawah_sunset'`
+- **`LokasiId`:** `'pematang' | 'saung_eksterior' | 'rumah_desa' | 'ruang_tamu' | 'ruang_makan' | 'kamar_tidur' | 'toilet' | 'sawah_sunset' | 'pangkalan_erbea'`
 - **`ArmadaId`:** `'ufo' | 'roket' | 'astronot' | 'robot'`
 - **`SenjataId`:** `'pistol' | 'ak47' | 'sniper' | 'm14' | 'pisau' | 'tombak' | 'plasma'`
 - **`DoorId`:** `'front' | 'bedroom' | 'toilet'`
@@ -101,6 +107,8 @@ Di Studio Desa gunakan **`EXPLORE_HUMAN_SCALE = 0.52`** (`EXPLORE_SCOOPY_SCALE =
    - `setPose(pose)` & `setExpression(expr)` & `setTalking(bool)` — atur pose, ekspresi, dan lip-sync.
    - `setHouseRoofOpen(open)` — buka/tutup atap Rumah Besar untuk shot interior.
    - `setDoorOpen('front' | 'bedroom' | 'toilet', open)` — buka/tutup pintu (majukan ~30 frame dengan `stepFrame(1 / 60)` agar animasi pintu terbuka penuh).
+   - `setPangkalanStage(0 | 1 | 2 | 3)` — atur fase pembangunan Pangkalan ERBEA per episode (`0`: tanah lapang & material, `1`: landasan beton & marka, `2`: rangka hanggar/menara & lampu landasan, `3`: pangkalan operasional penuh).
+   - `setHangarDoorOpen(open)` — buka/tutup pintu otomatis ganda Hanggar ERBEA (majukan ~60 frame dengan `stepFrame(1 / 60)` agar pintu bergeser penuh).
    - `setExploreMode(enabled, actorId)` — aktifkan mode jelajah Studio Desa untuk **1 aktor aktif** per shot.
    - `setExploreTransform(x, z, yawRad?, y?)` — pindahkan posisi & arah hadap aktor/kendaraan tepat ke koordinat shot tanpa mengganggu `setCamera`.
    - `setExploreMoveInput(x, z, vertical?, sprint?, backpedal?)` — gerakkan aktor/kendaraan secara halus selama loop `stepFrame`.

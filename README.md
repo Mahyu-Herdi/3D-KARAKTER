@@ -57,6 +57,7 @@ Dokumentasi ringkas agar manusia maupun AI langsung tahu lokasi tepat setiap kar
 | Armada (UFO, Roket, Astronot, Robot) | `src/scene/props/armada/armadaGroup.ts` |
 | Senjata | `src/scene/props/senjata/senjataGroup.ts` |
 | Pertanian Padi & Kuliner Desa (cangkul, sabit, traktor, drone, harvester, saung, sawah, `ikan_jagung_bakar`, dll.) | `src/scene/props/tani/` (`taniGroup.ts`, `taniMaterials.ts`, `taniPropsPart1.ts`, `taniPropsPart2.ts`) |
+| Pangkalan Pesawat Angkasa ERBEA (lahan datar, landasan beton, marka, hanggar, pintu otomatis, menara pengawas, ruang perbaikan, papan nama, material konstruksi, peralatan servis, lampu & rambu) | `src/scene/props/pangkalan/` (`pangkalanGroup.ts`, `pangkalanMaterials.ts`, `pangkalanStructures.ts`, `pangkalanSupport.ts`) |
 
 ## Dunia & Studio Desa (`src/scene/world/`)
 - `lokasiGroup.ts` & `lokasiStudio.ts` — Perakitan utama Studio Desa & Sawah.

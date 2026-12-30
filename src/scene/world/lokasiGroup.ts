@@ -9,6 +9,9 @@ export interface LokasiRig {
   update: (dt: number, elapsed: number) => void;
   setRoofOpen: (open: boolean) => void;
   setDoorOpen: (doorId: DoorId, open: boolean) => void;
+  setPangkalanStage?: (stage: 0 | 1 | 2 | 3) => void;
+  setHangarDoorOpen?: (open: boolean) => void;
+  getPangkalanState?: () => { stage: 0 | 1 | 2 | 3; hangarDoorOpen: boolean };
   setAtmosphere: (wSiang: number, wSore: number, wMalam: number) => void;
   updateCulling?: (camera: THREE.Camera) => void;
   fishSystem?: RiverFishSystem;
@@ -22,7 +25,7 @@ export interface LokasiGroupController {
 /**
  * Mounts the single unified "Studio Desa & Sawah" world with the grand walk-in
  * Rumah Desa Besar (Ruang Tamu, Ruang Makan, Kamar Tidur, Toilet), toggleable
- * terracotta roof, and interactive openable/closable doors.
+ * terracotta roof, interactive openable/closable doors, and Pangkalan ERBEA.
  */
 export function buildLokasiGroup(
   scene: THREE.Scene,
@@ -64,6 +67,14 @@ export function buildLokasiGroup(
     setDoorOpen: (doorId: DoorId, open: boolean) => {
       built.setDoorOpen?.(doorId, open);
     },
+    setPangkalanStage: (stage: 0 | 1 | 2 | 3) => {
+      built.setPangkalanStage?.(stage);
+    },
+    setHangarDoorOpen: (open: boolean) => {
+      built.setHangarDoorOpen?.(open);
+    },
+    getPangkalanState: () =>
+      built.getPangkalanState?.() ?? { stage: 3, hangarDoorOpen: false },
     setAtmosphere: (wSiang: number, wSore: number, wMalam: number) => {
       built.setAtmosphere?.(wSiang, wSore, wMalam);
     },

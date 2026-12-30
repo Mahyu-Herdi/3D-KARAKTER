@@ -44,6 +44,8 @@ function isClearForFlora(x: number, z: number, allowYardEdge = false): boolean {
   if (!allowYardEdge && x > 5.5 && x < 36.5 && z > -9.2 && z < 29.0) return false;
   // Keep Jalan Keluar Desa country road corridor clear of obstructive trees and bushes
   if (Math.abs(x - 21.2) < 3.2 && z >= 6.0 && z <= 68.0) return false;
+  // Keep Pangkalan Pesawat Angkasa ERBEA south clearing completely unobstructed
+  if (x > -6.5 && x < 48.5 && z > 46.5 && z < 86.5) return false;
   // Keep meandering river, waterfall plunge pool & gorge cliff unobstructed
   if (isNearRiverOrWaterfall(x, z, 1.35)) return false;
   return true;

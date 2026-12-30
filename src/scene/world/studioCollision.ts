@@ -322,6 +322,14 @@ const SAWAH_PLOTS: SawahPlotBounds[] = [];
 const ROCK_SURFACES: RockSurfaceSpec[] = [];
 const STEPPING_STONES: CircleCollider[] = [];
 const CLIMBABLE_TARGETS: ClimbableTarget[] = [];
+interface PangkalanBoxEntry {
+  aabb: Aabb;
+  minStage: 0 | 1 | 2 | 3;
+  isDoor?: boolean;
+}
+const PANGKALAN_BOX_COLLIDERS: PangkalanBoxEntry[] = [];
+let pangkalanStageState: 0 | 1 | 2 | 3 = 3;
+let hangarDoorOpenState = false;
 
 // Live explorer, character & animal circle buffers (zero-GC per frame)
 let explorerObstacle: CircleCollider | null = null;
@@ -342,9 +350,26 @@ export function clearDynamicStudioColliders(): void {
   ROCK_SURFACES.length = 0;
   STEPPING_STONES.length = 0;
   CLIMBABLE_TARGETS.length = 0;
+  PANGKALAN_BOX_COLLIDERS.length = 0;
+  pangkalanStageState = 3;
+  hangarDoorOpenState = false;
   explorerObstacle = null;
   animalObstacleCount = 0;
   characterObstacleCount = 0;
+}
+
+export function setPangkalanBoxColliders(
+  items: ReadonlyArray<{ aabb: Aabb; minStage: 0 | 1 | 2 | 3; isDoor?: boolean }>,
+): void {
+  PANGKALAN_BOX_COLLIDERS.length = 0;
+  for (let i = 0; i < items.length; i++) {
+    PANGKALAN_BOX_COLLIDERS.push(items[i]);
+  }
+}
+
+export function setPangkalanCollisionState(stage: 0 | 1 | 2 | 3, hangarDoorOpen: boolean): void {
+  pangkalanStageState = stage;
+  hangarDoorOpenState = hangarDoorOpen;
 }
 
 export function registerClimbableTargets(items: ReadonlyArray<ClimbableTarget>): void {
@@ -737,6 +762,23 @@ function sampleElevatedRoofOrCanopyY(x: number, z: number, curY: number): number
     }
   }
 
+  // D2. Pangkalan ERBEA Hangar pitched roof (29.2, 70.0) & Control Tower observation deck roof (5.4, 70.5)
+  if (pangkalanStageState >= 3) {
+    if (Math.abs(x - 29.2) <= 7.55 && Math.abs(z - 70.0) <= 7.55) {
+      const u = Math.min(1, Math.abs(x - 29.2) / 7.35);
+      const roofY = 6.72 - u * 1.45;
+      if (curY >= roofY - 1.35 && (bestY === null || roofY > bestY)) {
+        bestY = roofY;
+      }
+    }
+    if (Math.abs(x - 5.4) <= 2.05 && Math.abs(z - 70.5) <= 2.05) {
+      const roofY = 9.42;
+      if (curY >= roofY - 1.35 && (bestY === null || roofY > bestY)) {
+        bestY = roofY;
+      }
+    }
+  }
+
   // E. Climbable Tree & Palm Crowns
   for (let i = 0; i < CLIMBABLE_TARGETS.length; i++) {
     const ct = CLIMBABLE_TARGETS[i];
@@ -842,9 +884,34 @@ export function getStudioGroundY(x: number, z: number, curY = -999): number {
     return 0.0;
   }
 
+  // 10b. Pangkalan ERBEA Clearing, Concrete Apron & Hangar Interior Floor
+  if (x >= -4.2 && x <= 46.5 && z >= 46.8 && z <= 85.0 && getRiverSignedDist(x, z) > 1.8) {
+    if (pangkalanStageState >= 2) {
+      if (x >= 21.9 && x <= 36.5 && z >= 62.7 && z <= 77.4) {
+        return 0.13;
+      }
+      if (x >= 22.8 && x <= 35.6 && z >= 61.9 && z < 62.7) {
+        const t = (z - 61.9) / 0.8;
+        return THREE_LERP(0.115, 0.13, t);
+      }
+    }
+    if (pangkalanStageState >= 1) {
+      if (x >= 2.2 && x <= 40.2 && z >= 50.5 && z <= 79.5) {
+        return 0.115;
+      }
+      if (x >= 18.8 && x <= 23.6 && z >= 47.6 && z < 50.5) {
+        const t = (z - 47.6) / 2.9;
+        return THREE_LERP(0.06, 0.115, t);
+      }
+    }
+    if ((x >= -4.0 && x <= 46.4 && z >= 48.2 && z <= 84.8) || (x >= 17.5 && x <= 24.9 && z >= 46.8 && z < 48.2)) {
+      return 0.06;
+    }
+  }
+
   // 11. Jalan Keluar Desa dry road approaches (outside river crossing)
-  if (Math.abs(x - 21.2) <= 1.85 && z >= 26.0 && z <= 66.0) {
-    return ((z - 26.0) / 40.0) * 0.08;
+  if (Math.abs(x - 21.2) <= 1.85 && z >= 26.0 && z <= 50.8) {
+    return THREE_LERP(0.0, 0.062, (z - 26.0) / 24.8);
   }
 
   // 12. Flooded rice paddy plots (feet step onto mud bed at -0.15 beneath -0.07 paddy water)
@@ -945,6 +1012,12 @@ export function pushCircleOutOfStaticObstacles(
   for (let i = 0; i < STATIC_COLLIDERS.length; i++) {
     pushFromBox(STATIC_COLLIDERS[i]);
   }
+  for (let i = 0; i < PANGKALAN_BOX_COLLIDERS.length; i++) {
+    const pb = PANGKALAN_BOX_COLLIDERS[i];
+    if (pangkalanStageState >= pb.minStage && (!pb.isDoor || !hangarDoorOpenState)) {
+      pushFromBox(pb.aabb);
+    }
+  }
 
   if (includeExplorer && explorerObstacle) {
     const minDist = radius + explorerObstacle.r;
@@ -1041,6 +1114,12 @@ export function resolveStudioMove(
     }
     for (let i = 0; i < DYNAMIC_BOX_COLLIDERS.length; i++) {
       if (hitsBox2d(px, pz, radius, DYNAMIC_BOX_COLLIDERS[i])) return true;
+    }
+    for (let i = 0; i < PANGKALAN_BOX_COLLIDERS.length; i++) {
+      const pb = PANGKALAN_BOX_COLLIDERS[i];
+      if (pangkalanStageState >= pb.minStage && (!pb.isDoor || !hangarDoorOpenState) && hitsBox2d(px, pz, radius, pb.aabb)) {
+        return true;
+      }
     }
     return false;
   };
@@ -1205,6 +1284,12 @@ export function isPointBlockedByStudio(
   }
   for (let i = 0; i < DYNAMIC_BOX_COLLIDERS.length; i++) {
     if (hitsBox2d(x, z, radius, DYNAMIC_BOX_COLLIDERS[i])) return true;
+  }
+  for (let i = 0; i < PANGKALAN_BOX_COLLIDERS.length; i++) {
+    const pb = PANGKALAN_BOX_COLLIDERS[i];
+    if (pangkalanStageState >= pb.minStage && (!pb.isDoor || !hangarDoorOpenState) && hitsBox2d(x, z, radius, pb.aabb)) {
+      return true;
+    }
   }
   for (let i = 0; i < DYNAMIC_CIRCLE_COLLIDERS.length; i++) {
     const c = DYNAMIC_CIRCLE_COLLIDERS[i];

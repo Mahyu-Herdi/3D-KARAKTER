@@ -75,6 +75,11 @@ export {
   type SenjataRig,
 } from './props/senjata/senjataGroup';
 export { buildTaniGroup, type TaniGroupController, type TaniRig } from './props/tani/taniGroup';
+export {
+  buildPangkalanGroup,
+  type PangkalanGroupController,
+  type PangkalanStage,
+} from './props/pangkalan/pangkalanGroup';
 
 // World / Studio Desa & Collision
 export { buildLokasiGroup, type LokasiGroupController, type LokasiRig } from './world/lokasiGroup';

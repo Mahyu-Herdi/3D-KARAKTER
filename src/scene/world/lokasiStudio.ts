@@ -20,6 +20,7 @@ import { buildKebunTanaman } from './kebunTanaman';
 import { buildRumahBesar } from './rumahBesar';
 import { buildRiverFishSystem } from './riverFish';
 import { buildIkanJagungBakar } from '../props/tani/taniPropsPart2';
+import { buildPangkalanGroup, type PangkalanStage } from '../props/pangkalan/pangkalanGroup';
 import {
   MAIN_RIVER_ANCHORS,
   NORTH_FORK_ANCHORS,
@@ -84,8 +85,9 @@ export function buildUnifiedLokasiStudio(
     const dSawah = rectDist(x, z, -59.5, 35.5, -59.5, 25.0);
     const dYard = rectDist(x, z, 3.0, 40.0, -11.5, 29.8);
     const dKebun = rectDist(x, z, 34.5, 66.5, -40.0, 29.0);
-    const dRoad = rectDist(x, z, 15.8, 26.6, 25.0, 72.0);
-    const dBasin = Math.min(dSawah, dYard, dKebun, dRoad);
+    const dRoad = rectDist(x, z, 15.8, 26.6, 25.0, 52.0);
+    const dPangkalan = rectDist(x, z, -5.5, 47.5, 47.5, 86.0);
+    const dBasin = Math.min(dSawah, dYard, dKebun, dRoad, dPangkalan);
 
     let baseY = -0.22;
     if (dBasin > 0.0) {
@@ -1347,9 +1349,8 @@ export function buildUnifiedLokasiStudio(
     new THREE.Vector3(21.2, 0.024, 26.0),
     new THREE.Vector3(21.2, 0.06, 35.8),
     new THREE.Vector3(21.2, 0.74, 40.5), // Arches cleanly over the South River Bridge
-    new THREE.Vector3(21.2, 0.065, 45.2),
-    new THREE.Vector3(21.2, 0.075, 55.0),
-    new THREE.Vector3(21.3, 0.092, 65.0),
+    new THREE.Vector3(21.2, 0.062, 45.2),
+    new THREE.Vector3(21.2, 0.062, 50.6), // Connects flush to Pangkalan ERBEA apron entrance
   ];
   const roadCurve = new THREE.CatmullRomCurve3(roadPts);
   const roadSegments = 56;
@@ -1886,8 +1887,12 @@ export function buildUnifiedLokasiStudio(
       return -0.01;
     }
     // Jalan Keluar Desa pass: follow South River bridge approaches cleanly, or sample riverbed under bridge
-    if (Math.abs(x - 21.2) < 5.8 && z >= 26.0 && z <= 70.0 && getRiverSignedDist(x, z) > 1.8) {
-      return -0.01 + ((z - 26.0) / 44.0) * 0.08;
+    if (Math.abs(x - 21.2) < 5.8 && z >= 26.0 && z <= 51.0 && getRiverSignedDist(x, z) > 1.8) {
+      return -0.01 + ((z - 26.0) / 25.0) * 0.07;
+    }
+    // Pangkalan Pesawat Angkasa ERBEA flat southern clearing
+    if (x >= -4.5 && x <= 46.8 && z >= 48.0 && z <= 85.2 && getRiverSignedDist(x, z) > 1.8) {
+      return 0.06;
     }
     return sampleGroundMeshY(x, z);
   };
@@ -1924,12 +1929,13 @@ export function buildUnifiedLokasiStudio(
       const w = r3 - Math.floor(r3);
       const x = zone.x0 + u * (zone.x1 - zone.x0);
       const z = zone.z0 + v * (zone.z1 - zone.z0);
-      // Keep playable village plateau, entire sawah, kebun, kandang, main pematang, and Jalan Keluar Desa clear
+      // Keep playable village plateau, entire sawah, kebun, kandang, main pematang, Jalan Keluar Desa & Pangkalan clear
       if (x > -61 && x < 36 && z > -60 && z < 26) continue;
       if (x > 35 && x < 67 && z > -41 && z < 30) continue;
       if (x > 4 && x < 38 && z > -10 && z < 30) continue;
       if (Math.abs(x) < 3.6 && z > -42 && z < 20) continue;
       if (Math.abs(x - 21.2) < 4.2 && z >= 20 && z <= 68) continue;
+      if (x > -6.5 && x < 48.5 && z > 46.5 && z < 86.5) continue;
       if (isNearRiverOrWaterfall(x, z, 2.1)) continue;
       const sc = 0.72 + w * 0.92;
       const ry = w * Math.PI * 2;
@@ -1998,6 +2004,10 @@ export function buildUnifiedLokasiStudio(
 
   // Complete farm plantations: corn, sugarcane, cucumber trellises, melon beds, sweet potatoes, pumpkins
   const kebunTanaman = buildKebunTanaman(root, m, trackGeo, trackMat, trackTex);
+
+  // Pangkalan Pesawat Angkasa ERBEA on flat southern clearing past Jembatan Sungai Desa
+  const pangkalan = buildPangkalanGroup(maxAniso, trackGeo, trackMat, trackTex, isSoftwareGl);
+  root.add(pangkalan.root);
 
   // Live kampung Ikan & Jagung Bakar station on open front-left yard of Rumah Desa Besar
   const grillStation = buildIkanJagungBakar(
@@ -2217,6 +2227,7 @@ export function buildUnifiedLokasiStudio(
   const centerGrill = new THREE.Vector3(12.0, 1.2, 5.05);
   const centerSaung = new THREE.Vector3(-8.4, 2.2, -1.2);
   const centerRumah = new THREE.Vector3(17.8, 3.0, -2.5);
+  const centerPangkalan = new THREE.Vector3(21.2, 2.5, 65.5);
   const centerWaterfall = new THREE.Vector3(12.0, 8.0, -82.0);
   const centerFireflies = new THREE.Vector3(0.0, 2.0, -8.0);
   const centerMotes = new THREE.Vector3(0.0, 2.2, -20.0);
@@ -2227,6 +2238,7 @@ export function buildUnifiedLokasiStudio(
   let grillActive = true;
   let saungActive = true;
   let rumahActive = true;
+  let pangkalanActive = true;
   let wfActive = true;
   let firefliesActive = true;
   let motesActive = true;
@@ -2268,6 +2280,9 @@ export function buildUnifiedLokasiStudio(
       rumahActive = isZoneVisible(centerRumah, 16.0, 185.0, 18.0);
       rumahBesar.group.visible = rumahActive;
 
+      pangkalanActive = isZoneVisible(centerPangkalan, 34.0, 230.0, 22.0);
+      pangkalan.root.visible = pangkalanActive;
+
       wfActive = isZoneVisible(centerWaterfall, 38.0, 260.0, 24.0);
       wfGroup.visible = wfActive;
 
@@ -2284,6 +2299,16 @@ export function buildUnifiedLokasiStudio(
     setDoorOpen: (doorId, open) => {
       rumahBesar.setDoorOpen(doorId, open);
     },
+    setPangkalanStage: (stage: PangkalanStage) => {
+      pangkalan.setStage(stage);
+    },
+    setHangarDoorOpen: (open: boolean) => {
+      pangkalan.setHangarDoorOpen(open);
+    },
+    getPangkalanState: () => ({
+      stage: pangkalan.getStage(),
+      hangarDoorOpen: pangkalan.isHangarDoorOpen(),
+    }),
     setAtmosphere: (wSiang, wSore, wMalam) => {
       m.setAtmosphere(wSiang, wSore, wMalam);
       m.lanternGlow.emissiveIntensity = wSiang * 0.2 + wSore * 1.35 + wMalam * 1.95;
@@ -2310,6 +2335,7 @@ export function buildUnifiedLokasiStudio(
       // Delicate night/dusk fireflies without glare
       fireflyMat.opacity = wSiang * 0.0 + wSore * 0.28 + wMalam * 0.72;
       rumahBesar.setAtmosphere(wSiang, wSore, wMalam);
+      pangkalan.setAtmosphere(wSiang, wSore, wMalam);
     },
     animate: (dt, elapsed) => {
       const wind = m.getWindState();
@@ -2333,6 +2359,9 @@ export function buildUnifiedLokasiStudio(
       }
       if (rumahActive) {
         rumahBesar.animate(dt, elapsed);
+      }
+      if (pangkalanActive) {
+        pangkalan.animate(dt, elapsed);
       }
       if (motesActive) {
         motes.forEach((mt) => {

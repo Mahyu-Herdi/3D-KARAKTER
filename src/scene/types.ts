@@ -53,7 +53,8 @@ export type LokasiId =
   | 'ruang_makan'
   | 'kamar_tidur'
   | 'toilet'
-  | 'sawah_sunset';
+  | 'sawah_sunset'
+  | 'pangkalan_erbea';
 
 export type SoloCharacterId =
   | 'bayu'
@@ -187,6 +188,8 @@ export interface CharacterController {
   setRobotCombatMode?: (enabled: boolean) => void;
   setRobotShieldActive?: (enabled: boolean) => void;
   setHouseRoofOpen?: (open: boolean) => void;
+  setPangkalanStage?: (stage: 0 | 1 | 2 | 3) => void;
+  setHangarDoorOpen?: (open: boolean) => void;
   setExploreMode?: (enabled: boolean, actorId: ExploreActorId) => void;
   setExploreVehicle?: (vehicle: ExploreVehicleId) => void;
   setExploreProp?: (prop: ExplorePropId) => void;
@@ -347,6 +350,7 @@ export const LOKASI_IDS: LokasiId[] = [
   'kamar_tidur',
   'toilet',
   'sawah_sunset',
+  'pangkalan_erbea',
 ];
 
 export function isLokasiId(id: CharacterId): id is LokasiId {
@@ -468,6 +472,7 @@ export const LOKASI_ITEMS: LokasiItemMeta[] = [
   { id: 'kamar_tidur', label: 'Kamar Tidur', subtitle: 'Kasur, Lampu & Lemari', defaultTime: 'sore' },
   { id: 'toilet', label: 'Toilet', subtitle: 'Kloset, Wastafel & Shower', defaultTime: 'siang' },
   { id: 'sawah_sunset', label: 'Sawah Menguning', subtitle: 'Golden Hour B-Roll', defaultTime: 'sore' },
+  { id: 'pangkalan_erbea', label: 'Pangkalan ERBEA', subtitle: 'Landasan, Hanggar & Menara', defaultTime: 'siang' },
 ];
 
 export const EXPLORE_ACTORS: Array<{ id: ExploreActorId; label: string }> = [

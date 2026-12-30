@@ -8,6 +8,9 @@ export interface BuiltLokasiScene {
   animate: (dt: number, elapsed: number) => void;
   setRoofOpen?: (open: boolean) => void;
   setDoorOpen?: (doorId: 'front' | 'bedroom' | 'toilet', open: boolean) => void;
+  setPangkalanStage?: (stage: 0 | 1 | 2 | 3) => void;
+  setHangarDoorOpen?: (open: boolean) => void;
+  getPangkalanState?: () => { stage: 0 | 1 | 2 | 3; hangarDoorOpen: boolean };
   setAtmosphere?: (wSiang: number, wSore: number, wMalam: number) => void;
   updateCulling?: (camera: THREE.Camera) => void;
   fishSystem?: RiverFishSystem;

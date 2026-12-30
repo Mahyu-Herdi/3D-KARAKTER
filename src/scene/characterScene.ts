@@ -642,6 +642,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     kamar_tidur: [new THREE.Vector3(16.7, 4.15, 0.9), new THREE.Vector3(16.7, 1.15, -5.5)],
     toilet: [new THREE.Vector3(12.5, 4.35, 0.35), new THREE.Vector3(12.5, 1.1, -5.4)],
     sawah_sunset: [new THREE.Vector3(-2.8, 3.0, -4.5), new THREE.Vector3(-2.4, 1.35, -28.0)],
+    pangkalan_erbea: [new THREE.Vector3(6.8, 7.2, 41.5), new THREE.Vector3(21.2, 2.2, 64.5)],
   };
 
   const getDefaultCameraView = (id: CharacterId): [THREE.Vector3, THREE.Vector3] => {
@@ -8002,6 +8003,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     setHouseRoofOpen(open: boolean) {
       lokasiGroup.studio.setRoofOpen(open);
     },
+    setPangkalanStage(stage: 0 | 1 | 2 | 3) {
+      lokasiGroup.studio.setPangkalanStage?.(stage);
+    },
+    setHangarDoorOpen(open: boolean) {
+      lokasiGroup.studio.setHangarDoorOpen?.(open);
+    },
     setExploreMode(enabled: boolean, actorId: ExploreActorId) {
       const wasEnabled = exploreMode;
       exploreMode = enabled;
@@ -8033,6 +8040,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           } else if (activeCharacter === 'sawah_sunset') {
             explorePos.set(-0.2, 0.15, -14.0);
             exploreYaw = Math.PI;
+          } else if (activeCharacter === 'pangkalan_erbea') {
+            explorePos.set(21.2, 0.115, 52.5);
+            exploreYaw = 0;
           } else {
             explorePos.set(21.3, 0.0, 7.6);
             exploreYaw = Math.PI;
@@ -8578,6 +8588,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         explorePos: [explorePos.x, explorePos.y, explorePos.z] as [number, number, number],
         exploreYaw,
         doors: { ...doorOpenState },
+        pangkalan: lokasiGroup.studio.getPangkalanState?.() ?? { stage: 3, hangarDoorOpen: false },
       };
     },
     getGroundY(x: number, z: number, curY?: number) {
@@ -8638,6 +8649,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     setExpression: (expr: Expression) => controller.setExpression(expr),
     setTalking: (talking: boolean) => controller.setTalking(talking),
     setHouseRoofOpen: (open: boolean) => controller.setHouseRoofOpen?.(open),
+    setPangkalanStage: (stage: 0 | 1 | 2 | 3) => controller.setPangkalanStage?.(stage),
+    setHangarDoorOpen: (open: boolean) => controller.setHangarDoorOpen?.(open),
     setDoorOpen(doorId: DoorId, open: boolean) {
       doorOpenState[doorId] = open;
       lokasiGroup.studio.setDoorOpen(doorId, open);
