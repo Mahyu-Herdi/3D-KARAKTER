@@ -928,70 +928,230 @@ function buildEmberBedTex(trackTex?: <T extends THREE.Texture>(t: T) => T): {
   };
 }
 
-function buildGrilledFishTex(trackTex?: <T extends THREE.Texture>(t: T) => T): THREE.CanvasTexture {
-  const [c, ctx] = makeGrillCanvas(512, 256);
-  // Warm golden-brown turmeric & sweet soy glaze base
-  const bodyGrad = ctx.createLinearGradient(0, 0, 0, 256);
-  bodyGrad.addColorStop(0, '#3a2212');
-  bodyGrad.addColorStop(0.28, '#9b5822');
-  bodyGrad.addColorStop(0.55, '#c88032');
-  bodyGrad.addColorStop(0.82, '#8b4a1c');
-  bodyGrad.addColorStop(1, '#2b190d');
-  ctx.fillStyle = bodyGrad;
-  ctx.fillRect(0, 0, 512, 256);
+function buildGrilledFishTex(trackTex?: <T extends THREE.Texture>(t: T) => T): {
+  map: THREE.CanvasTexture;
+  bump: THREE.CanvasTexture;
+  roughness: THREE.CanvasTexture;
+} {
+  const [cMap, ctxM] = makeGrillCanvas(512, 256);
+  const [cBump, ctxB] = makeGrillCanvas(512, 256);
+  const [cRough, ctxR] = makeGrillCanvas(512, 256);
 
-  // Subtle overlapping fish scale shimmer lattice
-  ctx.strokeStyle = 'rgba(65, 34, 14, 0.25)';
-  ctx.lineWidth = 1.6;
-  for (let row = 0; row < 16; row++) {
-    for (let col = 0; col < 26; col++) {
-      const x = col * 20 + (row % 2) * 10;
-      const y = row * 16;
-      ctx.beginPath();
-      ctx.arc(x, y, 10, Math.PI * 0.65, Math.PI * 1.35);
-      ctx.stroke();
-    }
-  }
+  // Smooth smoky dorsal -> warm caramelized soy-turmeric flank -> golden belly
+  const bodyGrad = ctxM.createLinearGradient(0, 0, 0, 256);
+  bodyGrad.addColorStop(0.0, '#2a1a10');
+  bodyGrad.addColorStop(0.18, '#5a2f15');
+  bodyGrad.addColorStop(0.42, '#9e5620');
+  bodyGrad.addColorStop(0.66, '#c47b2e');
+  bodyGrad.addColorStop(0.84, '#9b5822');
+  bodyGrad.addColorStop(1.0, '#301a0e');
+  ctxM.fillStyle = bodyGrad;
+  ctxM.fillRect(0, 0, 512, 256);
 
-  // Scored diagonal grill cuts (sayatan ikan) revealing flaky golden-cream cooked flesh
-  for (let s = 0; s < 4; s++) {
-    const sx = 155 + s * 62;
-    ctx.strokeStyle = '#e7c896';
-    ctx.lineWidth = 12;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(sx - 18, 48);
-    ctx.quadraticCurveTo(sx + 10, 128, sx - 12, 208);
-    ctx.stroke();
+  ctxB.fillStyle = '#787878';
+  ctxB.fillRect(0, 0, 512, 256);
+  // Glossy oil-brushed glaze base (darker = smoother/glossier in roughnessMap)
+  ctxR.fillStyle = '#525252';
+  ctxR.fillRect(0, 0, 512, 256);
 
-    ctx.strokeStyle = '#2d180a';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(sx - 18, 48);
-    ctx.quadraticCurveTo(sx + 10, 128, sx - 12, 208);
-    ctx.stroke();
-  }
-
-  // Crispy dark charred blister patches & grill bar marks
-  for (let gx = 40; gx < 490; gx += 46) {
-    ctx.fillStyle = 'rgba(20, 12, 7, 0.56)';
-    ctx.fillRect(gx, 0, 10, 256);
-  }
+  // Subtle natural mottled heat browning across skin (breaks up flat digital gradient)
   let seed = 521;
   const rnd = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let i = 0; i < 85; i++) {
+  for (let i = 0; i < 110; i++) {
     const x = rnd() * 512;
     const y = rnd() * 256;
-    const rx = 3 + rnd() * 14;
-    const ry = 2 + rnd() * 8;
-    ctx.fillStyle = rnd() > 0.3 ? 'rgba(24, 14, 8, 0.58)' : 'rgba(182, 48, 22, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, rnd() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
+    const r = 14 + rnd() * 34;
+    const g = ctxM.createRadialGradient(x, y, 2, x, y, r);
+    const tone = rnd();
+    if (tone < 0.45) {
+      g.addColorStop(0, 'rgba(32, 16, 8, 0.34)');
+      g.addColorStop(1, 'rgba(32, 16, 8, 0)');
+    } else if (tone < 0.8) {
+      g.addColorStop(0, 'rgba(186, 108, 36, 0.24)');
+      g.addColorStop(1, 'rgba(186, 108, 36, 0)');
+    } else {
+      g.addColorStop(0, 'rgba(162, 54, 18, 0.22)');
+      g.addColorStop(1, 'rgba(162, 54, 18, 0)');
+    }
+    ctxM.fillStyle = g;
+    ctxM.beginPath();
+    ctxM.arc(x, y, r, 0, Math.PI * 2);
+    ctxM.fill();
   }
+
+  // Delicate overlapping fish scales on color & bump maps (skipped near snout x < 120)
+  for (let row = 1; row < 15; row++) {
+    for (let col = 6; col < 27; col++) {
+      const x = col * 18 + (row % 2) * 9;
+      const y = row * 16;
+      const edgeFade = Math.sin((row / 15) * Math.PI);
+      if (edgeFade < 0.15) continue;
+      ctxM.strokeStyle = `rgba(42, 22, 10, ${0.2 * edgeFade})`;
+      ctxM.lineWidth = 1.4;
+      ctxM.beginPath();
+      ctxM.arc(x, y, 9.5, Math.PI * 0.62, Math.PI * 1.38);
+      ctxM.stroke();
+
+      ctxB.strokeStyle = `rgba(210, 210, 210, ${0.38 * edgeFade})`;
+      ctxB.lineWidth = 1.8;
+      ctxB.beginPath();
+      ctxB.arc(x, y, 9.2, Math.PI * 0.66, Math.PI * 1.34);
+      ctxB.stroke();
+    }
+  }
+
+  // Soft curved gill operculum shadow crease
+  ctxM.strokeStyle = 'rgba(26, 13, 6, 0.62)';
+  ctxM.lineWidth = 6;
+  ctxM.lineCap = 'round';
+  ctxM.beginPath();
+  ctxM.arc(105, 128, 48, -Math.PI * 0.34, Math.PI * 0.34);
+  ctxM.stroke();
+
+  ctxB.strokeStyle = 'rgba(24, 24, 24, 0.72)';
+  ctxB.lineWidth = 8;
+  ctxB.beginPath();
+  ctxB.arc(105, 128, 48, -Math.PI * 0.34, Math.PI * 0.34);
+  ctxB.stroke();
+
+  // Organic feathered diagonal scored cuts (sayatan bumbu) revealing flaky cooked flesh
+  const slashXs = [178, 242, 306, 368];
+  for (const sx of slashXs) {
+    // Caramelized dark roasted outer rim around each slash
+    ctxM.strokeStyle = 'rgba(34, 16, 7, 0.65)';
+    ctxM.lineWidth = 18;
+    ctxM.lineCap = 'round';
+    ctxM.beginPath();
+    ctxM.moveTo(sx - 18, 62);
+    ctxM.quadraticCurveTo(sx + 8, 128, sx - 12, 194);
+    ctxM.stroke();
+
+    // Soft pale golden-cream cooked fish meat inside the scored cut
+    ctxM.strokeStyle = 'rgba(232, 196, 146, 0.9)';
+    ctxM.lineWidth = 8;
+    ctxM.beginPath();
+    ctxM.moveTo(sx - 15, 68);
+    ctxM.quadraticCurveTo(sx + 8, 128, sx - 10, 188);
+    ctxM.stroke();
+
+    // Thin center crevice shadow
+    ctxM.strokeStyle = 'rgba(72, 36, 14, 0.62)';
+    ctxM.lineWidth = 2.6;
+    ctxM.beginPath();
+    ctxM.moveTo(sx - 14, 72);
+    ctxM.quadraticCurveTo(sx + 8, 128, sx - 9, 184);
+    ctxM.stroke();
+
+    // Matching deep bump & matte roughness inside flaky cut
+    ctxB.strokeStyle = 'rgba(18, 18, 18, 0.85)';
+    ctxB.lineWidth = 14;
+    ctxB.lineCap = 'round';
+    ctxB.beginPath();
+    ctxB.moveTo(sx - 16, 66);
+    ctxB.quadraticCurveTo(sx + 8, 128, sx - 11, 190);
+    ctxB.stroke();
+
+    ctxR.strokeStyle = 'rgba(218, 218, 218, 0.88)';
+    ctxR.lineWidth = 15;
+    ctxR.lineCap = 'round';
+    ctxR.beginPath();
+    ctxR.moveTo(sx - 16, 66);
+    ctxR.quadraticCurveTo(sx + 8, 128, sx - 11, 190);
+    ctxR.stroke();
+  }
+
+  // Soft charred blisters & faint angled wire-grate sear Kisses (zero harsh zebra stripes!)
+  for (let gx = 92; gx < 460; gx += 58) {
+    for (let seg = 0; seg < 6; seg++) {
+      const sy = 26 + seg * 38 + (rnd() - 0.5) * 14;
+      const sx = gx + (seg - 3) * 3.5;
+      const r = 10 + rnd() * 11;
+      const cg = ctxM.createRadialGradient(sx, sy, 1, sx, sy, r);
+      cg.addColorStop(0, `rgba(22, 11, 6, ${0.28 + rnd() * 0.24})`);
+      cg.addColorStop(1, 'rgba(22, 11, 6, 0)');
+      ctxM.fillStyle = cg;
+      ctxM.beginPath();
+      ctxM.ellipse(sx, sy, r * 0.55, r * 1.15, 0.22, 0, Math.PI * 2);
+      ctxM.fill();
+
+      const rg = ctxR.createRadialGradient(sx, sy, 1, sx, sy, r);
+      rg.addColorStop(0, 'rgba(230, 230, 230, 0.72)');
+      rg.addColorStop(1, 'rgba(230, 230, 230, 0)');
+      ctxR.fillStyle = rg;
+      ctxR.beginPath();
+      ctxR.arc(sx, sy, r, 0, Math.PI * 2);
+      ctxR.fill();
+    }
+  }
+
+  // Crispy flecks of crushed garlic, turmeric, and red chili paste
+  for (let i = 0; i < 95; i++) {
+    const x = 65 + rnd() * 390;
+    const y = 24 + rnd() * 208;
+    const isChili = rnd() < 0.35;
+    ctxM.fillStyle = isChili ? 'rgba(176, 40, 18, 0.62)' : 'rgba(20, 12, 6, 0.6)';
+    ctxM.beginPath();
+    ctxM.ellipse(x, y, 1.5 + rnd() * 3.2, 1.2 + rnd() * 2.2, rnd() * Math.PI, 0, Math.PI * 2);
+    ctxM.fill();
+  }
+
+  return {
+    map: makeCanvasTex(cMap, trackTex, true),
+    bump: makeCanvasTex(cBump, trackTex, false),
+    roughness: makeCanvasTex(cRough, trackTex, false),
+  };
+}
+
+function buildFishFinTex(trackTex?: <T extends THREE.Texture>(t: T) => T): THREE.CanvasTexture {
+  const [c, ctx] = makeGrillCanvas(128, 128);
+  ctx.clearRect(0, 0, 128, 128);
+  const g = ctx.createLinearGradient(0, 64, 128, 64);
+  g.addColorStop(0, 'rgba(122, 66, 28, 0.96)');
+  g.addColorStop(0.55, 'rgba(72, 36, 16, 0.9)');
+  g.addColorStop(1, 'rgba(26, 14, 8, 0.78)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  // Crisp radial fin rays
+  for (let i = -8; i <= 8; i++) {
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(196, 134, 72, 0.55)' : 'rgba(24, 12, 6, 0.65)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(0, 64 + i * 2.4);
+    ctx.lineTo(128, 64 + i * 7.8);
+    ctx.stroke();
+  }
+  return makeCanvasTex(c, trackTex, true);
+}
+
+function buildOrganicFlameTex(trackTex?: <T extends THREE.Texture>(t: T) => T): THREE.CanvasTexture {
+  const [c, ctx] = makeGrillCanvas(128, 192);
+  ctx.clearRect(0, 0, 128, 192);
+  // Outer soft orange-red ember halo
+  const outer = ctx.createRadialGradient(64, 126, 8, 64, 112, 66);
+  outer.addColorStop(0.0, 'rgba(255, 168, 42, 0.92)');
+  outer.addColorStop(0.45, 'rgba(255, 82, 12, 0.58)');
+  outer.addColorStop(1.0, 'rgba(255, 34, 0, 0.0)');
+  ctx.fillStyle = outer;
+  ctx.beginPath();
+  ctx.moveTo(64, 14);
+  ctx.bezierCurveTo(106, 72, 118, 152, 64, 180);
+  ctx.bezierCurveTo(10, 152, 22, 72, 64, 14);
+  ctx.fill();
+
+  // Warm golden-white hot inner flame core
+  const inner = ctx.createRadialGradient(64, 142, 3, 64, 132, 32);
+  inner.addColorStop(0.0, 'rgba(255, 250, 212, 0.95)');
+  inner.addColorStop(0.5, 'rgba(255, 206, 74, 0.72)');
+  inner.addColorStop(1.0, 'rgba(255, 120, 18, 0.0)');
+  ctx.fillStyle = inner;
+  ctx.beginPath();
+  ctx.moveTo(64, 62);
+  ctx.bezierCurveTo(88, 102, 92, 154, 64, 174);
+  ctx.bezierCurveTo(36, 154, 40, 102, 64, 62);
+  ctx.fill();
   return makeCanvasTex(c, trackTex, true);
 }
 
@@ -1094,79 +1254,153 @@ function buildThickSmokeSpriteTex(trackTex?: <T extends THREE.Texture>(t: T) => 
   return makeCanvasTex(c, trackTex, true);
 }
 
-/** Builds a sculpted thick whole grilled Indonesian fish (ikan nila/gurami) */
+/** Builds a smooth organic lofted whole grilled Indonesian tilapia (ikan nila bakar) */
 function createWholeFishMesh(
   fishMat: THREE.Material,
   finMat: THREE.Material,
   eyeMat: THREE.Material,
+  irisMat: THREE.Material,
   scale: number,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
 ): THREE.Group {
   const g = new THREE.Group();
-  const bodyShape = new THREE.Shape();
-  bodyShape.moveTo(-0.21, 0.005); // Snout
-  bodyShape.quadraticCurveTo(-0.14, 0.072, -0.02, 0.086); // Upper dorsal curve
-  bodyShape.quadraticCurveTo(0.09, 0.082, 0.165, 0.022); // Back tapering to tail
-  bodyShape.lineTo(0.165, -0.018); // Tail base
-  bodyShape.quadraticCurveTo(0.08, -0.072, -0.03, -0.078); // Rounded belly
-  bodyShape.quadraticCurveTo(-0.14, -0.068, -0.21, 0.005); // Jaw
-  bodyShape.closePath();
+  const uSegs = 28; // snout (u=0) -> tail root (u=1)
+  const vSegs = 22; // around plump cross section
+  const length = 0.375;
 
-  const bodyGeo = trackGeo(
-    new THREE.ExtrudeGeometry(bodyShape, {
-      depth: 0.034,
-      bevelEnabled: true,
-      bevelThickness: 0.016,
-      bevelSize: 0.01,
-      bevelSegments: 3,
-      curveSegments: 16,
-    }),
-  );
-  bodyGeo.translate(0, 0, -0.017);
-  // Normalize UVs onto [0,1] across body length/height so fish skin texture aligns realistically
-  const pos = bodyGeo.attributes.position as THREE.BufferAttribute;
-  const uv = bodyGeo.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, (pos.getX(i) + 0.22) / 0.4, (pos.getY(i) + 0.09) / 0.185);
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let iu = 0; iu <= uSegs; iu++) {
+    const u = iu / uSegs;
+    const x = -0.205 + u * length;
+    // Lateral silhouette (tilapia/nila has deep curved dorsal arch & plump rounded belly)
+    const env = Math.sin(Math.pow(u, 0.72) * Math.PI);
+    const peduncle = u > 0.72 ? (u - 0.72) / 0.28 : 0;
+    const dorsalHalf = 0.088 * env * (1 - peduncle * 0.42) + 0.015 * peduncle;
+    const bellyHalf = 0.074 * Math.sin(Math.pow(u, 0.84) * Math.PI) * (1 - peduncle * 0.35) + 0.013 * peduncle;
+    // Smooth organic body thickness (plump shoulder tapering cleanly to sharp snout & tail root)
+    const thicknessEnv = Math.sin(Math.pow(u, 0.62) * Math.PI);
+    const halfThick = 0.032 * thicknessEnv * (1 - peduncle * 0.55) + 0.004 * (1 - env);
+    // Gentle cooked droop curve along body length so fish settles organically on grill bars
+    const droopY = Math.sin(u * Math.PI) * 0.006;
+
+    for (let iv = 0; iv <= vSegs; iv++) {
+      const v = iv / vSegs;
+      const theta = v * Math.PI * 2;
+      const sinT = Math.sin(theta);
+      const cosT = Math.cos(theta);
+      // z axis runs belly (-1) to dorsal back (+1)
+      const zRadius = sinT >= 0 ? dorsalHalf : bellyHalf;
+      let z = -sinT * zRadius; // negative z = dorsal back facing away/upward slightly
+      // y axis is plump grilled height resting flat on side
+      let y = cosT * halfThick + droopY;
+
+      // Subtle sculpted gill operculum ridge indentation
+      const gillDist = Math.abs(u - (0.24 - Math.abs(sinT) * 0.03));
+      if (gillDist < 0.024 && Math.abs(cosT) > 0.25) {
+        y *= 0.92 + (gillDist / 0.024) * 0.08;
+      }
+
+      // Subtle 3D recessed diagonal grill slash grooves on flanks
+      if (u > 0.32 && u < 0.8 && Math.abs(sinT) < 0.72 && Math.abs(cosT) > 0.35) {
+        const sCoord = (u - 0.35 + sinT * 0.075) / 0.125;
+        const frac = sCoord - Math.floor(sCoord);
+        if (sCoord >= -0.05 && sCoord <= 3.15 && Math.abs(frac - 0.5) < 0.14) {
+          y *= 0.91;
+        }
+      }
+
+      positions.push(x, y, z);
+      // Map UV cleanly from side-to-side (v folded symmetrically so both top & bottom flanks show full fish glaze!)
+      const sideV = 0.5 - sinT * 0.48;
+      uvs.push(u, sideV);
+    }
   }
-  uv.needsUpdate = true;
+
+  for (let iu = 0; iu < uSegs; iu++) {
+    for (let iv = 0; iv < vSegs; iv++) {
+      const a = iu * (vSegs + 1) + iv;
+      const b = (iu + 1) * (vSegs + 1) + iv;
+      const c = (iu + 1) * (vSegs + 1) + (iv + 1);
+      const d = iu * (vSegs + 1) + (iv + 1);
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const bodyGeo = new THREE.BufferGeometry();
+  bodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  bodyGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  bodyGeo.setIndex(indices);
+  bodyGeo.computeVertexNormals();
+  trackGeo(bodyGeo);
 
   const body = new THREE.Mesh(bodyGeo, fishMat);
-  body.rotation.x = -Math.PI * 0.5;
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
 
-  // Fan-shaped crispy tail fin (ekor)
-  const tailShape = new THREE.Shape();
-  tailShape.moveTo(0.155, 0.02);
-  tailShape.lineTo(0.245, 0.064);
-  tailShape.quadraticCurveTo(0.222, 0.0, 0.245, -0.062);
-  tailShape.lineTo(0.155, -0.018);
-  tailShape.closePath();
-  const tailGeo = trackGeo(new THREE.ExtrudeGeometry(tailShape, { depth: 0.005, bevelEnabled: false }));
+  // Curved fan-shaped crispy tail fin (ekor) with ribbed texture & subtle curl
+  const tailGeo = trackGeo(new THREE.PlaneGeometry(0.095, 0.125, 6, 8));
+  const tPos = tailGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < tPos.count; i++) {
+    const lx = tPos.getX(i) + 0.0475; // 0 -> 0.095
+    const t = lx / 0.095;
+    const ly = tPos.getY(i);
+    const pinch = 0.24 + t * 0.92;
+    const notch = 1 - Math.exp(-Math.pow(ly / 0.028, 2)) * 0.14 * t;
+    const curlY = Math.sin(t * Math.PI) * 0.008 + Math.cos(ly * 32) * 0.0025 * t;
+    tPos.setXYZ(i, 0.162 + lx * notch, curlY, ly * pinch);
+  }
+  tailGeo.computeVertexNormals();
   const tail = new THREE.Mesh(tailGeo, finMat);
-  tail.rotation.x = -Math.PI * 0.5;
-  tail.position.y = 0.002;
   tail.castShadow = true;
   g.add(tail);
 
-  // Dorsal spine fin ridge
-  const dorsalShape = new THREE.Shape();
-  dorsalShape.moveTo(-0.08, 0.082);
-  dorsalShape.lineTo(0.08, 0.072);
-  dorsalShape.lineTo(0.06, 0.112);
-  dorsalShape.lineTo(-0.065, 0.11);
-  dorsalShape.closePath();
-  const dorsalGeo = trackGeo(new THREE.ExtrudeGeometry(dorsalShape, { depth: 0.004, bevelEnabled: false }));
+  // Gently arched spiny dorsal fin tucked softly along back ridge
+  const dorsalGeo = trackGeo(new THREE.PlaneGeometry(0.21, 0.044, 10, 3));
+  const dPos = dorsalGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < dPos.count; i++) {
+    const lx = dPos.getX(i); // -0.105 .. +0.105
+    const u = (lx + 0.105) / 0.21;
+    const ly = dPos.getY(i) + 0.022; // 0 (root) .. 0.044 (tip)
+    const finH = Math.sin(Math.pow(u, 0.85) * Math.PI) * 0.036 + 0.008;
+    const tipRatio = ly / 0.044;
+    const archBack = -0.072 * Math.sin(Math.pow(0.25 + u * 0.56, 0.72) * Math.PI);
+    dPos.setXYZ(
+      i,
+      -0.01 + lx + tipRatio * 0.018,
+      0.004 + tipRatio * 0.006,
+      archBack - tipRatio * finH,
+    );
+  }
+  dorsalGeo.computeVertexNormals();
   const dorsal = new THREE.Mesh(dorsalGeo, finMat);
-  dorsal.rotation.x = -Math.PI * 0.5;
-  dorsal.position.y = 0.002;
   g.add(dorsal);
 
-  // Shiny dark eye facing up on grilled top side
-  const eye = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.011, 10, 8)), eyeMat);
-  eye.position.set(-0.145, 0.032, -0.018);
+  // Delicate curled pectoral fin resting on upper flank behind gill cover
+  const pecGeo = trackGeo(new THREE.PlaneGeometry(0.058, 0.034, 4, 3));
+  const pPos = pecGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pPos.count; i++) {
+    const lx = pPos.getX(i) + 0.029;
+    const t = lx / 0.058;
+    const ly = pPos.getY(i) * (0.35 + t * 0.75);
+    pPos.setXYZ(i, -0.095 + lx, 0.026 + Math.sin(t * Math.PI) * 0.005, 0.018 + ly * 0.9 + t * 0.012);
+  }
+  pecGeo.computeVertexNormals();
+  const pec = new THREE.Mesh(pecGeo, finMat);
+  g.add(pec);
+
+  // Recessed glossy eye socket with cooked pearly-amber sclera ring & dark pupil
+  const iris = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0115, 12, 10)), irisMat);
+  iris.scale.set(1.0, 0.58, 1.0);
+  iris.position.set(-0.148, 0.016, -0.016);
+  g.add(iris);
+
+  const eye = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.0072, 10, 8)), eyeMat);
+  eye.scale.set(1.0, 0.65, 1.0);
+  eye.position.set(-0.148, 0.021, -0.016);
   g.add(eye);
 
   g.scale.setScalar(scale);
@@ -1240,6 +1474,8 @@ export function buildIkanJagungBakar(
   const brickTex = buildSootBrickTex(trackTex);
   const emberTex = buildEmberBedTex(trackTex);
   const fishTex = buildGrilledFishTex(trackTex);
+  const fishFinTex = buildFishFinTex(trackTex);
+  const flameTex = buildOrganicFlameTex(trackTex);
   const cornTex = buildRoastedCornTex(trackTex);
   const bambooFanTex = buildWovenBambooTex(trackTex);
   const smokeTex = buildThickSmokeSpriteTex(trackTex);
@@ -1297,26 +1533,38 @@ export function buildIkanJagungBakar(
   );
   const matFish = trackMat(
     new THREE.MeshPhysicalMaterial({
-      map: fishTex,
-      roughness: 0.34,
+      map: fishTex.map,
+      bumpMap: fishTex.bump,
+      bumpScale: 0.0085,
+      roughnessMap: fishTex.roughness,
+      roughness: 1.0,
       metalness: 0.0,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.24,
-      envMapIntensity: 0.36,
+      clearcoat: 0.48,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 0.42,
     }),
   );
   const matFishFin = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x3b2312,
-      roughness: 0.72,
+      map: fishFinTex,
+      roughness: 0.68,
+      transparent: true,
+      alphaTest: 0.08,
       side: THREE.DoubleSide,
+    }),
+  );
+  const matIris = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xc2aa82,
+      roughness: 0.28,
+      metalness: 0.0,
     }),
   );
   const matEye = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x111111,
-      roughness: 0.14,
-      metalness: 0.1,
+      color: 0x101010,
+      roughness: 0.12,
+      metalness: 0.12,
     }),
   );
   const matCorn = trackMat(
@@ -1457,14 +1705,41 @@ export function buildIkanJagungBakar(
     addMesh(root, wireGeo, matGrate, i * 0.068, topY - 0.002, 0);
   }
 
+  // --- 4b. Soft Organic Flickering Flame Tongues Rising Among Coals ---
+  const flamePlanes: Array<{ sprite: THREE.Sprite; mat: THREE.SpriteMaterial; bx: number; bz: number; baseSc: number; phase: number }> = [];
+  const flameCoords: Array<[number, number, number]> = [
+    [-0.18, 0.02, 0.12],
+    [-0.04, -0.03, 0.135],
+    [0.09, 0.04, 0.115],
+    [0.21, -0.02, 0.125],
+    [-0.11, -0.06, 0.1],
+    [0.16, 0.05, 0.105],
+  ];
+  flameCoords.forEach(([fx, fz, sc], fi) => {
+    const fMat = trackMat(
+      new THREE.SpriteMaterial({
+        map: flameTex,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    const sp = new THREE.Sprite(fMat);
+    sp.position.set(fx, 0.145, fz);
+    sp.scale.set(sc * 0.85, sc * 1.35, 1);
+    root.add(sp);
+    flamePlanes.push({ sprite: sp, mat: fMat, bx: fx, bz: fz, baseSc: sc, phase: fi * 1.37 });
+  });
+
   // --- 5. Two Whole Grilled Fish (Ikan Bakar) on Left Half of Grate ---
-  const fish1 = createWholeFishMesh(matFish, matFishFin, matEye, 1.0, trackGeo);
-  fish1.position.set(-0.19, topY + 0.025, -0.045);
+  const fish1 = createWholeFishMesh(matFish, matFishFin, matEye, matIris, 1.0, trackGeo);
+  fish1.position.set(-0.19, topY + 0.028, -0.045);
   fish1.rotation.y = 0.22;
   root.add(fish1);
 
-  const fish2 = createWholeFishMesh(matFish, matFishFin, matEye, 0.84, trackGeo);
-  fish2.position.set(-0.17, topY + 0.022, 0.095);
+  const fish2 = createWholeFishMesh(matFish, matFishFin, matEye, matIris, 0.84, trackGeo);
+  fish2.position.set(-0.17, topY + 0.024, 0.095);
   fish2.rotation.y = -0.18;
   root.add(fish2);
 
@@ -1617,6 +1892,17 @@ export function buildIkanJagungBakar(
     matEmberBed.emissiveIntensity = 1.65 * flicker;
     matHotLump.emissiveIntensity = 1.45 * flicker;
     fireLight.intensity = 1.95 * flicker;
+
+    // Gentle organic flickering flame tongues licking up beneath the grill grate
+    for (let i = 0; i < flamePlanes.length; i++) {
+      const f = flamePlanes[i];
+      const wave = 0.78 + 0.26 * Math.sin(elapsed * 8.4 + f.phase) + 0.14 * Math.sin(elapsed * 15.1 + f.phase * 2);
+      const leanX = windX * 0.025 * (0.6 + windGust);
+      const leanZ = windZ * 0.025 * (0.6 + windGust);
+      f.sprite.position.set(f.bx + leanX, 0.14 + wave * 0.028, f.bz + leanZ);
+      f.sprite.scale.set(f.baseSc * (0.78 + 0.16 * wave), f.baseSc * 1.32 * wave, 1);
+      f.mat.opacity = Math.min(0.92, 0.56 * wave + windGust * 0.16);
+    }
 
     // Multi-layered billowing smoke spreading wide in the wind ("asap ke mana-mana")
     const wx = windX * (0.45 + windGust * 0.85);
