@@ -3,18 +3,27 @@
 Saat bekerja di repositori ini, **patuhi semua aturan di bawah ini tanpa kecuali**.
 
 ## 0. Mulai di Sini — Alur Wajib 1-2-3 Membuat Video / Screenshot
-Jangan pernah mengarang scene Three.js baru atau membuat file HTML mandiri dari nol. Ikuti 3 langkah ini:
+**Catatan penting sebelum mulai:**
+- Judul lama `"Karakter Voxel 3D"` di `metadata.json` hanyalah **nama historis** — **bukan** izin membuat karakter kotak atau scene Minecraft/Roblox. Aset asli repo adalah karakter & dunia **Studio Desa 3D** yang halus.
+- Folder `src/scene/export/` hanya untuk fitur tombol Unduh di UI aplikasi, **bukan** cara membuat video.
+- **DILARANG** membuat file `.html`/`.js`/`.mjs` baru yang merakit `new THREE.Scene` atau `new THREE.BoxGeometry`.
+
+Ikuti 3 langkah ini:
 
 1. **Build & jalankan preview statis** (jangan pakai `npm run dev` untuk capture karena puluhan request ESM bisa memicu `Rate exceeded.` atau timeout):
    ```bash
    npm run build
    npx vite preview --port 4173 --host 127.0.0.1
    ```
-2. **Gunakan app asli + `scripts/capture-reels.mjs`** dengan URL `http://127.0.0.1:4173/?clean=1&hq=1`.
+2. **Edit hanya `STORYBOARD.shots` di `scripts/capture-reels.mjs`**, lalu jalankan ke URL `http://127.0.0.1:4173/?clean=1&hq=1`.
    - Query `hq=1` memaksa `antialias`, `shadowMap`, dan `colorGrading` penuh tetap aktif meskipun berjalan di CPU/software GL (`SwiftShader`/`llvmpipe`).
    - Buka `WORLD_MAP.md` terlebih dahulu untuk koordinat akurat, daftar enum valid, dan signature lengkap `window.__studioCapture`.
    - Untuk mengatur posisi karakter/kendaraan gunakan `setExploreTransform(x, z, yawRad?, y?)`; untuk pintu rumah gunakan `setDoorOpen(doorId, open)` lalu `stepFrame` ~30 frame agar animasi selesai.
 3. **Cek keyframe PNG dulu, baru encode MP4** (`--keyframes-only` lalu render penuh ke `MP4` `libx264`, `CRF 16–18`, `yuv420p`, `bt709`).
+
+### Tes Gagal Otomatis (Batalkan & Ulangi Jika Terjadi)
+- Skrip buatanmu berisi `new THREE.Scene`, `new THREE.BoxGeometry`, atau scene Three.js mandiri -> **SALAH**, pakai `scripts/capture-reels.mjs`.
+- Keyframe terlihat kotak/pixel ala Minecraft, tanah hijau kotak-kotak, atau ikan/bambu balok -> **SALAH**, kamu tidak menangkap aplikasi Studio Desa asli.
 
 ### Dilarang Fallback Mandiri — Jika Gagal X, Lakukan Y
 | Kendala | Yang Wajib Dilakukan |
