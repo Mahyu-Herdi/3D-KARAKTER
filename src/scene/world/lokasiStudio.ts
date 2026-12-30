@@ -19,7 +19,6 @@ import { buildDiverseFauna, buildMixedFlora } from './lokasiFloraFauna';
 import { buildKebunTanaman } from './kebunTanaman';
 import { buildRumahBesar } from './rumahBesar';
 import { buildRiverFishSystem } from './riverFish';
-import { createTaniMaterials } from '../props/tani/taniMaterials';
 import { buildIkanJagungBakar } from '../props/tani/taniPropsPart2';
 import {
   MAIN_RIVER_ANCHORS,
@@ -2001,8 +2000,12 @@ export function buildUnifiedLokasiStudio(
   const kebunTanaman = buildKebunTanaman(root, m, trackGeo, trackMat, trackTex);
 
   // Live kampung Ikan & Jagung Bakar station on open front-left yard of Rumah Desa Besar
-  const grillMats = createTaniMaterials(maxAniso);
-  const grillStation = buildIkanJagungBakar(grillMats, trackGeo, trackMat, trackTex);
+  const grillStation = buildIkanJagungBakar(
+    { woodDark: m.woodDark, bambooPole: m.bambooPole },
+    trackGeo,
+    trackMat,
+    trackTex,
+  );
   grillStation.root.position.set(12.0, 0.0, 5.05);
   grillStation.root.rotation.y = 0.42;
   grillStation.root.scale.setScalar(1.08);
@@ -2248,6 +2251,7 @@ export function buildUnifiedLokasiStudio(
     root,
     fishSystem,
     updateCulling: (camera: THREE.Camera) => {
+      if (!camera.projectionMatrix.elements[0] || !Number.isFinite(camera.matrixWorldInverse.elements[0])) return;
       camera.getWorldPosition(cullCamPos);
       cullProjScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       cullFrustum.setFromProjectionMatrix(cullProjScreen);
@@ -2389,7 +2393,6 @@ export function buildUnifiedLokasiStudio(
       clearDynamicStudioColliders();
       diverseFauna.dispose?.();
       fishSystem.dispose();
-      grillMats.dispose();
     },
   };
 }

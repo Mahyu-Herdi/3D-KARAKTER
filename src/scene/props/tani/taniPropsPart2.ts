@@ -1463,7 +1463,7 @@ function createRoastedCornCob(
 }
 
 export function buildIkanJagungBakar(
-  m: TaniMaterialSet,
+  m: Pick<TaniMaterialSet, 'woodDark' | 'bambooPole'>,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   trackMat: <T extends THREE.Material>(mat: T) => T,
   trackTex?: <T extends THREE.Texture>(t: T) => T,
@@ -1892,17 +1892,6 @@ export function buildIkanJagungBakar(
     matEmberBed.emissiveIntensity = 1.65 * flicker;
     matHotLump.emissiveIntensity = 1.45 * flicker;
     fireLight.intensity = 1.95 * flicker;
-
-    // Gentle organic flickering flame tongues licking up beneath the grill grate
-    for (let i = 0; i < flamePlanes.length; i++) {
-      const f = flamePlanes[i];
-      const wave = 0.78 + 0.26 * Math.sin(elapsed * 8.4 + f.phase) + 0.14 * Math.sin(elapsed * 15.1 + f.phase * 2);
-      const leanX = windX * 0.025 * (0.6 + windGust);
-      const leanZ = windZ * 0.025 * (0.6 + windGust);
-      f.sprite.position.set(f.bx + leanX, 0.14 + wave * 0.028, f.bz + leanZ);
-      f.sprite.scale.set(f.baseSc * (0.78 + 0.16 * wave), f.baseSc * 1.32 * wave, 1);
-      f.mat.opacity = Math.min(0.92, 0.56 * wave + windGust * 0.16);
-    }
 
     // Gentle organic flickering flame tongues licking up beneath the grill grate
     for (let i = 0; i < flamePlanes.length; i++) {
