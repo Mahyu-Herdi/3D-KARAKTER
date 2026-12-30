@@ -1107,9 +1107,10 @@ export function buildUnifiedLokasiStudio(
     });
     imRiverRocks.castShadow = true;
     imRiverRocks.receiveShadow = true;
-    imRiverRocks.frustumCulled = false;
     imRiverRocks.instanceMatrix.needsUpdate = true;
     imRiverRocks.computeBoundingSphere();
+    if (imRiverRocks.boundingSphere) imRiverRocks.boundingSphere.radius += 2.2;
+    imRiverRocks.frustumCulled = true;
     root.add(imRiverRocks);
 
     const solidRocks: CircleCollider[] = [];
@@ -1773,7 +1774,7 @@ export function buildUnifiedLokasiStudio(
   const imPanicles = new THREE.InstancedMesh(panClusterGeo, m.ricePanicleGold, goldField.coords.length);
   imPanicles.castShadow = false;
   imPanicles.receiveShadow = true;
-  imPanicles.frustumCulled = false;
+  imPanicles.frustumCulled = true;
   const _pDummy = new THREE.Object3D();
   const _pColor = new THREE.Color();
   goldField.coords.forEach(([px, py, pz, ry, sc], idx) => {
@@ -1788,6 +1789,7 @@ export function buildUnifiedLokasiStudio(
   imPanicles.instanceMatrix.needsUpdate = true;
   if (imPanicles.instanceColor) imPanicles.instanceColor.needsUpdate = true;
   imPanicles.computeBoundingSphere();
+  if (imPanicles.boundingSphere) imPanicles.boundingSphere.radius += 2.5;
   root.add(imPanicles);
 
   // Soft grass tufts lining the main pematang footpath edges
@@ -1965,10 +1967,11 @@ export function buildUnifiedLokasiStudio(
   [instTrunk, instTier1, instTier2, instTier3].forEach((im) => {
     im.castShadow = false;
     im.receiveShadow = true;
-    im.frustumCulled = false;
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere();
+    if (im.boundingSphere) im.boundingSphere.radius += 4.5;
+    im.frustumCulled = true;
     root.add(im);
   });
   registerCircleColliders(cemaraPlacements.map(([x, z, sc]) => ({ x, z, r: 0.24 * sc })));
@@ -2202,9 +2205,75 @@ export function buildUnifiedLokasiStudio(
   // Live 3D river, waterfall plunge pool & Telaga fish schools (catchable!)
   const fishSystem = buildRiverFishSystem(root);
 
+  // Zero-GC camera frustum + distance culling ("streaming per zona" like a game)
+  const cullProjScreen = new THREE.Matrix4();
+  const cullFrustum = new THREE.Frustum();
+  const cullCamPos = new THREE.Vector3();
+  const cullSphere = new THREE.Sphere();
+  const centerKebun = new THREE.Vector3(48.0, 1.5, -15.0);
+  const centerGrill = new THREE.Vector3(12.0, 1.2, 5.05);
+  const centerSaung = new THREE.Vector3(-8.4, 2.2, -1.2);
+  const centerRumah = new THREE.Vector3(17.8, 3.0, -2.5);
+  const centerWaterfall = new THREE.Vector3(12.0, 8.0, -82.0);
+  const centerFireflies = new THREE.Vector3(0.0, 2.0, -8.0);
+  const centerMotes = new THREE.Vector3(0.0, 2.2, -20.0);
+  const centerDucks = new THREE.Vector3(6.0, 0.0, -2.0);
+  const centerFish = new THREE.Vector3(-6.0, 0.0, -22.0);
+
+  let kebunActive = true;
+  let grillActive = true;
+  let saungActive = true;
+  let rumahActive = true;
+  let wfActive = true;
+  let firefliesActive = true;
+  let motesActive = true;
+  let ducksActive = true;
+  let fishActive = true;
+
+  const isZoneVisible = (
+    center: THREE.Vector3,
+    radius: number,
+    maxDist: number,
+    shadowKeepMargin = 12.0,
+  ): boolean => {
+    const distSq = cullCamPos.distanceToSquared(center);
+    if (distSq > maxDist * maxDist) return false;
+    // Keep very close zones active so shadows/edges directly behind camera never pop
+    if (distSq <= (radius + shadowKeepMargin) * (radius + shadowKeepMargin)) return true;
+    cullSphere.set(center, radius);
+    return cullFrustum.intersectsSphere(cullSphere);
+  };
+
   return {
     root,
     fishSystem,
+    updateCulling: (camera: THREE.Camera) => {
+      camera.getWorldPosition(cullCamPos);
+      cullProjScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      cullFrustum.setFromProjectionMatrix(cullProjScreen);
+
+      kebunActive = isZoneVisible(centerKebun, 30.0, 175.0, 16.0);
+      kebunTanaman.root.visible = kebunActive;
+
+      grillActive = isZoneVisible(centerGrill, 5.5, 98.0, 10.0);
+      grillStation.root.visible = grillActive;
+
+      saungActive = isZoneVisible(centerSaung, 9.5, 155.0, 14.0);
+      saungZone.visible = saungActive;
+
+      rumahActive = isZoneVisible(centerRumah, 16.0, 185.0, 18.0);
+      rumahBesar.group.visible = rumahActive;
+
+      wfActive = isZoneVisible(centerWaterfall, 38.0, 260.0, 24.0);
+      wfGroup.visible = wfActive;
+
+      firefliesActive = fireflyMat.opacity > 0.01 && isZoneVisible(centerFireflies, 48.0, 125.0, 16.0);
+      fireflyPoints.visible = firefliesActive;
+
+      motesActive = isZoneVisible(centerMotes, 30.0, 115.0, 12.0);
+      ducksActive = cullCamPos.distanceToSquared(centerDucks) <= 98.0 * 98.0;
+      fishActive = cullCamPos.distanceToSquared(centerFish) <= 105.0 * 105.0;
+    },
     setRoofOpen: (open) => {
       rumahBesar.setRoofOpen(open);
     },
@@ -2253,27 +2322,35 @@ export function buildUnifiedLokasiStudio(
         c.canopy.rotation.z = -wind.dirX * 0.024 * lean;
         c.canopy.rotation.x = wind.dirZ * 0.022 * lean;
       });
-      const lanternSwing = (0.22 + Math.sin(elapsed * 1.75) * 0.78) * gustAmp;
-      saungLantern.rotation.z = -wind.dirX * 0.072 * lanternSwing;
-      saungLantern.rotation.x = wind.dirZ * 0.064 * lanternSwing;
-      rumahBesar.animate(dt, elapsed);
-      motes.forEach((mt) => {
-        mt.sprite.position.x = mt.bx + Math.sin(elapsed * mt.speed + mt.phase) * 0.75 + wind.dirX * wind.gust * 0.25;
-        mt.sprite.position.y = mt.by + Math.cos(elapsed * mt.speed * 0.8 + mt.phase) * 0.35;
-      });
+      if (saungActive) {
+        const lanternSwing = (0.22 + Math.sin(elapsed * 1.75) * 0.78) * gustAmp;
+        saungLantern.rotation.z = -wind.dirX * 0.072 * lanternSwing;
+        saungLantern.rotation.x = wind.dirZ * 0.064 * lanternSwing;
+      }
+      if (rumahActive) {
+        rumahBesar.animate(dt, elapsed);
+      }
+      if (motesActive) {
+        motes.forEach((mt) => {
+          mt.sprite.position.x = mt.bx + Math.sin(elapsed * mt.speed + mt.phase) * 0.75 + wind.dirX * wind.gust * 0.25;
+          mt.sprite.position.y = mt.by + Math.cos(elapsed * mt.speed * 0.8 + mt.phase) * 0.35;
+        });
+      }
       // Drift volumetric ground mist gently along global wind direction
       mistLayers.forEach((ml) => {
         const driftWave = Math.sin(elapsed * 0.11 + ml.phase) * 0.55 + 0.45 * wind.wave;
         ml.mesh.position.x = ml.bx + wind.dirX * ml.drift * (0.4 + driftWave * 0.8) + Math.sin(elapsed * 0.07 + ml.phase) * 0.45;
         ml.mesh.position.z = ml.bz + wind.dirZ * ml.drift * (0.4 + driftWave * 0.8) + Math.cos(elapsed * 0.06 + ml.phase) * 0.35;
       });
-      wfSpraySprites.forEach((ws) => {
-        ws.sp.position.x = ws.bx + Math.sin(elapsed * 0.55 + ws.ph) * 0.65;
-        ws.sp.position.y = ws.by + Math.sin(elapsed * 0.85 + ws.ph) * 0.25;
-        ws.sp.position.z = ws.bz + Math.cos(elapsed * 0.45 + ws.ph) * 0.45;
-      });
-      // Animate fireflies only when visible (Sore / Malam)
-      if (fireflyMat.opacity > 0.01) {
+      if (wfActive) {
+        wfSpraySprites.forEach((ws) => {
+          ws.sp.position.x = ws.bx + Math.sin(elapsed * 0.55 + ws.ph) * 0.65;
+          ws.sp.position.y = ws.by + Math.sin(elapsed * 0.85 + ws.ph) * 0.25;
+          ws.sp.position.z = ws.bz + Math.cos(elapsed * 0.45 + ws.ph) * 0.45;
+        });
+      }
+      // Animate fireflies only when visible (Sore / Malam & inside frustum)
+      if (firefliesActive && fireflyMat.opacity > 0.01) {
         const attr = fireflyGeo.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < fireflyCount; i++) {
           const ph = fireflyPhase[i];
@@ -2291,12 +2368,18 @@ export function buildUnifiedLokasiStudio(
       }
       mixedFlora.update(dt, elapsed);
       diverseFauna.update(dt, elapsed);
-      kebunTanaman.animate(dt, elapsed);
-      grillStation.animateWithWind(dt, elapsed, wind.dirX, wind.dirZ, wind.gust);
+      if (kebunActive) {
+        kebunTanaman.animate(dt, elapsed);
+      }
+      if (grillActive) {
+        grillStation.animateWithWind(dt, elapsed, wind.dirX, wind.dirZ, wind.gust);
+      }
       birds.update(dt, elapsed);
-      ducks.update(dt, elapsed);
-      // Fish system also accepts active baitPos when called directly by characterScene, and updates baseline swimming here when idle
-      if (!root.userData.fishUpdatedExternally) {
+      if (ducksActive) {
+        ducks.update(dt, elapsed);
+      }
+      // Fish system also accepts active baitPos when called directly by characterScene, and updates baseline swimming here when idle & near
+      if (!root.userData.fishUpdatedExternally && fishActive) {
         fishSystem.update(dt, elapsed, null);
       }
       root.userData.fishUpdatedExternally = false;

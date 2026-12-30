@@ -10,6 +10,7 @@ export interface LokasiRig {
   setRoofOpen: (open: boolean) => void;
   setDoorOpen: (doorId: DoorId, open: boolean) => void;
   setAtmosphere: (wSiang: number, wSore: number, wMalam: number) => void;
+  updateCulling?: (camera: THREE.Camera) => void;
   fishSystem?: RiverFishSystem;
 }
 
@@ -65,6 +66,9 @@ export function buildLokasiGroup(
     },
     setAtmosphere: (wSiang: number, wSore: number, wMalam: number) => {
       built.setAtmosphere?.(wSiang, wSore, wMalam);
+    },
+    updateCulling: (camera: THREE.Camera) => {
+      built.updateCulling?.(camera);
     },
   };
 

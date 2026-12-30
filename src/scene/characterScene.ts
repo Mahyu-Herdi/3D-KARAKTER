@@ -7840,6 +7840,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
     }
 
+    if (lokasiGroup.studio.root.visible) {
+      camera.updateMatrixWorld();
+      lokasiGroup.studio.updateCulling?.(camera);
+    }
+
     colorGrading.render();
 
     if (scheduleNext && !capturePaused) {

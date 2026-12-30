@@ -59,13 +59,19 @@ function isTallTreeAllowed(x: number, z: number): boolean {
   return true;
 }
 
-function finalizeInstanced(im: THREE.InstancedMesh, parent: THREE.Object3D, castShadow = false) {
+function finalizeInstanced(
+  im: THREE.InstancedMesh,
+  parent: THREE.Object3D,
+  castShadow = false,
+  enableFrustumCull = true,
+) {
   im.castShadow = castShadow;
   im.receiveShadow = true;
-  im.frustumCulled = false;
   im.instanceMatrix.needsUpdate = true;
   if (im.instanceColor) im.instanceColor.needsUpdate = true;
   im.computeBoundingSphere();
+  if (im.boundingSphere) im.boundingSphere.radius += enableFrustumCull ? 4.0 : 0;
+  im.frustumCulled = enableFrustumCull;
   parent.add(im);
 }
 
@@ -972,7 +978,7 @@ export function buildMixedFlora(
     _obj.updateMatrix();
     imLeaves.setMatrixAt(i, _obj.matrix);
   }
-  finalizeInstanced(imLeaves, root, false);
+  finalizeInstanced(imLeaves, root, false, false);
 
   // -----------------------------------------------------------------------
   // 9. RANTING PATAH ALAMI & RANTING KERING JATUH SAAT ANGIN KENCANG
@@ -1186,7 +1192,7 @@ export function buildMixedFlora(
     _obj.updateMatrix();
     imGustTwigs.setMatrixAt(i, _obj.matrix);
   }
-  finalizeInstanced(imGustTwigs, root, false);
+  finalizeInstanced(imGustTwigs, root, false, false);
 
   return {
     update: (dt, elapsed) => {

@@ -14,10 +14,11 @@ const _color = new THREE.Color();
 function finalizeInstanced(im: THREE.InstancedMesh, parent: THREE.Object3D, castShadow = true) {
   im.castShadow = castShadow;
   im.receiveShadow = true;
-  im.frustumCulled = false;
   im.instanceMatrix.needsUpdate = true;
   if (im.instanceColor) im.instanceColor.needsUpdate = true;
   im.computeBoundingSphere();
+  if (im.boundingSphere) im.boundingSphere.radius += 2.2;
+  im.frustumCulled = true;
   parent.add(im);
 }
 

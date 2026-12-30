@@ -9,6 +9,7 @@ export interface BuiltLokasiScene {
   setRoofOpen?: (open: boolean) => void;
   setDoorOpen?: (doorId: 'front' | 'bedroom' | 'toilet', open: boolean) => void;
   setAtmosphere?: (wSiang: number, wSore: number, wMalam: number) => void;
+  updateCulling?: (camera: THREE.Camera) => void;
   fishSystem?: RiverFishSystem;
   dispose?: () => void;
 }
@@ -438,7 +439,7 @@ export function buildRiceFieldInstanced(
   const mesh = new THREE.InstancedMesh(bladeGeo, mat, validCoords.length);
   mesh.castShadow = false;
   mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
+  mesh.frustumCulled = true;
 
   validCoords.forEach(([x, y, z, ry, sc], idx) => {
     _dummy.position.set(x, y, z);
@@ -452,6 +453,8 @@ export function buildRiceFieldInstanced(
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   mesh.computeBoundingSphere();
+  if (mesh.boundingSphere) mesh.boundingSphere.radius += 2.5;
+  mesh.frustumCulled = true;
   parent.add(mesh);
   return mesh;
 }
@@ -512,7 +515,7 @@ export function buildRiceRowFieldInstanced(
   const mesh = new THREE.InstancedMesh(bladeGeo, mat, validCoords.length);
   mesh.castShadow = false;
   mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
+  mesh.frustumCulled = true;
 
   validCoords.forEach(([x, y, z, ry, sc], idx) => {
     const rTilt = Math.sin((idx + seedOffset) * 23.17) * tiltMax;
@@ -527,6 +530,8 @@ export function buildRiceRowFieldInstanced(
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   mesh.computeBoundingSphere();
+  if (mesh.boundingSphere) mesh.boundingSphere.radius += 2.5;
+  mesh.frustumCulled = true;
   parent.add(mesh);
   return { mesh, coords: validCoords };
 }
