@@ -117,20 +117,20 @@ function createAdultHeadGeometry(): THREE.BufferGeometry {
  */
 const ATHLETIC_TORSO_LEVELS = [
   // [y, halfWidth, halfDepth, superPower, zSpineOffset]
-  // Relaxed untucked oversized tee with balanced chest depth & natural upright shoulders
-  [-0.175, 0.346, 0.202, 2.02, 0.004], // soft bottom lip clearing cargo hips
-  [-0.145, 0.35, 0.208, 2.02, 0.005], // loose boxy hem below belt
-  [-0.02, 0.348, 0.208, 2.02, 0.005], // clean straight drop clearing belt & buckle
-  [0.14, 0.344, 0.204, 2.02, 0.006], // relaxed oversized waist (clears arms cleanly)
-  [0.3, 0.35, 0.206, 2.02, 0.005], // roomy mid torso
-  [0.44, 0.358, 0.208, 2.0, 0.002], // smooth transition into chest/back
-  [0.56, 0.366, 0.21, 1.98, -0.002], // balanced chest / upper back
-  [0.645, 0.368, 0.206, 1.96, -0.006], // upper chest / armpit line
-  [0.71, 0.364, 0.198, 1.95, -0.01], // full natural deltoid shoulder socket
-  [0.765, 0.338, 0.184, 1.94, -0.012], // upright shoulder line covering sleeve dome seamlessly
-  [0.798, 0.268, 0.168, 1.94, -0.012], // clean trapezius slope into neck
-  [0.818, 0.206, 0.152, 1.94, -0.01], // curving into collar base
-  [0.83, 0.162, 0.142, 1.94, -0.008], // natural crewneck opening
+  // Relaxed untucked oversized tee with generous waist/hip clearance during gait & crouch
+  [-0.115, 0.376, 0.226, 2.02, 0.005], // soft bottom lip clearing cargo thigh swing
+  [-0.082, 0.382, 0.23, 2.02, 0.006], // loose boxy hem above hip swing arc
+  [0.01, 0.378, 0.226, 2.02, 0.006], // clean straight drop clearing waistband & belt
+  [0.14, 0.37, 0.222, 2.02, 0.006], // solid athletic waist clearing waistband & arms
+  [0.3, 0.376, 0.222, 2.02, 0.005], // full athletic mid torso
+  [0.44, 0.388, 0.226, 2.0, 0.002], // smooth transition into broad ribcage
+  [0.56, 0.404, 0.228, 1.98, -0.002], // full chest / upper back
+  [0.64, 0.412, 0.226, 1.96, -0.006], // broad upper chest into shoulder
+  [0.705, 0.41, 0.22, 1.95, -0.009], // smooth shoulder socket wrap hiding inner joint
+  [0.768, 0.382, 0.206, 1.94, -0.011], // continuous athletic deltoid shoulder slope
+  [0.796, 0.332, 0.186, 1.94, -0.011], // sturdy trapezius slope into neck
+  [0.816, 0.234, 0.162, 1.94, -0.01], // curving smoothly into collar base
+  [0.83, 0.166, 0.145, 1.94, -0.008], // natural crewneck opening
 ] as const;
 
 function evalTorsoRingPoint(r: number, a: number): { x: number; y: number; z: number } {
@@ -158,7 +158,7 @@ function createAthleticTorsoGeometry(): THREE.BufferGeometry {
     kind: 'tee',
     foldAmp: 0.0038,
     collarDip: 0.017,
-    armholeInset: 0.004,
+    armholeInset: 0.0,
     hemFlare: 0.0025,
   });
 }
@@ -1310,11 +1310,11 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
       [
         { y: -0.135, cx: 0.166, rx: 0.166, rz: 0.164, k: 0.03, zOff: 0.0 }, // tucked inside wide cargo thighs
         { y: -0.105, cx: 0.164, rx: 0.183, rz: 0.182, k: 0.09, zOff: -0.002 }, // clean wide twin-leg opening
-        { y: -0.055, cx: 0.128, rx: 0.22, rz: 0.18, k: 0.24, zOff: -0.004 }, // smooth baggy figure-8 rise
-        { y: -0.01, cx: 0.068, rx: 0.278, rz: 0.178, k: 0.34, zOff: -0.003 }, // relaxed denim fly & seat
-        { y: 0.05, cx: 0.0, rx: 0.336, rz: 0.188, k: 0.0, zOff: -0.002 }, // full straight hip line under oversized hem
-        { y: 0.11, cx: 0.0, rx: 0.326, rz: 0.182, k: 0.0, zOff: 0.001 }, // snug waistband under belt
-        { y: 0.16, cx: 0.0, rx: 0.308, rz: 0.17, k: 0.0, zOff: 0.003 }, // tucked inside torso hem
+        { y: -0.055, cx: 0.128, rx: 0.22, rz: 0.178, k: 0.24, zOff: -0.004 }, // smooth baggy figure-8 rise
+        { y: -0.01, cx: 0.068, rx: 0.272, rz: 0.172, k: 0.34, zOff: -0.003 }, // relaxed denim fly & seat
+        { y: 0.05, cx: 0.0, rx: 0.31, rz: 0.168, k: 0.0, zOff: -0.002 }, // tapered cleanly under oversized hem
+        { y: 0.11, cx: 0.0, rx: 0.294, rz: 0.158, k: 0.0, zOff: 0.001 }, // snug waistband recessed well inside tee
+        { y: 0.16, cx: 0.0, rx: 0.276, rz: 0.146, k: 0.0, zOff: 0.003 }, // tucked deep inside torso hem
       ],
       64,
     ),
@@ -1324,56 +1324,22 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   pelvisMesh.receiveShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  // Subtle vertical denim fly seam placket below the leather belt
-  const flySeamGeo = trackGeo(new THREE.CapsuleGeometry(0.009, 0.072, 4, 8));
-  flySeamGeo.scale(1.15, 1.0, 0.48);
+  // Subtle vertical denim fly seam placket below tee hem
+  const flySeamGeo = trackGeo(new THREE.CapsuleGeometry(0.009, 0.066, 4, 8));
+  flySeamGeo.scale(1.15, 1.0, 0.45);
   const flySeam = new THREE.Mesh(flySeamGeo, matPantsDark);
-  flySeam.position.set(0, 0.024, 0.185);
+  flySeam.position.set(0, -0.004, 0.172);
   flySeam.rotation.x = -0.03;
   hipsGroup.add(flySeam);
 
-  const beltGeo = trackGeo(new THREE.TorusGeometry(0.328, 0.014, 14, 44));
+  // Recessed slim waistband belt well inside tee clearance (zero poke-through on torso lean/twist)
+  const beltGeo = trackGeo(new THREE.TorusGeometry(0.296, 0.01, 14, 44));
   beltGeo.rotateX(Math.PI / 2);
-  beltGeo.scale(1.0, 1.45, 0.562);
+  beltGeo.scale(1.0, 1.3, 0.542);
   const beltMesh = new THREE.Mesh(beltGeo, matBeltLeather);
-  beltMesh.position.set(0, 0.092, -0.001);
+  beltMesh.position.set(0, 0.092, 0.0);
   beltMesh.castShadow = true;
   hipsGroup.add(beltMesh);
-
-  // Gently curved beveled brushed brass buckle wrapping flush onto the leather belt
-  const buckleShape = new THREE.Shape();
-  const bw = 0.052;
-  const bh = 0.034;
-  const br = 0.01;
-  buckleShape.moveTo(-bw + br, -bh);
-  buckleShape.lineTo(bw - br, -bh);
-  buckleShape.quadraticCurveTo(bw, -bh, bw, -bh + br);
-  buckleShape.lineTo(bw, bh - br);
-  buckleShape.quadraticCurveTo(bw, bh, bw - br, bh);
-  buckleShape.lineTo(-bw + br, bh);
-  buckleShape.quadraticCurveTo(-bw, bh, -bw, bh - br);
-  buckleShape.lineTo(-bw, -bh + br);
-  buckleShape.quadraticCurveTo(-bw, -bh, -bw + br, -bh);
-  const buckleGeo = trackGeo(
-    new THREE.ExtrudeGeometry(buckleShape, {
-      depth: 0.014,
-      bevelEnabled: true,
-      bevelThickness: 0.007,
-      bevelSize: 0.006,
-      bevelSegments: 3,
-      curveSegments: 8,
-    }),
-  );
-  const bucklePos = buckleGeo.attributes.position;
-  for (let i = 0; i < bucklePos.count; i++) {
-    const bx = bucklePos.getX(i);
-    bucklePos.setZ(i, bucklePos.getZ(i) - bx * bx * 1.45);
-  }
-  buckleGeo.computeVertexNormals();
-  const buckleMesh = new THREE.Mesh(buckleGeo, matBrass);
-  buckleMesh.position.set(0, 0.092, 0.199);
-  buckleMesh.castShadow = true;
-  hipsGroup.add(buckleMesh);
 
   // =========================================================================
   // 2. ATHLETIC V-TAPER ERBEA TEE + BROWN CORD NECKLACE
@@ -1391,9 +1357,9 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   torsoMesh.receiveShadow = true;
   torsoGroup.add(torsoMesh);
 
-  // Ribbed untucked bottom hem band wrapping cleanly over the wide cargo waistband & upper hips
+  // Ribbed untucked bottom hem band wrapping cleanly over the cargo waistband
   const hemGeo = trackGeo(
-    createTorsoBandGeometry(ATHLETIC_TORSO_LEVELS, -0.172, -0.132, 0.0038, 48, {
+    createTorsoBandGeometry(ATHLETIC_TORSO_LEVELS, -0.112, -0.076, 0.0038, 48, {
       kind: 'tee',
       foldAmp: 0.0038,
       hemFlare: 0.0025,
@@ -1407,8 +1373,8 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   const collarGeo = trackGeo(
     createTailoredCollarGeometry({
       style: 'crew',
-      rx: 0.164,
-      rz: 0.146,
+      rx: 0.168,
+      rz: 0.149,
       dipFront: 0.017,
       height: 0.022,
       thickness: 0.007,
@@ -1425,7 +1391,7 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   tabGeo.rotateZ(Math.PI / 2);
   tabGeo.scale(1.0, 1.0, 0.45);
   const hemTab = new THREE.Mesh(tabGeo, matErbeaBeige);
-  hemTab.position.set(0.22, -0.132, evalTorsoSurfaceZ(0.22, -0.132, true) + 0.005);
+  hemTab.position.set(0.22, -0.076, evalTorsoSurfaceZ(0.22, -0.076, true) + 0.005);
   hemTab.rotation.y = 0.58;
   torsoGroup.add(hemTab);
 
@@ -1494,10 +1460,10 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   const neckGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.04, rx: 0.145, rz: 0.128, zOff: -0.005 }, // trapezius base flare
-        { y: 0.04, rx: 0.114, rz: 0.112, zOff: 0.0 },
-        { y: 0.11, rx: 0.102, rz: 0.104, zOff: 0.006 }, // clean relaxed neck length
-        { y: 0.165, rx: 0.098, rz: 0.1, zOff: 0.01 },
+        { y: -0.04, rx: 0.156, rz: 0.136, zOff: -0.005 }, // sturdy trapezius base flare
+        { y: 0.04, rx: 0.125, rz: 0.12, zOff: 0.0 },
+        { y: 0.11, rx: 0.112, rz: 0.112, zOff: 0.006 }, // balanced adult male neck
+        { y: 0.165, rx: 0.106, rz: 0.106, zOff: 0.01 },
       ],
       22,
     ),
@@ -1875,23 +1841,24 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   // Zero extra static ARM_TILT so sleeve, upperArm, elbowGroup & forearm share one continuous axis
   // (characterScene.ts already drives natural outward idle shoulder rotation of ±0.09 rad).
   const ELBOW_DIST = 0.47;
-  const SHOULDER_Y = 0.688;
+  const SHOULDER_Y = 0.67;
 
-  // Tailored oversized cotton sleeve with full front-to-back armhole depth so it integrates
-  // organically into chest/back AND rotates cleanly when waving without looking like a thin pipe
+  // Tailored cotton t-shirt sleeve: centered true spherical shoulder cap (R = 0.110, zero notch when waving)
+  // blending smoothly downward into a fuller, naturally tapered athletic cotton cuff.
   const createBayuNaturalSleeveGeo = (side: 1 | -1) => {
     const profile: Array<{ y: number; rx: number; rz: number; xShift: number; foldAmp: number; hemOut?: number }> = [
-      { y: -0.258, rx: 0.075, rz: 0.088, xShift: 0.008, foldAmp: 0.0 }, // inner tucked cloth lining
-      { y: -0.286, rx: 0.09, rz: 0.104, xShift: 0.008, foldAmp: 0.0022 }, // turned bottom cuff edge
-      { y: -0.283, rx: 0.093, rz: 0.107, xShift: 0.008, foldAmp: 0.0026, hemOut: 0.0012 }, // stitched hem ridge
-      { y: -0.252, rx: 0.092, rz: 0.107, xShift: 0.007, foldAmp: 0.0024 }, // relaxed drape above cuff
-      { y: -0.185, rx: 0.092, rz: 0.109, xShift: 0.005, foldAmp: 0.002 }, // full bicep cotton fall
-      { y: -0.105, rx: 0.093, rz: 0.114, xShift: 0.002, foldAmp: 0.0014 }, // widens gently toward armhole depth
-      { y: -0.04, rx: 0.094, rz: 0.12, xShift: 0.0, foldAmp: 0.0008 }, // armhole sweep
-      { y: 0.0, rx: 0.093, rz: 0.123, xShift: 0.0, foldAmp: 0.0 }, // centered shoulder socket equator
-      { y: 0.028, rx: 0.08, rz: 0.108, xShift: -0.004, foldAmp: 0.0 }, // smooth deltoid roll
-      { y: 0.048, rx: 0.056, rz: 0.078, xShift: -0.008, foldAmp: 0.0 }, // tucks flush inside shoulder slope
-      { y: 0.064, rx: 0.022, rz: 0.032, xShift: -0.01, foldAmp: 0.0 },
+      { y: -0.244, rx: 0.082, rz: 0.085, xShift: 0.02, foldAmp: 0.0 }, // inner tucked cloth lining hugging arm
+      { y: -0.271, rx: 0.094, rz: 0.098, xShift: 0.02, foldAmp: 0.0016 }, // turned bottom cuff edge
+      { y: -0.268, rx: 0.096, rz: 0.1, xShift: 0.02, foldAmp: 0.002, hemOut: 0.001 }, // crisp stitched hem ridge
+      { y: -0.238, rx: 0.096, rz: 0.1, xShift: 0.019, foldAmp: 0.002 }, // relaxed drape above cuff
+      { y: -0.175, rx: 0.099, rz: 0.103, xShift: 0.016, foldAmp: 0.0018 }, // full tapered bicep fall
+      { y: -0.105, rx: 0.103, rz: 0.106, xShift: 0.011, foldAmp: 0.0014 }, // smooth deltoid-to-bicep transition
+      { y: -0.045, rx: 0.107, rz: 0.109, xShift: 0.005, foldAmp: 0.0008 }, // subtle armhole sweep
+      { y: 0.0, rx: 0.11, rz: 0.11, xShift: 0.0, foldAmp: 0.0 }, // centered spherical socket equator (R = 0.110)
+      { y: 0.03, rx: 0.106, rz: 0.106, xShift: 0.0, foldAmp: 0.0 }, // true spherical cap
+      { y: 0.062, rx: 0.091, rz: 0.091, xShift: 0.0, foldAmp: 0.0 }, // smooth deltoid dome inside shoulder slope
+      { y: 0.09, rx: 0.063, rz: 0.063, xShift: 0.0, foldAmp: 0.0 }, // tucks flush beneath torso trap line
+      { y: 0.106, rx: 0.029, rz: 0.029, xShift: 0.0, foldAmp: 0.0 },
     ];
     const segs = 36;
     const rows = profile.length;
@@ -1902,19 +1869,20 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
     for (let r = 0; r < rows; r++) {
       const { y, rx, rz, xShift, foldAmp, hemOut = 0 } = profile[r];
       const v = r / (rows - 1);
-      const cuffTiltMask = THREE.MathUtils.clamp((-y - 0.14) / 0.14, 0, 1);
+      const cuffTiltMask = THREE.MathUtils.clamp((-y - 0.13) / 0.14, 0, 1);
+      const underarmTrimWeight = THREE.MathUtils.clamp(-y / 0.14, 0, 1);
       for (let s = 0; s <= segs; s++) {
         const u = s / segs;
         const a = u * Math.PI * 2;
         const ca = Math.cos(a);
         const sa = Math.sin(a);
         const isOuter = ca * side > 0;
-        const underarmTrim = isOuter ? 1.0 : 0.94;
+        const underarmTrim = isOuter ? 1.0 : 1.0 - 0.045 * underarmTrimWeight;
         const crease =
           foldAmp > 0
             ? (Math.sin(a * 3 + side * 0.9) * 0.65 + Math.cos(a * 5 - 1.1) * 0.35) * foldAmp
             : 0;
-        const hemSlopeY = isOuter ? cuffTiltMask * Math.abs(ca) * 0.007 : 0;
+        const hemSlopeY = isOuter ? cuffTiltMask * Math.abs(ca) * 0.011 : 0;
         const px = side * xShift + ca * (rx * underarmTrim + hemOut + crease);
         const pz = sa * (rz + hemOut + crease * 0.85);
         positions.push(px, y + hemSlopeY, pz);
@@ -1954,15 +1922,15 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   const upperArmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.302, rx: 0.016, rz: 0.018 }, // spherical pole tucked cleanly inside elbow
-        { y: -0.289, rx: 0.043, rz: 0.045 },
-        { y: -0.264, rx: 0.062, rz: 0.064 },
-        { y: -0.235, rx: 0.068, rz: 0.07 }, // exact elbow sphere equator
-        { y: -0.17, rx: 0.071, rz: 0.073 },
-        { y: -0.08, rx: 0.073, rz: 0.077, zOff: 0.002 },
-        { y: 0.02, rx: 0.072, rz: 0.076 },
-        { y: 0.09, rx: 0.062, rz: 0.066 }, // stops safely inside sleeve
-        { y: 0.125, rx: 0.044, rz: 0.048 },
+        { y: -0.302, rx: 0.018, rz: 0.02 }, // spherical pole tucked cleanly inside elbow
+        { y: -0.289, rx: 0.048, rz: 0.05 },
+        { y: -0.264, rx: 0.07, rz: 0.072 },
+        { y: -0.235, rx: 0.076, rz: 0.078 }, // exact elbow sphere equator
+        { y: -0.17, rx: 0.08, rz: 0.082 },
+        { y: -0.08, rx: 0.082, rz: 0.086, zOff: 0.002 },
+        { y: 0.02, rx: 0.08, rz: 0.084 },
+        { y: 0.09, rx: 0.068, rz: 0.072 }, // stops safely inside sleeve
+        { y: 0.125, rx: 0.048, rz: 0.052 },
       ],
       28,
     ),
@@ -1973,25 +1941,25 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   const forearmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.44, rx: 0.03, rz: 0.042 },
-        { y: -0.4, rx: 0.039, rz: 0.051 },
-        { y: -0.345, rx: 0.042, rz: 0.053 },
-        { y: -0.275, rx: 0.052, rz: 0.06 },
-        { y: -0.135, rx: 0.067, rz: 0.072, zOff: 0.003 },
-        { y: -0.035, rx: 0.069, rz: 0.071 },
-        { y: 0.0, rx: 0.068, rz: 0.07 }, // exact elbow sphere equator
-        { y: 0.029, rx: 0.062, rz: 0.064 },
-        { y: 0.054, rx: 0.043, rz: 0.045 },
-        { y: 0.067, rx: 0.016, rz: 0.018 }, // spherical pole tucked cleanly inside elbow
+        { y: -0.44, rx: 0.034, rz: 0.046 },
+        { y: -0.4, rx: 0.044, rz: 0.056 },
+        { y: -0.345, rx: 0.047, rz: 0.058 },
+        { y: -0.275, rx: 0.058, rz: 0.066 },
+        { y: -0.135, rx: 0.075, rz: 0.08, zOff: 0.003 },
+        { y: -0.035, rx: 0.077, rz: 0.079 },
+        { y: 0.0, rx: 0.076, rz: 0.078 }, // exact elbow sphere equator
+        { y: 0.029, rx: 0.07, rz: 0.072 },
+        { y: 0.054, rx: 0.048, rz: 0.05 },
+        { y: 0.067, rx: 0.018, rz: 0.02 }, // spherical pole tucked cleanly inside elbow
       ],
       28,
     ),
   );
 
-  // Green wristwatch snugly fitted flush onto Bayu's left wrist (rx=0.042, rz=0.053 at y=-0.345)
-  const watchStrapGeo = trackGeo(new THREE.TorusGeometry(0.049, 0.0075, 12, 32));
+  // Green wristwatch snugly fitted flush onto Bayu's left wrist (rx=0.047, rz=0.058 at y=-0.345)
+  const watchStrapGeo = trackGeo(new THREE.TorusGeometry(0.053, 0.0078, 12, 32));
   watchStrapGeo.rotateX(Math.PI / 2);
-  watchStrapGeo.scale(0.93, 1.32, 1.15);
+  watchStrapGeo.scale(0.95, 1.32, 1.15);
   const watchCaseGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.038, 0.015, 22));
   const watchDialGeo = trackGeo(new THREE.CylinderGeometry(0.0295, 0.0295, 0.017, 22));
   const watchCrownGeo = trackGeo(new THREE.CylinderGeometry(0.0065, 0.0065, 0.011, 10));
@@ -2000,7 +1968,7 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.348, SHOULDER_Y, -0.008);
+    shoulderGroup.position.set(side * 0.344, SHOULDER_Y, -0.008);
     spineGroup.add(shoulderGroup);
 
     const sleeve = new THREE.Mesh(side === 1 ? sleeveGeoL : sleeveGeoR, matTee);
@@ -2010,20 +1978,20 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
 
     if (side === 1) {
       const sTag = new THREE.Mesh(tabGeo, matErbeaBeige);
-      sTag.position.set(0.095, -0.264, 0.034);
+      sTag.position.set(0.108, -0.254, 0.034);
       sTag.rotation.y = Math.PI * 0.4;
       sTag.scale.setScalar(0.62);
       sleeve.add(sTag);
     }
 
     const upperArm = new THREE.Mesh(upperArmGeo, matSkin);
-    upperArm.position.set(side * 0.012, -0.235, 0);
+    upperArm.position.set(side * 0.02, -0.235, 0);
     upperArm.castShadow = true;
     upperArm.receiveShadow = false;
     shoulderGroup.add(upperArm);
 
     const elbowGroup = new THREE.Group();
-    elbowGroup.position.set(side * 0.012, -ELBOW_DIST, 0);
+    elbowGroup.position.set(side * 0.02, -ELBOW_DIST, 0);
     shoulderGroup.add(elbowGroup);
 
     const forearm = new THREE.Mesh(forearmGeo, matSkin);
@@ -2041,7 +2009,7 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
       watchGroup.add(strap);
 
       const faceGroup = new THREE.Group();
-      faceGroup.position.set(0.05, 0, 0.002);
+      faceGroup.position.set(0.055, 0, 0.002);
       faceGroup.rotation.z = -Math.PI / 2;
       const wCase = new THREE.Mesh(watchCaseGeo, matWatchSteel);
       wCase.castShadow = true;
@@ -2070,7 +2038,7 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
       parent: elbowGroup,
       side,
       posY: -0.4,
-      scale: 1.18,
+      scale: 1.24,
       trackGeo,
       matSkin,
     });

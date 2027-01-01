@@ -1432,6 +1432,10 @@ export type HandGripStyle =
   | 'relaxed'
   | 'sprint'
   | 'wave'
+  | 'point'
+  | 'coverMouth'
+  | 'scratch'
+  | 'facepalm'
   | 'oneHand'
   | 'pistol'
   | 'twoHandRifle'
@@ -2136,6 +2140,59 @@ export function poseHandAndWrist(
     tRotY = s * 0.24;
     tCurl = 0.34;
     tDist = 0.26;
+  } else if (style === 'point') {
+    wristX = -0.06;
+    wristY = s * -0.06;
+    wristZ = s * 0.04;
+    c0 = 0.02;
+    c1 = 1.24;
+    c2 = 1.28;
+    c3 = 1.32;
+    dMult = 1.08;
+    tRotX = 0.2;
+    tRotY = s * 0.45;
+    tCurl = 0.72;
+    tDist = 0.6;
+  } else if (style === 'coverMouth') {
+    wristX = -0.1 + sway * 0.04;
+    wristY = s * -0.95;
+    wristZ = s * 0.08;
+    c0 = 0.22;
+    c1 = 0.28;
+    c2 = 0.34;
+    c3 = 0.4;
+    dMult = 0.75;
+    tRotX = 0.36;
+    tRotY = s * 0.12;
+    tCurl = 0.2;
+    tDist = 0.22;
+  } else if (style === 'scratch') {
+    const sc = Math.sin(sway * 3.0) * 0.22;
+    wristX = -0.16 + sc * 0.2;
+    wristY = s * -0.82;
+    wristZ = s * 0.14;
+    c0 = 0.62 + sc;
+    c1 = 0.68 - sc;
+    c2 = 0.72 + sc;
+    c3 = 0.76 - sc;
+    dMult = 0.96;
+    tRotX = 0.32;
+    tRotY = s * 0.24;
+    tCurl = 0.36;
+    tDist = 0.34;
+  } else if (style === 'facepalm') {
+    wristX = -0.08 + sway * 0.05;
+    wristY = s * -0.92;
+    wristZ = s * 0.06;
+    c0 = 0.16;
+    c1 = 0.2;
+    c2 = 0.24;
+    c3 = 0.28;
+    dMult = 0.72;
+    tRotX = 0.34;
+    tRotY = s * 0.1;
+    tCurl = 0.16;
+    tDist = 0.18;
   } else if (style === 'openReach') {
     wristX = 0.18;
     wristY = s * 0.18;

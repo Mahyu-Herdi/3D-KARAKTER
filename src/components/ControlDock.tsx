@@ -893,7 +893,7 @@ export function ControlDock({
               role="group"
               aria-label="Aksi dan pose karakter"
               className={`grid gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#262e3a] ${
-                compact ? 'grid-cols-3' : 'grid-cols-4 lg:grid-cols-6'
+                compact ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-4 lg:grid-cols-5'
               }`}
             >
               {POSES.map((item) => {
@@ -904,7 +904,7 @@ export function ControlDock({
                     type="button"
                     onClick={() => onPoseChange(item.id)}
                     aria-pressed={active}
-                    className={`h-9 min-w-0 truncate rounded-lg px-2 text-xs font-medium transition-colors ${
+                    className={`h-8 min-w-0 truncate rounded-lg px-2 text-xs font-medium transition-colors ${
                       active
                         ? 'bg-[#2c6e7a] text-white shadow-xs dark:bg-[#4c9aa8] dark:text-[#0e1419]'
                         : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white'

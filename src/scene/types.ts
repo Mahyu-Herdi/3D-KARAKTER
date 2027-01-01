@@ -86,7 +86,21 @@ export type DownloadableHtmlId = Exclude<CharacterId, 'all' | 'tani' | TaniId | 
 
 export type Expression = 'normal' | 'happy' | 'angry' | 'surprised';
 
-export type Pose = 'idle' | 'walk' | 'wave' | 'sit' | 'crouch' | 'sembunyi' | 'breakdance';
+export type Pose =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'wave'
+  | 'point'
+  | 'sit'
+  | 'crouch'
+  | 'fall'
+  | 'punch'
+  | 'cover_mouth'
+  | 'scratch_head'
+  | 'facepalm'
+  | 'sembunyi'
+  | 'breakdance';
 
 export type ExploreStuntId =
   | 'none'
@@ -541,9 +555,16 @@ export const EXPRESSIONS: ExpressionMeta[] = [
 export const POSES: PoseMeta[] = [
   { id: 'idle', label: 'Idle' },
   { id: 'walk', label: 'Jalan' },
+  { id: 'run', label: 'Lari' },
   { id: 'wave', label: 'Melambai' },
+  { id: 'point', label: 'Tunjuk' },
   { id: 'sit', label: 'Duduk' },
   { id: 'crouch', label: 'Jongkok' },
+  { id: 'fall', label: 'Jatuh' },
+  { id: 'punch', label: 'Memukul' },
+  { id: 'cover_mouth', label: 'Tutup Mulut' },
+  { id: 'scratch_head', label: 'Garuk Kepala' },
+  { id: 'facepalm', label: 'Raup Muka' },
   { id: 'sembunyi', label: 'Sembunyi' },
   { id: 'breakdance', label: 'Breakdance' },
 ];

@@ -113,6 +113,12 @@ export interface HumanMotionState {
   // Blend weights for poses & facial expression overrides
   wSit: number;
   wCrouchPose: number;
+  wFall: number;
+  wPoint: number;
+  wPunch: number;
+  wCoverMouth: number;
+  wScratchHead: number;
+  wFacepalm: number;
   wStealth: number;
   wBreakdance: number;
   painWeight: number;
@@ -152,6 +158,12 @@ export function createHumanMotionState(baseHipY = 1.76): HumanMotionState {
     prevJumpY: 0,
     wSit: 0,
     wCrouchPose: 0,
+    wFall: 0,
+    wPoint: 0,
+    wPunch: 0,
+    wCoverMouth: 0,
+    wScratchHead: 0,
+    wFacepalm: 0,
     wStealth: 0,
     wBreakdance: 0,
     painWeight: 0,
@@ -531,38 +543,42 @@ export function computeStuntKinematics(opts: {
   if (stunt === 'sembunyi') {
     const sneakStep = isMoving ? Math.sin(walkPhase) : 0;
     const sneakLift = isMoving ? Math.cos(walkPhase) : 0;
-    const peek = Math.sin(elapsed * 1.55);
+    const peek = Math.sin(elapsed * 1.25) * 0.65 + Math.sin(elapsed * 2.85 + 0.9) * 0.35;
+    const alertBob = Math.sin(elapsed * 2.4) * 0.025;
 
-    r.hipsRotX = 0.12;
-    r.hipsRotY = sneakStep * 0.08;
-    r.hipsRotZ = sneakLift * 0.04;
-    r.spineRotX = 0.48;
-    r.spineRotY = peek * 0.14 - sneakStep * 0.1;
-    r.headPitch = -0.22;
-    r.headYaw = peek * 0.46;
-    r.headRoll = -peek * 0.07;
+    r.hipsRotX = 0.16 + alertBob * 0.5;
+    r.hipsRotY = -0.14 + sneakStep * 0.1;
+    r.hipsRotZ = 0.04 + sneakLift * 0.04;
+    r.spineRotX = 0.58 + alertBob;
+    r.spineRotY = 0.12 + peek * 0.2 - sneakStep * 0.12;
+    r.spineRotZ = -0.05 + peek * 0.04;
+    r.headPitch = -0.32 - alertBob * 0.6;
+    r.headYaw = peek * 0.52;
+    r.headRoll = -peek * 0.09;
 
-    r.lHipX = (-0.84 + sneakStep * 0.32) * cloth;
-    r.lKneeX = (1.46 + Math.max(0, -sneakLift) * 0.28) * cloth;
-    r.lAnkX = (-0.62 - sneakStep * 0.12) * cloth;
+    // Deep alert half-kneeling/crouch stealth stance with wide athletic base
+    r.lHipX = (-1.18 + sneakStep * 0.38) * cloth;
+    r.lKneeX = (1.88 + Math.max(0, -sneakLift) * 0.32) * cloth;
+    r.lAnkX = (-0.7 - sneakStep * 0.14) * cloth;
 
-    r.rHipX = (-0.78 - sneakStep * 0.32) * cloth;
-    r.rKneeX = (1.38 + Math.max(0, sneakLift) * 0.28) * cloth;
-    r.rAnkX = (-0.6 - -sneakStep * 0.12) * cloth;
-    r.lHipZ = 0.1 * cloth;
-    r.rHipZ = -0.1 * cloth;
+    r.rHipX = (-0.74 - sneakStep * 0.38) * cloth;
+    r.rKneeX = (1.52 + Math.max(0, sneakLift) * 0.32) * cloth;
+    r.rAnkX = (-0.78 + sneakStep * 0.14) * cloth;
+    r.lHipZ = 0.16 * cloth;
+    r.rHipZ = -0.16 * cloth;
 
-    // Left forearm shields brow/face, right hand tucks low alertly
-    r.lSX = -1.16 + sneakStep * 0.14;
-    r.lSY = 0.42;
-    r.lSZ = 0.18;
-    r.lEX = -1.58;
-    r.lEZ = 0.28;
+    // Left forearm shields eyes/mouth tightly while peeking; right arm tucks low bracing near thigh/knee
+    r.lSX = -1.28 + sneakStep * 0.14 + alertBob;
+    r.lSY = 0.46;
+    r.lSZ = 0.16;
+    r.lEX = -1.72;
+    r.lEZ = 0.34;
 
-    r.rSX = -0.78 - sneakStep * 0.16;
-    r.rSY = -0.22;
-    r.rSZ = -0.16;
-    r.rEX = -1.24;
+    r.rSX = -0.64 - sneakStep * 0.18;
+    r.rSY = -0.26;
+    r.rSZ = -0.2;
+    r.rEX = -1.16;
+    r.rEZ = -0.14;
 
     r.leftHandOpen = true;
     r.stealthWeight = 1.0;
