@@ -5146,45 +5146,145 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
               : 0
         : 0);
 
-    // Anatomical speech mouth mechanics: maxilla/upper lip stays anchored under nose, mandible/lower lip drops
+    // Anatomical speech mouth mechanics: maxilla/upper lip stays anchored under nose, mandible/lower lip drops along chin slope
     const mW = rig.faceState.mouthWidth * rig.talkWidthScale;
     const mH = Math.min(0.24, Math.max(0.025, rig.faceState.mouthOpen + rig.talkOpen));
-    const jawDrop = (mH - 0.025) * 0.78;
-    rig.mouthGroup.position.y = rig.faceState.mouthY + zezenMouthOffset - jawDrop * 0.35;
-    rig.mouthCavity.scale.set(mW, mH, 1);
-    rig.mouthCavity.position.y = -jawDrop * 0.35;
-    rig.lipTop.scale.x = mW + 0.01;
-    rig.lipTop.position.y = 0.008 + (mH - 0.025) * 0.12;
-    rig.lipBottom.scale.x = mW + 0.01;
-    rig.lipBottom.position.y = -mH + 0.008;
-
-    const teethVis = Math.max(rig.faceState.teethShow, rig.talkOpen > 0.055 ? 0.85 : 0) * (mH > 0.048 ? 1 : 0);
-    rig.upperTeeth.visible = teethVis > 0.05;
-    rig.upperTeeth.scale.set(Math.max(0.04, mW * 0.82), Math.min(0.052, mH * 0.44 * teethVis), 1);
-    rig.upperTeeth.position.y = 0.004 - rig.upperTeeth.scale.y * 0.5;
-
-    const tongueVis = Math.max(rig.faceState.tongueShow, rig.talkOpen > 0.07 ? 0.72 : 0) * (mH > 0.075 ? 1 : 0);
-    rig.tongueMesh.visible = tongueVis > 0.05;
-    rig.tongueMesh.scale.set(Math.max(0.04, mW * 0.62), Math.min(0.068, mH * 0.44 * tongueVis), 1);
-    rig.tongueMesh.position.y = -mH + rig.tongueMesh.scale.y * 0.5 + 0.012;
-
+    const openAmt = Math.max(0, mH - 0.032);
+    const upperLift = openAmt * 0.14;
+    const lowerDrop = openAmt * 0.86;
     const isPainFace = hm.painWeight > 0.25;
     const isHappyFace = currentExpression === 'happy' || hm.happyFaceWeight > 0.25;
-    const showCornerCurve = (isHappyFace || currentExpression === 'angry' || isPainFace) && rig.talkOpen < 0.035;
-    const cornerOffsetX = Math.max(0.02, mW * 0.5 - 0.008);
-    const cornerOffsetY = showCornerCurve
-      ? isHappyFace && !isPainFace
-        ? Math.min(0.018, mH * 0.16)
-        : -Math.min(0.016, mH * 0.16)
-      : 0;
-    rig.mouthCornerLeft.visible = showCornerCurve;
-    rig.mouthCornerRight.visible = showCornerCurve;
-    rig.mouthCornerLeft.position.set(cornerOffsetX, cornerOffsetY, 0);
-    rig.mouthCornerLeft.rotation.z = rig.faceState.cornerRot * 0.45;
-    rig.mouthCornerLeft.scale.set(1, 1, 1);
-    rig.mouthCornerRight.position.set(-cornerOffsetX, cornerOffsetY, 0);
-    rig.mouthCornerRight.rotation.z = -rig.faceState.cornerRot * 0.45;
-    rig.mouthCornerRight.scale.set(1, 1, 1);
+
+    const mouthFit = rig.mouthGroup.userData.mouthFit as
+      | {
+          baseZ: number;
+          baseY: number;
+          curveK: number;
+          chinSlope: number;
+          lipTopBaseZ: number;
+          lipBotBaseZ: number;
+          cavityBaseZ: number;
+          tongueBaseZ: number;
+          teethBaseZ: number;
+          smileLiftMax: number;
+        }
+      | undefined;
+
+    if (mouthFit) {
+      const mW2 = mW * mW;
+      const wRef2 = 0.21 * 0.21;
+      const wWide = THREE.MathUtils.clamp((mW2 - wRef2) / (0.3 * 0.3 - wRef2), 0, 1);
+      const wNarrow = THREE.MathUtils.clamp((wRef2 - mW2) / (wRef2 - 0.12 * 0.12), 0, 1);
+      const speechSoften = 1 - Math.min(0.42, rig.talkOpen * 3.0);
+      const wSmile = THREE.MathUtils.clamp(rig.faceState.cornerLift / 0.062, 0, 1) * speechSoften;
+      const wFrown = THREE.MathUtils.clamp(-rig.faceState.cornerLift / 0.048, 0, 1) * speechSoften;
+
+      const applyMorphs = (mesh: THREE.Mesh, smileScale = 1) => {
+        const inf = mesh.morphTargetInfluences;
+        if (!inf || inf.length < 4) return;
+        inf[0] = wWide;
+        inf[1] = wNarrow;
+        inf[2] = wSmile * smileScale;
+        inf[3] = wFrown * smileScale;
+      };
+
+      rig.mouthGroup.position.y = rig.faceState.mouthY + zezenMouthOffset;
+      rig.mouthGroup.position.z = mouthFit.baseZ;
+
+      const topY = 0.0056 + upperLift;
+      const botY = -0.0064 - lowerDrop;
+      const botZRecess = Math.max(-0.095, lowerDrop * mouthFit.chinSlope * 0.92);
+      const topZ = mouthFit.lipTopBaseZ;
+      const botZ = mouthFit.lipBotBaseZ + botZRecess;
+      const cavZMid = (topZ + botZ) * 0.5 + 0.0012;
+      const cavCenterY = (topY + botY) * 0.5;
+      const cavSpanY = Math.max(0.015, topY - botY);
+      const cavRot = Math.atan2(topZ - botZ, cavSpanY);
+      const cavSlopeZ = Math.tan(cavRot);
+
+      rig.lipTop.scale.set(mW, 1, 1);
+      rig.lipTop.position.set(0, topY, topZ);
+      applyMorphs(rig.lipTop, 1);
+
+      rig.lipBottom.scale.set(mW, 1, 1);
+      rig.lipBottom.position.set(0, botY, botZ);
+      rig.lipBottom.rotation.x = Math.min(0.45, cavRot);
+      applyMorphs(rig.lipBottom, 1);
+
+      const cavityH = Math.max(0.003, topY - botY - 0.0035);
+      rig.mouthCavity.visible = openAmt > 0.004;
+      rig.mouthCavity.scale.set(Math.max(0.04, mW * 0.9), cavityH, 1);
+      rig.mouthCavity.position.set(0, cavCenterY, cavZMid);
+      rig.mouthCavity.rotation.x = cavRot;
+      applyMorphs(rig.mouthCavity, 0.85);
+
+      const teethVis = Math.max(rig.faceState.teethShow, rig.talkOpen > 0.042 ? 0.88 : 0) * (openAmt > 0.014 ? 1 : 0);
+      rig.upperTeeth.visible = teethVis > 0.05;
+      const teethH = Math.min(cavityH * 0.5, Math.max(0.008, openAmt * 0.46 * teethVis));
+      const teethY = topY - 0.0032 - teethH * 0.5;
+      rig.upperTeeth.scale.set(Math.max(0.04, mW * 0.78), teethH, 1);
+      rig.upperTeeth.position.set(0, teethY, cavZMid + (teethY - cavCenterY) * cavSlopeZ + 0.0036);
+      rig.upperTeeth.rotation.x = cavRot * 0.55;
+      applyMorphs(rig.upperTeeth, 0.65);
+
+      const tongueVis = Math.max(rig.faceState.tongueShow, rig.talkOpen > 0.058 ? 0.74 : 0) * (openAmt > 0.032 ? 1 : 0);
+      rig.tongueMesh.visible = tongueVis > 0.05;
+      const tongueH = Math.min(cavityH * 0.56, Math.max(0.008, openAmt * 0.5 * tongueVis));
+      const tongueY = botY + 0.0035 + tongueH * 0.44;
+      rig.tongueMesh.scale.set(Math.max(0.04, mW * 0.6), tongueH, 1);
+      rig.tongueMesh.position.set(0, tongueY, cavZMid + (tongueY - cavCenterY) * cavSlopeZ + 0.0019);
+      rig.tongueMesh.rotation.x = cavRot;
+      applyMorphs(rig.tongueMesh, 0.4);
+
+      const showCornerDimple = (isHappyFace || currentExpression === 'angry' || isPainFace) && rig.talkOpen < 0.04;
+      const cornerOffsetX = mW * 0.478;
+      const cornerOffsetZ = topZ - mouthFit.curveK * cornerOffsetX * cornerOffsetX - 0.0005;
+      const cornerArcLift = (wSmile - wFrown) * mouthFit.smileLiftMax * (0.478 * 2) * (0.478 * 2);
+      const cornerOffsetY = cavCenterY + cornerArcLift;
+      rig.mouthCornerLeft.visible = showCornerDimple;
+      rig.mouthCornerRight.visible = showCornerDimple;
+      rig.mouthCornerLeft.position.set(cornerOffsetX, cornerOffsetY, cornerOffsetZ);
+      rig.mouthCornerLeft.rotation.z = rig.faceState.cornerRot * 0.35;
+      rig.mouthCornerLeft.scale.set(1, 1, 1);
+      rig.mouthCornerRight.position.set(-cornerOffsetX, cornerOffsetY, cornerOffsetZ);
+      rig.mouthCornerRight.rotation.z = -rig.faceState.cornerRot * 0.35;
+      rig.mouthCornerRight.scale.set(1, 1, 1);
+    } else {
+      const jawDrop = (mH - 0.025) * 0.78;
+      rig.mouthGroup.position.y = rig.faceState.mouthY + zezenMouthOffset - jawDrop * 0.35;
+      rig.mouthCavity.scale.set(mW, mH, 1);
+      rig.mouthCavity.position.y = -jawDrop * 0.35;
+      rig.lipTop.scale.x = mW + 0.01;
+      rig.lipTop.position.y = 0.008 + (mH - 0.025) * 0.12;
+      rig.lipBottom.scale.x = mW + 0.01;
+      rig.lipBottom.position.y = -mH + 0.008;
+
+      const teethVis = Math.max(rig.faceState.teethShow, rig.talkOpen > 0.055 ? 0.85 : 0) * (mH > 0.048 ? 1 : 0);
+      rig.upperTeeth.visible = teethVis > 0.05;
+      rig.upperTeeth.scale.set(Math.max(0.04, mW * 0.82), Math.min(0.052, mH * 0.44 * teethVis), 1);
+      rig.upperTeeth.position.y = 0.004 - rig.upperTeeth.scale.y * 0.5;
+
+      const tongueVis = Math.max(rig.faceState.tongueShow, rig.talkOpen > 0.07 ? 0.72 : 0) * (mH > 0.075 ? 1 : 0);
+      rig.tongueMesh.visible = tongueVis > 0.05;
+      rig.tongueMesh.scale.set(Math.max(0.04, mW * 0.62), Math.min(0.068, mH * 0.44 * tongueVis), 1);
+      rig.tongueMesh.position.y = -mH + rig.tongueMesh.scale.y * 0.5 + 0.012;
+
+      const showCornerCurve = (isHappyFace || currentExpression === 'angry' || isPainFace) && rig.talkOpen < 0.035;
+      const cornerOffsetX = Math.max(0.02, mW * 0.5 - 0.008);
+      const cornerOffsetY = showCornerCurve
+        ? isHappyFace && !isPainFace
+          ? Math.min(0.018, mH * 0.16)
+          : -Math.min(0.016, mH * 0.16)
+        : 0;
+      rig.mouthCornerLeft.visible = showCornerCurve;
+      rig.mouthCornerRight.visible = showCornerCurve;
+      rig.mouthCornerLeft.position.set(cornerOffsetX, cornerOffsetY, 0);
+      rig.mouthCornerLeft.rotation.z = rig.faceState.cornerRot * 0.45;
+      rig.mouthCornerLeft.scale.set(1, 1, 1);
+      rig.mouthCornerRight.position.set(-cornerOffsetX, cornerOffsetY, 0);
+      rig.mouthCornerRight.rotation.z = -rig.faceState.cornerRot * 0.45;
+      rig.mouthCornerRight.scale.set(1, 1, 1);
+    }
 
     const rigSpring = rig.spring ?? (rig.spring = createSecondarySpringState());
     stepSecondarySpring(

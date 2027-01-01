@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ProceduralSurfaceMapSet } from '../../rendering/proceduralMaps';
 import {
+  buildArticulatedMouth,
   createDrapedTrouserGeometry,
   createTailoredCollarGeometry,
   createTorsoBandGeometry,
@@ -640,51 +641,6 @@ function createUpperLashGeometry(side: 1 | -1): THREE.BufferGeometry {
     new THREE.Vector3(side * 0.09, 0.008, 0.008),
   ]);
   return new THREE.TubeGeometry(curve, 16, 0.0078, 8, false);
-}
-
-/**
- * Sleek, tapered, face-hugging curved adult male lip (width 1.0 to match updateRig scale.x).
- */
-function createCurvedLipGeometry(isTop: boolean): THREE.BufferGeometry {
-  const segs = 24;
-  const radialSegs = 10;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  for (let i = 0; i <= segs; i++) {
-    const u = i / segs;
-    const x = u - 0.5;
-    const taper = Math.pow(Math.max(0.06, Math.sin(u * Math.PI)), 0.75);
-    const ry = (isTop ? 0.011 : 0.014) * taper;
-    const rz = (isTop ? 0.015 : 0.018) * taper;
-    const cy = isTop
-      ? -Math.pow(Math.abs(x) * 2, 2) * 0.008 - Math.exp(-Math.pow(x / 0.14, 2)) * 0.003
-      : Math.pow(Math.abs(x) * 2, 2) * 0.006;
-    const cz = -x * x * 0.065;
-    for (let j = 0; j <= radialSegs; j++) {
-      const phi = (j / radialSegs) * Math.PI * 2;
-      positions.push(x, cy + Math.sin(phi) * ry, cz + Math.cos(phi) * rz);
-      uvs.push(u, j / radialSegs);
-    }
-  }
-
-  for (let i = 0; i < segs; i++) {
-    for (let j = 0; j < radialSegs; j++) {
-      const a = i * (radialSegs + 1) + j;
-      const b = a + 1;
-      const c = a + radialSegs + 1;
-      const d = c + 1;
-      indices.push(a, b, c, b, d, c);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
 }
 
 /**
@@ -1769,55 +1725,28 @@ export function buildSmoothBayuRigParts(opts: SmoothBayuOptions) {
   blushR.rotation.y = -0.38;
   faceGroup.add(blushR);
 
-  // Articulated mouth (aligns smoothly with updateRig's mouthY = 0.23)
-  const mouthGroup = new THREE.Group();
-  mouthGroup.name = 'Mouth';
-  mouthGroup.position.set(0, 0.23, 0.486);
-  faceGroup.add(mouthGroup);
-
-  const cavityGeo = trackGeo(new THREE.CylinderGeometry(0.49, 0.49, 0.055, 24));
-  cavityGeo.rotateX(Math.PI / 2);
-  const mouthCavity = new THREE.Mesh(cavityGeo, sharedFaceMats.mouthDark);
-  mouthCavity.position.z = -0.018;
-  mouthCavity.scale.set(0.21, 0.032, 1);
-  mouthGroup.add(mouthCavity);
-
-  const teethGeo = trackGeo(new THREE.CapsuleGeometry(0.32, 0.34, 6, 12));
-  teethGeo.rotateZ(Math.PI / 2);
-  teethGeo.scale(1, 0.85, 0.025);
-  const upperTeeth = new THREE.Mesh(teethGeo, sharedFaceMats.teeth);
-  upperTeeth.position.z = 0.014;
-  mouthGroup.add(upperTeeth);
-
-  const tongueGeo = trackGeo(new THREE.SphereGeometry(0.42, 14, 10));
-  tongueGeo.scale(1, 0.82, 0.028);
-  const tongueMesh = new THREE.Mesh(tongueGeo, sharedFaceMats.tongue);
-  tongueMesh.position.z = 0.012;
-  mouthGroup.add(tongueMesh);
-
-  const lipTopGeo = trackGeo(createCurvedLipGeometry(true));
-  const lipTop = new THREE.Mesh(lipTopGeo, matMaleLip);
-  lipTop.position.set(0, 0.018, 0.004);
-  mouthGroup.add(lipTop);
-
-  const lipBottomGeo = trackGeo(createCurvedLipGeometry(false));
-  const lipBottom = new THREE.Mesh(lipBottomGeo, matMaleLip);
-  lipBottom.position.set(0, -0.018, 0.004);
-  mouthGroup.add(lipBottom);
-
-  const cornerGeo = trackGeo(new THREE.SphereGeometry(0.011, 10, 10));
-  cornerGeo.scale(1.0, 0.72, 1.1);
-  const mouthCornerLeft = new THREE.Group();
-  mouthGroup.add(mouthCornerLeft);
-  const cL = new THREE.Mesh(cornerGeo, matMaleLip);
-  cL.position.z = 0.002;
-  mouthCornerLeft.add(cL);
-
-  const mouthCornerRight = new THREE.Group();
-  mouthGroup.add(mouthCornerRight);
-  const cR = new THREE.Mesh(cornerGeo, matMaleLip);
-  cR.position.z = 0.002;
-  mouthCornerRight.add(cR);
+  // Articulated mouth fitted precisely to Bayu's head surface (aligns with updateRig's mouthY = 0.23)
+  const {
+    mouthGroup,
+    mouthCavity,
+    upperTeeth,
+    tongueMesh,
+    lipTop,
+    lipBottom,
+    mouthCornerLeft,
+    mouthCornerRight,
+  } = buildArticulatedMouth({
+    faceGroup,
+    trackGeo,
+    matLip: matMaleLip,
+    sharedFaceMats,
+    fit: {
+      surfaceZ: 0.4956,
+      mouthY: 0.23,
+      curveK: 1.93,
+      chinSlope: -0.375,
+    },
+  });
 
   // Groomed thin mustache hugging smoothly onto upper-lip philtrum skin
   const mustacheGroup = new THREE.Group();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ProceduralSurfaceMapSet } from '../../rendering/proceduralMaps';
 import {
+  buildArticulatedMouth,
   buildSculptedHand,
   computeSkirtClothDeform,
   createDrapedTrouserGeometry,
@@ -798,48 +799,6 @@ function createUpperLashGeometry(side: 1 | -1): THREE.BufferGeometry {
   return new THREE.TubeGeometry(curve, 24, 0.0082, 10, false);
 }
 
-function createCurvedLipGeometry(isTop: boolean): THREE.BufferGeometry {
-  const segs = 32;
-  const radialSegs = 12;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  for (let i = 0; i <= segs; i++) {
-    const u = i / segs;
-    const x = u - 0.5;
-    const taper = Math.pow(Math.max(0.06, Math.sin(u * Math.PI)), 0.72);
-    const ry = (isTop ? 0.011 : 0.014) * taper;
-    const rz = (isTop ? 0.014 : 0.017) * taper;
-    const cy = isTop
-      ? -Math.pow(Math.abs(x) * 2, 2) * 0.005 - Math.exp(-Math.pow(x / 0.14, 2)) * 0.0025
-      : Math.pow(Math.abs(x) * 2, 2) * 0.006;
-    const cz = -x * x * 0.065;
-    for (let j = 0; j <= radialSegs; j++) {
-      const phi = (j / radialSegs) * Math.PI * 2;
-      positions.push(x, cy + Math.sin(phi) * ry, cz + Math.cos(phi) * rz);
-      uvs.push(u, j / radialSegs);
-    }
-  }
-
-  for (let i = 0; i < segs; i++) {
-    for (let j = 0; j < radialSegs; j++) {
-      const a = i * (radialSegs + 1) + j;
-      const b = a + 1;
-      const c = a + radialSegs + 1;
-      const d = c + 1;
-      indices.push(a, b, c, b, d, c);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
 function createWomanSneakerSoleShape(): THREE.Shape {
   const s = new THREE.Shape();
   s.moveTo(0, 0.125);
@@ -1433,52 +1392,29 @@ export function buildSmoothRismaRigParts(opts: SmoothRismaOptions) {
   blushR.rotation.y = -0.38;
   faceGroup.add(blushR);
 
-  const mouthGroup = new THREE.Group();
-  mouthGroup.name = 'Mouth';
-  mouthGroup.position.set(0, 0.23, 0.476);
-  faceGroup.add(mouthGroup);
-
-  const cavityGeo = trackGeo(new THREE.CylinderGeometry(0.49, 0.49, 0.055, 28));
-  cavityGeo.rotateX(Math.PI / 2);
-  const mouthCavity = new THREE.Mesh(cavityGeo, sharedFaceMats.mouthDark);
-  mouthCavity.position.z = -0.018;
-  mouthCavity.scale.set(0.21, 0.032, 1);
-  mouthGroup.add(mouthCavity);
-
-  const teethGeo = trackGeo(new THREE.CapsuleGeometry(0.32, 0.34, 8, 16));
-  teethGeo.rotateZ(Math.PI / 2);
-  teethGeo.scale(1, 0.85, 0.025);
-  const upperTeeth = new THREE.Mesh(teethGeo, sharedFaceMats.teeth);
-  upperTeeth.position.z = 0.014;
-  mouthGroup.add(upperTeeth);
-
-  const tongueGeo = trackGeo(new THREE.SphereGeometry(0.42, 18, 12));
-  tongueGeo.scale(1, 0.82, 0.028);
-  const tongueMesh = new THREE.Mesh(tongueGeo, sharedFaceMats.tongue);
-  tongueMesh.position.z = 0.012;
-  mouthGroup.add(tongueMesh);
-
-  const lipTop = new THREE.Mesh(trackGeo(createCurvedLipGeometry(true)), matFemaleLip);
-  lipTop.position.set(0, 0.018, 0.004);
-  mouthGroup.add(lipTop);
-
-  const lipBottom = new THREE.Mesh(trackGeo(createCurvedLipGeometry(false)), matFemaleLip);
-  lipBottom.position.set(0, -0.018, 0.004);
-  mouthGroup.add(lipBottom);
-
-  const cornerGeo = trackGeo(new THREE.SphereGeometry(0.011, 12, 10));
-  cornerGeo.scale(1.0, 0.72, 1.1);
-  const mouthCornerLeft = new THREE.Group();
-  mouthGroup.add(mouthCornerLeft);
-  const cL = new THREE.Mesh(cornerGeo, matFemaleLip);
-  cL.position.z = 0.002;
-  mouthCornerLeft.add(cL);
-
-  const mouthCornerRight = new THREE.Group();
-  mouthGroup.add(mouthCornerRight);
-  const cR = new THREE.Mesh(cornerGeo, matFemaleLip);
-  cR.position.z = 0.002;
-  mouthCornerRight.add(cR);
+  const {
+    mouthGroup,
+    mouthCavity,
+    upperTeeth,
+    tongueMesh,
+    lipTop,
+    lipBottom,
+    mouthCornerLeft,
+    mouthCornerRight,
+  } = buildArticulatedMouth({
+    faceGroup,
+    trackGeo,
+    matLip: matFemaleLip,
+    sharedFaceMats,
+    fit: {
+      surfaceZ: 0.4677,
+      mouthY: 0.23,
+      curveK: 2.27,
+      chinSlope: -0.458,
+      fullness: 1.06,
+      smileArc: 1.08,
+    },
+  });
 
   // =========================================================================
   // 5. TAILORED LONG GAMIS SLEEVES (SPHERICAL SHOULDER/ELBOW DOME, WRISTS) & HANDS

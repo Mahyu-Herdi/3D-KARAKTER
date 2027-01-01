@@ -357,6 +357,7 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
     matBlush,
     matLash,
     sharedFaceMats,
+    mouthFit: { surfaceZ: 0.4972, mouthY: 0.23, curveK: 1.74, chinSlope: -0.415 },
   });
 
   // Neat graying mustache + classic vintage glasses

@@ -392,6 +392,7 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
     matBlush,
     matLash,
     sharedFaceMats,
+    mouthFit: { surfaceZ: 0.4922, mouthY: 0.23, curveK: 1.87, chinSlope: -0.409 },
   });
 
   // Long cream koko sleeves (centered spherical socket + cloth ball-joint elbows) + black wristwatch

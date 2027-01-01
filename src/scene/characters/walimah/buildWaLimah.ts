@@ -427,6 +427,7 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
     matBlush,
     matLash,
     sharedFaceMats,
+    mouthFit: { surfaceZ: 0.4872, mouthY: 0.23, curveK: 1.99, chinSlope: -0.439, fullness: 0.98 },
   });
   buildSmoothGlasses({ faceGroup: face.faceGroup, trackGeo, matFrame: matGlasses, matBridge: matBrass });
 

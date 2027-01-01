@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ProceduralSurfaceMapSet } from '../../rendering/proceduralMaps';
 import {
+  buildArticulatedMouth,
   buildSculptedHand,
   createDrapedTrouserGeometry,
   createSphericalSleeveGeometry,
@@ -552,51 +553,6 @@ function createUpperLashGeometry(side: 1 | -1): THREE.BufferGeometry {
     new THREE.Vector3(side * 0.094, 0.008, 0.008),
   ]);
   return new THREE.TubeGeometry(curve, 24, 0.0085, 10, false);
-}
-
-/**
- * Tapered curved kid lip (width 1.0 to match updateRig scale.x).
- */
-function createCurvedLipGeometry(isTop: boolean): THREE.BufferGeometry {
-  const segs = 32;
-  const radialSegs = 12;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  for (let i = 0; i <= segs; i++) {
-    const u = i / segs;
-    const x = u - 0.5;
-    const taper = Math.pow(Math.max(0.06, Math.sin(u * Math.PI)), 0.72);
-    const ry = (isTop ? 0.012 : 0.015) * taper;
-    const rz = (isTop ? 0.016 : 0.019) * taper;
-    const cy = isTop
-      ? -Math.pow(Math.abs(x) * 2, 2) * 0.006 - Math.exp(-Math.pow(x / 0.14, 2)) * 0.002
-      : Math.pow(Math.abs(x) * 2, 2) * 0.007;
-    const cz = -x * x * 0.062;
-    for (let j = 0; j <= radialSegs; j++) {
-      const phi = (j / radialSegs) * Math.PI * 2;
-      positions.push(x, cy + Math.sin(phi) * ry, cz + Math.cos(phi) * rz);
-      uvs.push(u, j / radialSegs);
-    }
-  }
-
-  for (let i = 0; i < segs; i++) {
-    for (let j = 0; j < radialSegs; j++) {
-      const a = i * (radialSegs + 1) + j;
-      const b = a + 1;
-      const c = a + radialSegs + 1;
-      const d = c + 1;
-      indices.push(a, b, c, b, d, c);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
 }
 
 /**
@@ -1454,53 +1410,30 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
   blushR.rotation.y = -0.4;
   faceGroup.add(blushR);
 
-  // Articulated mouth (aligns cleanly with updateRig's mouthY + zezenMouthOffset = 0.215)
-  const mouthGroup = new THREE.Group();
-  mouthGroup.name = 'Mouth';
-  mouthGroup.position.set(0, 0.215, 0.472);
-  faceGroup.add(mouthGroup);
-
-  const cavityGeo = trackGeo(new THREE.CylinderGeometry(0.49, 0.49, 0.055, 22));
-  cavityGeo.rotateX(Math.PI / 2);
-  const mouthCavity = new THREE.Mesh(cavityGeo, sharedFaceMats.mouthDark);
-  mouthCavity.position.z = -0.018;
-  mouthCavity.scale.set(0.21, 0.032, 1);
-  mouthGroup.add(mouthCavity);
-
-  const teethGeo = trackGeo(new THREE.CapsuleGeometry(0.32, 0.34, 6, 12));
-  teethGeo.rotateZ(Math.PI / 2);
-  teethGeo.scale(1, 0.85, 0.025);
-  const upperTeeth = new THREE.Mesh(teethGeo, sharedFaceMats.teeth);
-  upperTeeth.position.z = 0.014;
-  mouthGroup.add(upperTeeth);
-
-  const tongueGeo = trackGeo(new THREE.SphereGeometry(0.42, 14, 10));
-  tongueGeo.scale(1, 0.82, 0.028);
-  const tongueMesh = new THREE.Mesh(tongueGeo, sharedFaceMats.tongue);
-  tongueMesh.position.z = 0.012;
-  mouthGroup.add(tongueMesh);
-
-  const lipTop = new THREE.Mesh(trackGeo(createCurvedLipGeometry(true)), matKidLip);
-  lipTop.position.set(0, 0.018, 0.004);
-  mouthGroup.add(lipTop);
-
-  const lipBottom = new THREE.Mesh(trackGeo(createCurvedLipGeometry(false)), matKidLip);
-  lipBottom.position.set(0, -0.018, 0.004);
-  mouthGroup.add(lipBottom);
-
-  const cornerGeo = trackGeo(new THREE.SphereGeometry(0.011, 10, 10));
-  cornerGeo.scale(1.0, 0.72, 1.1);
-  const mouthCornerLeft = new THREE.Group();
-  mouthGroup.add(mouthCornerLeft);
-  const cL = new THREE.Mesh(cornerGeo, matKidLip);
-  cL.position.z = 0.002;
-  mouthCornerLeft.add(cL);
-
-  const mouthCornerRight = new THREE.Group();
-  mouthGroup.add(mouthCornerRight);
-  const cR = new THREE.Mesh(cornerGeo, matKidLip);
-  cR.position.z = 0.002;
-  mouthCornerRight.add(cR);
+  // Articulated mouth fitted precisely to Zezen's head surface (aligns with updateRig's mouthY + zezenMouthOffset = 0.215)
+  const {
+    mouthGroup,
+    mouthCavity,
+    upperTeeth,
+    tongueMesh,
+    lipTop,
+    lipBottom,
+    mouthCornerLeft,
+    mouthCornerRight,
+  } = buildArticulatedMouth({
+    faceGroup,
+    trackGeo,
+    matLip: matKidLip,
+    sharedFaceMats,
+    fit: {
+      surfaceZ: 0.4548,
+      mouthY: 0.215,
+      curveK: 1.67,
+      chinSlope: -0.71,
+      fullness: 0.96,
+      smileArc: 1.1,
+    },
+  });
 
   // =========================================================================
   // 5. SEAMLESS SPHERICAL-SOCKET KID SHOULDERS, SLEEVES & BALL-JOINT ELBOWS

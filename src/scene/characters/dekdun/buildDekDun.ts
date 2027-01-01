@@ -604,6 +604,7 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
     sharedFaceMats,
     eyeScaleY: 0.62,
     browThickness: 0.015,
+    mouthFit: { surfaceZ: 0.4809, mouthY: 0.23, curveK: 1.54, chinSlope: -0.689, fullness: 0.96, smileArc: 1.08 },
   });
 
   // Arms: spherical-socket green sleeves + unified arm axis + ball-joint bare youth elbows

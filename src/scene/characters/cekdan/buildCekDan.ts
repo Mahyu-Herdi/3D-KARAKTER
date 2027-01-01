@@ -615,6 +615,7 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
     matBlush,
     matLash,
     sharedFaceMats,
+    mouthFit: { surfaceZ: 0.4922, mouthY: 0.23, curveK: 1.87, chinSlope: -0.409 },
   });
 
   // Short football jersey sleeves (centered true spherical socket + unified arm axis) + bare arms + wristwatch

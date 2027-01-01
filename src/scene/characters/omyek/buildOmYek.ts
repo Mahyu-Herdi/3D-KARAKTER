@@ -409,6 +409,7 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     matBlush,
     matLash,
     sharedFaceMats,
+    mouthFit: { surfaceZ: 0.4922, mouthY: 0.23, curveK: 2.02, chinSlope: -0.409 },
   });
 
   // Drop-shoulder long overshirt sleeves (centered spherical socket + elbow ball-joint drape) & wristwatch
