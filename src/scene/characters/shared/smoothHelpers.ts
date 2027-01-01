@@ -1436,6 +1436,7 @@ function attachMouthMorphs(
   xs: number[],
   curveK: number,
   smileMult: number,
+  xScale = 1.0,
 ): void {
   const n = basePositions.length;
   const deltaWide = new Float32Array(n);
@@ -1446,11 +1447,12 @@ function attachMouthMorphs(
   const wRef2 = MOUTH_REF_WIDTH * MOUTH_REF_WIDTH;
   const wWide2 = MOUTH_WIDE_WIDTH * MOUTH_WIDE_WIDTH;
   const wNarrow2 = MOUTH_NARROW_WIDTH * MOUTH_NARROW_WIDTH;
+  const xScale2 = xScale * xScale;
 
   for (let i = 0; i < xs.length; i++) {
     const x = xs[i];
     const ax = Math.min(1, Math.abs(x) * 2);
-    const x2 = x * x;
+    const x2 = x * x * xScale2;
     const vi = i * 3;
     deltaWide[vi + 2] = -(wWide2 - wRef2) * curveK * x2;
     deltaNarrow[vi + 2] = (wRef2 - wNarrow2) * curveK * x2;
@@ -1466,6 +1468,174 @@ function attachMouthMorphs(
     new THREE.Float32BufferAttribute(deltaFrown, 3),
   ];
   geo.morphTargetsRelative = true;
+}
+
+let cachedMouthInteriorMats: {
+  cavity: THREE.MeshStandardMaterial;
+  teeth: THREE.MeshStandardMaterial;
+  tongue: THREE.MeshStandardMaterial;
+} | null = null;
+
+function createSRGBCanvasTexture(
+  sizeW: number,
+  sizeH: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = sizeW;
+  canvas.height = sizeH;
+  const ctx = canvas.getContext('2d');
+  if (ctx) draw(ctx, sizeW, sizeH);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function getMouthInteriorMats() {
+  if (cachedMouthInteriorMats) return cachedMouthInteriorMats;
+
+  // Deep throat shadow cavity texture (dark burgundy center, soft warm inner-lip rim & upper shadow)
+  const cavityTex = createSRGBCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#20080d';
+    ctx.fillRect(0, 0, w, h);
+
+    const rad = ctx.createRadialGradient(w * 0.5, h * 0.56, w * 0.06, w * 0.5, h * 0.52, w * 0.56);
+    rad.addColorStop(0, '#140408');
+    rad.addColorStop(0.52, '#2d0d13');
+    rad.addColorStop(0.85, '#4a1920');
+    rad.addColorStop(1, '#5d242a');
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, w, h);
+
+    const topAO = ctx.createLinearGradient(0, 0, 0, h * 0.42);
+    topAO.addColorStop(0, 'rgba(10, 2, 4, 0.72)');
+    topAO.addColorStop(1, 'rgba(10, 2, 4, 0.0)');
+    ctx.fillStyle = topAO;
+    ctx.fillRect(0, 0, w, h * 0.42);
+  });
+
+  // Subtle curved ivory upper-tooth arch with gum shadow, individual rounded teeth & side falloff into darkness
+  const teethTex = createSRGBCanvasTexture(192, 96, (ctx, w, h) => {
+    ctx.fillStyle = '#260b10';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle soft gum shadow line at very top
+    const gumGrad = ctx.createLinearGradient(0, 0, 0, h * 0.34);
+    gumGrad.addColorStop(0, '#542127');
+    gumGrad.addColorStop(0.65, '#8e4a4e');
+    gumGrad.addColorStop(1, '#c48f8c');
+    ctx.fillStyle = gumGrad;
+    ctx.fillRect(0, 0, w, h * 0.34);
+
+    // 6 clean stylized rounded upper teeth (slightly wider central incisors)
+    const spans: [number, number, number][] = [
+      [0.05, 0.19, 0.78],
+      [0.195, 0.335, 0.86],
+      [0.34, 0.495, 0.96],
+      [0.505, 0.66, 0.96],
+      [0.665, 0.805, 0.86],
+      [0.81, 0.95, 0.78],
+    ];
+    for (const [u0, u1, hFrac] of spans) {
+      const x = u0 * w;
+      const tw = (u1 - u0) * w;
+      const th = h * hFrac * 0.88;
+      const y = h * 0.12;
+      const r = Math.min(tw * 0.3, h * 0.18);
+
+      const tg = ctx.createLinearGradient(x, y, x, y + th);
+      tg.addColorStop(0, '#bfb2a4');
+      tg.addColorStop(0.28, '#e8dfd1');
+      tg.addColorStop(0.75, '#f0e9dc');
+      tg.addColorStop(1, '#d9cfc0');
+      ctx.fillStyle = tg;
+
+      ctx.beginPath();
+      ctx.moveTo(x + 1, y);
+      ctx.lineTo(x + tw - 1, y);
+      ctx.lineTo(x + tw - 1, y + th - r);
+      ctx.quadraticCurveTo(x + tw - 1, y + th, x + tw - r, y + th);
+      ctx.lineTo(x + r, y + th);
+      ctx.quadraticCurveTo(x + 1, y + th, x + 1, y + th - r);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Smooth upper overhang shadow cast by the upper lip onto teeth
+    const lipShadow = ctx.createLinearGradient(0, 0, 0, h * 0.44);
+    lipShadow.addColorStop(0, 'rgba(20, 6, 9, 0.72)');
+    lipShadow.addColorStop(0.5, 'rgba(20, 6, 9, 0.24)');
+    lipShadow.addColorStop(1, 'rgba(20, 6, 9, 0.0)');
+    ctx.fillStyle = lipShadow;
+    ctx.fillRect(0, 0, w, h * 0.44);
+
+    // Side shadow vignette so teeth recede naturally inside dark mouth corners
+    const sideL = ctx.createLinearGradient(0, 0, w * 0.28, 0);
+    sideL.addColorStop(0, 'rgba(32, 8, 13, 0.95)');
+    sideL.addColorStop(0.55, 'rgba(32, 8, 13, 0.35)');
+    sideL.addColorStop(1, 'rgba(32, 8, 13, 0.0)');
+    ctx.fillStyle = sideL;
+    ctx.fillRect(0, 0, w * 0.28, h);
+
+    const sideR = ctx.createLinearGradient(w * 0.72, 0, w, 0);
+    sideR.addColorStop(0, 'rgba(32, 8, 13, 0.0)');
+    sideR.addColorStop(0.45, 'rgba(32, 8, 13, 0.35)');
+    sideR.addColorStop(1, 'rgba(32, 8, 13, 0.95)');
+    ctx.fillStyle = sideR;
+    ctx.fillRect(w * 0.72, 0, w * 0.28, h);
+  });
+
+  // Soft shaded rounded tongue blending into deep mouth shadow around its perimeter
+  const tongueTex = createSRGBCanvasTexture(128, 96, (ctx, w, h) => {
+    ctx.fillStyle = '#24090e';
+    ctx.fillRect(0, 0, w, h);
+
+    const rad = ctx.createRadialGradient(w * 0.5, h * 0.54, w * 0.04, w * 0.5, h * 0.6, w * 0.48);
+    rad.addColorStop(0, '#c86c70');
+    rad.addColorStop(0.42, '#a74c51');
+    rad.addColorStop(0.75, '#68242a');
+    rad.addColorStop(1, '#24090e');
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle soft central tongue groove (median sulcus)
+    const groove = ctx.createLinearGradient(w * 0.45, 0, w * 0.55, 0);
+    groove.addColorStop(0, 'rgba(72, 20, 26, 0.0)');
+    groove.addColorStop(0.5, 'rgba(72, 20, 26, 0.34)');
+    groove.addColorStop(1, 'rgba(72, 20, 26, 0.0)');
+    ctx.fillStyle = groove;
+    ctx.fillRect(w * 0.45, h * 0.14, w * 0.1, h * 0.62);
+
+    // Gentle moist specular highlight across rounded tongue tip
+    const sheen = ctx.createRadialGradient(w * 0.48, h * 0.38, 1, w * 0.5, h * 0.4, w * 0.18);
+    sheen.addColorStop(0, 'rgba(255, 210, 210, 0.28)');
+    sheen.addColorStop(1, 'rgba(255, 210, 210, 0.0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, h);
+  });
+
+  cachedMouthInteriorMats = {
+    cavity: new THREE.MeshStandardMaterial({
+      map: cavityTex,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.12,
+    }),
+    teeth: new THREE.MeshStandardMaterial({
+      map: teethTex,
+      roughness: 0.36,
+      metalness: 0.0,
+      envMapIntensity: 0.32,
+    }),
+    tongue: new THREE.MeshStandardMaterial({
+      map: tongueTex,
+      roughness: 0.56,
+      metalness: 0.0,
+      envMapIntensity: 0.28,
+    }),
+  };
+  return cachedMouthInteriorMats;
 }
 
 /**
@@ -1536,28 +1706,28 @@ export function createCurvedLipGeometry(
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  attachMouthMorphs(geo, positions, xs, curveK, smileArc);
+  attachMouthMorphs(geo, positions, xs, curveK, smileArc, 1.0);
   return geo;
 }
 
 /**
  * Curved inner-mouth opening shell facing +Z (width 1.0, height 1.0) matching skull curvature.
  */
-function createCurvedMouthCavityGeometry(curveK: number, smileArc: number): THREE.BufferGeometry {
+function createCurvedMouthCavityGeometry(curveK: number, smileArc: number, xScale = 0.88): THREE.BufferGeometry {
   const xSegs = 20;
   const ySegs = 6;
   const positions: number[] = [];
   const xs: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const wRef2 = MOUTH_REF_WIDTH * MOUTH_REF_WIDTH;
+  const wEff2 = MOUTH_REF_WIDTH * xScale * (MOUTH_REF_WIDTH * xScale);
 
   for (let ix = 0; ix <= xSegs; ix++) {
     const u = ix / xSegs;
     const x = u - 0.5;
     const ax = Math.min(1, Math.abs(x) * 2);
     const halfH = 0.5 * Math.pow(Math.max(0.0, 1 - ax * ax), 0.55);
-    const cz = -curveK * wRef2 * x * x;
+    const cz = -curveK * wEff2 * x * x;
     for (let iy = 0; iy <= ySegs; iy++) {
       const v = iy / ySegs;
       const t = v * 2 - 1;
@@ -1583,33 +1753,36 @@ function createCurvedMouthCavityGeometry(curveK: number, smileArc: number): THRE
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  attachMouthMorphs(geo, positions, xs, curveK, smileArc);
+  attachMouthMorphs(geo, positions, xs, curveK, smileArc * 0.82, xScale);
   return geo;
 }
 
 /**
  * Curved upper-teeth arch facing +Z (width 1.0, height 1.0) tucked neatly behind the upper lip.
  */
-function createCurvedTeethArchGeometry(curveK: number, smileArc: number): THREE.BufferGeometry {
-  const xSegs = 20;
-  const ySegs = 4;
+function createCurvedTeethArchGeometry(curveK: number, smileArc: number, xScale = 0.64): THREE.BufferGeometry {
+  const xSegs = 22;
+  const ySegs = 5;
   const positions: number[] = [];
   const xs: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const wRef2 = MOUTH_REF_WIDTH * MOUTH_REF_WIDTH;
+  const wEff2 = MOUTH_REF_WIDTH * xScale * (MOUTH_REF_WIDTH * xScale);
 
   for (let ix = 0; ix <= xSegs; ix++) {
     const u = ix / xSegs;
     const x = u - 0.5;
     const ax = Math.min(1, Math.abs(x) * 2);
-    const halfH = 0.5 * Math.pow(Math.max(0.08, 1 - ax * ax * 0.85), 0.5);
-    const cz = -curveK * wRef2 * x * x;
+    // Gently arched bottom silhouette so teeth fit organically inside the upper oval mouth
+    const topY = 0.5;
+    const botY = -0.5 + ax * ax * 0.24;
+    const cz = -curveK * wEff2 * x * x;
     for (let iy = 0; iy <= ySegs; iy++) {
       const v = iy / ySegs;
+      const y = THREE.MathUtils.lerp(botY, topY, v);
       const t = v * 2 - 1;
-      const bulge = Math.sqrt(Math.max(0, 1 - t * t)) * 0.0018 * (1 - ax * 0.35);
-      positions.push(x, t * halfH, cz + bulge);
+      const bulge = Math.sqrt(Math.max(0, 1 - t * t)) * 0.0022 * (1 - ax * 0.45);
+      positions.push(x, y, cz + bulge);
       xs.push(x);
       uvs.push(u, v);
     }
@@ -1630,32 +1803,33 @@ function createCurvedTeethArchGeometry(curveK: number, smileArc: number): THREE.
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  attachMouthMorphs(geo, positions, xs, curveK, smileArc);
+  // Teeth stay nearly horizontal when smiling (only subtle arch alignment)
+  attachMouthMorphs(geo, positions, xs, curveK, smileArc * 0.18, xScale);
   return geo;
 }
 
 /**
- * Curved rounded tongue cushion facing +Z (width 1.0, height 1.0) sitting inside lower mouth.
+ * Curved rounded tongue cushion facing +Z (width 1.0, height 1.0) sitting low inside the mouth.
  */
-function createCurvedTongueGeometry(curveK: number, smileArc: number): THREE.BufferGeometry {
+function createCurvedTongueGeometry(curveK: number, xScale = 0.56): THREE.BufferGeometry {
   const xSegs = 16;
-  const ySegs = 5;
+  const ySegs = 6;
   const positions: number[] = [];
   const xs: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const wRef2 = MOUTH_REF_WIDTH * MOUTH_REF_WIDTH;
+  const wEff2 = MOUTH_REF_WIDTH * xScale * (MOUTH_REF_WIDTH * xScale);
 
   for (let ix = 0; ix <= xSegs; ix++) {
     const u = ix / xSegs;
     const x = u - 0.5;
     const ax = Math.min(1, Math.abs(x) * 2);
-    const halfH = 0.5 * Math.pow(Math.max(0.0, 1 - ax * ax), 0.65);
-    const cz = -curveK * wRef2 * x * x;
+    const halfH = 0.5 * Math.pow(Math.max(0.0, 1 - ax * ax), 0.7);
+    const cz = -curveK * wEff2 * x * x;
     for (let iy = 0; iy <= ySegs; iy++) {
       const v = iy / ySegs;
       const t = v * 2 - 1;
-      const dome = Math.sqrt(Math.max(0, 1 - t * t)) * Math.sqrt(Math.max(0, 1 - ax * ax)) * 0.0022;
+      const dome = Math.sqrt(Math.max(0, 1 - t * t)) * Math.sqrt(Math.max(0, 1 - ax * ax)) * 0.0042;
       positions.push(x, t * halfH, cz + dome);
       xs.push(x);
       uvs.push(u, v);
@@ -1677,7 +1851,8 @@ function createCurvedTongueGeometry(curveK: number, smileArc: number): THREE.Buf
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  attachMouthMorphs(geo, positions, xs, curveK, smileArc);
+  // Tongue stays level inside the lower mouth instead of bending up at corners
+  attachMouthMorphs(geo, positions, xs, curveK, 0.0, xScale);
   return geo;
 }
 
@@ -1692,12 +1867,13 @@ export function buildArticulatedMouth(opts: {
   sharedFaceMats: SharedFaceMats;
   fit: MouthFitParams;
 }) {
-  const { faceGroup, trackGeo, matLip, sharedFaceMats, fit } = opts;
+  const { faceGroup, trackGeo, matLip, fit } = opts;
   const mouthY = fit.mouthY ?? 0.23;
   const baseZ = fit.surfaceZ - 0.003; // tuck rear lip seam 0.003 into skin
   const curveK = fit.curveK;
   const fullness = fit.fullness ?? 1.0;
   const smileArc = fit.smileArc ?? 1.0;
+  const interiorMats = getMouthInteriorMats();
 
   const lipTopBaseZ = 0.0032;
   const lipBotBaseZ = 0.0024;
@@ -1725,29 +1901,29 @@ export function buildArticulatedMouth(opts: {
   faceGroup.add(mouthGroup);
 
   const mouthCavity = new THREE.Mesh(
-    trackGeo(createCurvedMouthCavityGeometry(curveK, smileArc)),
-    sharedFaceMats.mouthDark,
+    trackGeo(createCurvedMouthCavityGeometry(curveK, smileArc, 0.88)),
+    interiorMats.cavity,
   );
   mouthCavity.position.set(0, -0.0004, cavityBaseZ);
-  mouthCavity.scale.set(0.19, 0.004, 1);
+  mouthCavity.scale.set(0.185, 0.004, 1);
   mouthCavity.visible = false;
   mouthGroup.add(mouthCavity);
 
   const tongueMesh = new THREE.Mesh(
-    trackGeo(createCurvedTongueGeometry(curveK, smileArc)),
-    sharedFaceMats.tongue,
+    trackGeo(createCurvedTongueGeometry(curveK, 0.56)),
+    interiorMats.tongue,
   );
   tongueMesh.position.set(0, -0.015, tongueBaseZ);
-  tongueMesh.scale.set(0.12, 0.01, 1);
+  tongueMesh.scale.set(0.118, 0.01, 1);
   tongueMesh.visible = false;
   mouthGroup.add(tongueMesh);
 
   const upperTeeth = new THREE.Mesh(
-    trackGeo(createCurvedTeethArchGeometry(curveK, smileArc)),
-    sharedFaceMats.teeth,
+    trackGeo(createCurvedTeethArchGeometry(curveK, smileArc, 0.64)),
+    interiorMats.teeth,
   );
   upperTeeth.position.set(0, -0.002, teethBaseZ);
-  upperTeeth.scale.set(0.16, 0.01, 1);
+  upperTeeth.scale.set(0.134, 0.01, 1);
   upperTeeth.visible = false;
   mouthGroup.add(upperTeeth);
 
