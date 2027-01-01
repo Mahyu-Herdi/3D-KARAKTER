@@ -93,6 +93,7 @@ export interface HumanMotionState {
   rAnkX: number;
   hipsPosX: number;
   hipsPosY: number;
+  hipsPosZ: number;
   hipsRotX: number;
   hipsRotY: number;
   hipsRotZ: number;
@@ -133,6 +134,7 @@ export function createHumanMotionState(baseHipY = 1.76): HumanMotionState {
     rAnkX: 0,
     hipsPosX: 0,
     hipsPosY: baseHipY,
+    hipsPosZ: 0,
     hipsRotX: 0,
     hipsRotY: 0,
     hipsRotZ: 0,

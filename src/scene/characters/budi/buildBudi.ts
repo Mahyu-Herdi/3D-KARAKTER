@@ -429,7 +429,8 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
       24,
     ),
   );
-  const wristGeo = trackGeo(new THREE.CylinderGeometry(0.046, 0.042, 0.08, 18));
+  const wristGeo = trackGeo(new THREE.CylinderGeometry(0.046, 0.043, 0.11, 22));
+  wristGeo.scale(0.68, 1.0, 1.06);
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
@@ -458,8 +459,8 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
     cuffGold.position.y = -0.296;
     elbowGroup.add(cuffGold);
 
-    const wrist = new THREE.Mesh(wristGeo, matSkinDark);
-    wrist.position.y = -0.355;
+    const wrist = new THREE.Mesh(wristGeo, matSkin);
+    wrist.position.y = -0.362;
     elbowGroup.add(wrist);
 
     if (side === 1) {
@@ -467,13 +468,14 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
       watchGroup.name = 'BudiWatch';
       watchGroup.userData.optionalAsset = 'watch';
       elbowGroup.add(watchGroup);
-      const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.046, 0.008, 8, 22)), matWatch);
+      const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.045, 0.0075, 10, 26)), matWatch);
       strap.rotation.x = Math.PI / 2;
+      strap.scale.set(0.84, 1.2, 1.12);
       strap.position.y = -0.36;
       watchGroup.add(strap);
       const wCase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.014, 18)), matWatch);
       wCase.rotation.z = Math.PI / 2;
-      wCase.position.set(0.046, -0.36, 0);
+      wCase.position.set(0.04, -0.36, 0);
       watchGroup.add(wCase);
     }
 

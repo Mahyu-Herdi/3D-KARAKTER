@@ -745,16 +745,17 @@ function createDomeSleeveGeometry(
   domeHeight: number,
   segs = 36,
 ): THREE.BufferGeometry {
-  const effDome = Math.min(domeHeight, Math.max(shoulderRx, shoulderRz) * 0.64);
+  const effDome = Math.min(domeHeight, Math.max(shoulderRx, shoulderRz) * 0.46);
   const rings: Array<{ y: number; rx: number; rz: number; xShift: number; tBody: number }> = [];
-  const bodySteps = 8;
+  const bodySteps = 10;
   for (let i = 0; i <= bodySteps; i++) {
     const t = i / bodySteps;
-    const ease = Math.pow(Math.sin(t * Math.PI * 0.5), 0.92);
+    const ease = t * t * (3 - 2 * t);
+    const drapeBelly = Math.sin(t * Math.PI) * 0.0042;
     rings.push({
       y: THREE.MathUtils.lerp(-length, 0, t),
-      rx: THREE.MathUtils.lerp(openRx, shoulderRx, ease),
-      rz: THREE.MathUtils.lerp(openRz, shoulderRz, ease),
+      rx: THREE.MathUtils.lerp(openRx, shoulderRx, ease) + drapeBelly,
+      rz: THREE.MathUtils.lerp(openRz, shoulderRz, ease) + drapeBelly,
       xShift: -side * Math.pow(t, 1.4) * 0.016,
       tBody: t,
     });
@@ -763,9 +764,9 @@ function createDomeSleeveGeometry(
   for (let i = 1; i <= domeSteps; i++) {
     const t = i / domeSteps;
     const a = t * (Math.PI * 0.495);
-    const radScale = Math.pow(Math.cos(a), 0.94);
+    const radScale = Math.pow(Math.cos(a), 0.72);
     rings.push({
-      y: Math.pow(Math.sin(a), 0.85) * effDome,
+      y: Math.pow(Math.sin(a), 1.12) * effDome,
       rx: Math.max(0.008, radScale * shoulderRx),
       rz: Math.max(0.008, radScale * shoulderRz),
       xShift: -side * (0.016 + Math.pow(t, 0.9) * 0.052),
@@ -782,8 +783,8 @@ function createDomeSleeveGeometry(
     for (let s = 0; s <= segs; s++) {
       const u = s / segs;
       const ang = u * Math.PI * 2;
-      const foldMask = tBody < 0.98 ? Math.sin(Math.max(0.08, tBody) * Math.PI) : 0;
-      const fold = (Math.sin(ang * 4 + tBody * 5.2) * 0.003 + Math.cos(ang * 6 - tBody * 4.0) * 0.0014) * foldMask;
+      const foldMask = tBody < 0.98 ? Math.sin(Math.max(0.08, tBody) * Math.PI) * (0.45 + 0.55 * (1 - tBody)) : 0;
+      const fold = (Math.sin(ang * 3) * 0.0022 + Math.cos(ang * 5 - tBody * 1.6) * 0.001) * foldMask;
       positions.push(Math.cos(ang) * (rx + fold) + xShift, y, Math.sin(ang) * (rz + fold));
       uvs.push(u, v);
     }
@@ -805,7 +806,7 @@ function createDomeSleeveGeometry(
   }
   const lastRow = (rings.length - 1) * (segs + 1);
   const topCenter = positions.length / 3;
-  positions.push(rings[rings.length - 1].xShift, domeHeight, 0);
+  positions.push(rings[rings.length - 1].xShift, effDome, 0);
   uvs.push(0.5, 1);
   for (let s = 0; s < segs; s++) {
     indices.push(topCenter, lastRow + s + 1, lastRow + s);

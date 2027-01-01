@@ -633,24 +633,29 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   const upperArmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.25, rx: 0.072, rz: 0.074 },
+        { y: -0.29, rx: 0.046, rz: 0.048 },
+        { y: -0.25, rx: 0.071, rz: 0.073 },
         { y: -0.08, rx: 0.082, rz: 0.088 },
         { y: 0.14, rx: 0.08, rz: 0.084 },
       ],
-      20,
+      24,
     ),
   );
   const forearmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.4, rx: 0.048, rz: 0.04 },
-        { y: -0.2, rx: 0.068, rz: 0.064 },
-        { y: 0.02, rx: 0.07, rz: 0.068 },
+        { y: -0.44, rx: 0.024, rz: 0.039 },
+        { y: -0.4, rx: 0.031, rz: 0.047 },
+        { y: -0.345, rx: 0.035, rz: 0.05 },
+        { y: -0.2, rx: 0.064, rz: 0.07 },
+        { y: -0.02, rx: 0.071, rz: 0.073 },
+        { y: 0.025, rx: 0.066, rz: 0.068 },
+        { y: 0.062, rx: 0.045, rz: 0.047 },
       ],
-      20,
+      24,
     ),
   );
-  const elbowBallGeo = trackGeo(new THREE.SphereGeometry(0.07, 14, 12));
+  const elbowBallGeo = trackGeo(new THREE.SphereGeometry(0.071, 24, 18));
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
@@ -693,17 +698,18 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
       watchGroup.name = 'CekDanWatch';
       watchGroup.userData.optionalAsset = 'watch';
       elbowGroup.add(watchGroup);
-      const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.05, 0.011, 8, 24)), matWatchWhite);
+      const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.048, 0.0085, 10, 28)), matWatchWhite);
       strap.rotation.x = Math.PI / 2;
+      strap.scale.set(0.84, 1.28, 1.12);
       strap.position.y = -0.345;
       watchGroup.add(strap);
       const wCase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.015, 20)), matWatchWhite);
       wCase.rotation.z = Math.PI / 2;
-      wCase.position.set(0.052, -0.345, 0);
+      wCase.position.set(0.046, -0.345, 0);
       watchGroup.add(wCase);
       const wDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.017, 18)), matWatchDial);
       wDial.rotation.z = Math.PI / 2;
-      wDial.position.set(0.054, -0.345, 0);
+      wDial.position.set(0.048, -0.345, 0);
       watchGroup.add(wDial);
     }
 

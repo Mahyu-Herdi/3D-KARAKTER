@@ -1526,22 +1526,26 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
   const upperArmGeo = trackGeo(
     createContouredLimbGeometry(
       [
+        { y: -0.175, rx: 0.04, rz: 0.042 },
         { y: -0.14, rx: 0.058, rz: 0.06 },
         { y: -0.02, rx: 0.066, rz: 0.068 },
         { y: 0.1, rx: 0.068, rz: 0.072 },
       ],
-      18,
+      22,
     ),
   );
-  const elbowCapGeo = trackGeo(new THREE.SphereGeometry(0.058, 12, 10));
+  const elbowCapGeo = trackGeo(new THREE.SphereGeometry(0.058, 22, 16));
   const forearmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.24, rx: 0.04, rz: 0.036 }, // cute slim wrist
-        { y: -0.12, rx: 0.054, rz: 0.052 },
-        { y: 0.0, rx: 0.058, rz: 0.056 },
+        { y: -0.275, rx: 0.019, rz: 0.03 },
+        { y: -0.24, rx: 0.0245, rz: 0.037 },
+        { y: -0.18, rx: 0.037, rz: 0.044 },
+        { y: -0.09, rx: 0.054, rz: 0.055 },
+        { y: 0.0, rx: 0.058, rz: 0.058 },
+        { y: 0.048, rx: 0.04, rz: 0.042 },
       ],
-      18,
+      22,
     ),
   );
 

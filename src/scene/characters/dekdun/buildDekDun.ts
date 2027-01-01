@@ -645,24 +645,28 @@ export function buildSmoothDekDunRigParts(opts: SmoothCharOptions) {
   const upperArmGeo = trackGeo(
     createContouredLimbGeometry(
       [
+        { y: -0.258, rx: 0.038, rz: 0.04 },
         { y: -0.22, rx: 0.056, rz: 0.058 },
         { y: -0.08, rx: 0.062, rz: 0.066 },
         { y: 0.12, rx: 0.066, rz: 0.07 },
       ],
-      18,
+      22,
     ),
   );
   const forearmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.34, rx: 0.04, rz: 0.036 },
-        { y: -0.18, rx: 0.052, rz: 0.05 },
-        { y: 0.02, rx: 0.056, rz: 0.056 },
+        { y: -0.378, rx: 0.02, rz: 0.033 },
+        { y: -0.34, rx: 0.026, rz: 0.04 },
+        { y: -0.26, rx: 0.04, rz: 0.048 },
+        { y: -0.14, rx: 0.054, rz: 0.056 },
+        { y: 0.0, rx: 0.056, rz: 0.058 },
+        { y: 0.052, rx: 0.038, rz: 0.04 },
       ],
-      18,
+      22,
     ),
   );
-  const elbowBallGeo = trackGeo(new THREE.SphereGeometry(0.056, 14, 12));
+  const elbowBallGeo = trackGeo(new THREE.SphereGeometry(0.056, 22, 16));
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();

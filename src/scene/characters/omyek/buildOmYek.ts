@@ -437,9 +437,11 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
       { creaseAmp: 0.0022, cuffFold: false },
     ),
   );
-  const wristGeo = trackGeo(new THREE.CylinderGeometry(0.054, 0.05, 0.08, 18));
-  const watchBandGeo = trackGeo(new THREE.TorusGeometry(0.055, 0.009, 8, 24));
+  const wristGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.048, 0.11, 22));
+  wristGeo.scale(0.68, 1.0, 1.04);
+  const watchBandGeo = trackGeo(new THREE.TorusGeometry(0.052, 0.0085, 10, 28));
   watchBandGeo.rotateX(Math.PI / 2);
+  watchBandGeo.scale(0.84, 1.18, 1.12);
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
@@ -464,8 +466,8 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     cuff.position.y = -0.335;
     elbowGroup.add(cuff);
 
-    const wrist = new THREE.Mesh(wristGeo, matSkinDark);
-    wrist.position.y = -0.365;
+    const wrist = new THREE.Mesh(wristGeo, matSkin);
+    wrist.position.y = -0.375;
     elbowGroup.add(wrist);
 
     if (side === 1) {
@@ -474,7 +476,7 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
       elbowGroup.add(strap);
       const faceDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.015, 18)), matOvershirtDark);
       faceDial.rotation.z = Math.PI / 2;
-      faceDial.position.set(0.055, -0.365, 0);
+      faceDial.position.set(0.046, -0.365, 0);
       elbowGroup.add(faceDial);
     }
 

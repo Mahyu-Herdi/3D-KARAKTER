@@ -546,8 +546,8 @@ export function createDomeSleeveGeometry(
   const jagged = opts?.jagged ?? false;
   const seed = opts?.seed ?? 1.3;
 
-  // Sleek tailored deltoid cap (prevents bulky action-figure ball shoulders)
-  const effDome = Math.min(domeHeight, Math.max(shoulderRx, shoulderRz) * 0.56);
+  // Soft relaxed shoulder cap (prevents puffed football-pad shoulders)
+  const effDome = Math.min(domeHeight, Math.max(shoulderRx, shoulderRz) * 0.42);
 
   const rings: Array<{ y: number; rx: number; rz: number; tBody: number; isCuffFold?: boolean }> = [];
 
@@ -558,27 +558,28 @@ export function createDomeSleeveGeometry(
     rings.push({ y: -length - 0.001, rx: openRx + 0.0025, rz: openRz + 0.0025, tBody: 0 });
   }
 
-  const bodySteps = 8;
+  const bodySteps = 10;
   for (let i = 0; i <= bodySteps; i++) {
     const t = i / bodySteps;
-    // Natural cloth drape: gentle flare at cuff, smooth taper up to shoulder seam
-    const ease = Math.pow(Math.sin(t * Math.PI * 0.5), 0.92);
-    const cuffRelax = Math.exp(-t * 5.2) * 0.0035;
+    // Smooth relaxed gravity drape: hangs softly from rounded shoulder into gentle open cuff
+    const ease = t * t * (3 - 2 * t);
+    const drapeBelly = Math.sin(t * Math.PI) * Math.min(0.0075, openRx * 0.05);
+    const cuffRelax = Math.exp(-t * 4.6) * 0.0042;
     rings.push({
       y: THREE.MathUtils.lerp(-length, 0, t),
-      rx: THREE.MathUtils.lerp(openRx, shoulderRx, ease) + cuffRelax,
-      rz: THREE.MathUtils.lerp(openRz, shoulderRz, ease) + cuffRelax,
+      rx: THREE.MathUtils.lerp(openRx, shoulderRx, ease) + drapeBelly + cuffRelax,
+      rz: THREE.MathUtils.lerp(openRz, shoulderRz, ease) + drapeBelly + cuffRelax,
       tBody: t,
     });
   }
 
-  const domeSteps = 8;
+  const domeSteps = 10;
   for (let i = 1; i <= domeSteps; i++) {
     const t = i / domeSteps;
     const a = t * (Math.PI * 0.495);
-    const radScale = Math.pow(Math.cos(a), 0.94);
+    const radScale = Math.pow(Math.cos(a), 0.72);
     rings.push({
-      y: Math.pow(Math.sin(a), 0.85) * effDome,
+      y: Math.pow(Math.sin(a), 1.12) * effDome,
       rx: Math.max(0.007, radScale * shoulderRx),
       rz: Math.max(0.007, radScale * shoulderRz),
       tBody: 1,
@@ -601,10 +602,10 @@ export function createDomeSleeveGeometry(
       let fold = 0;
       let yWarp = 0;
       if (!isCuffFold && tBody < 0.98) {
-        const foldMask = Math.sin(Math.max(0.06, tBody) * Math.PI);
+        const foldMask = Math.sin(Math.max(0.06, tBody) * Math.PI) * (0.45 + 0.55 * (1 - tBody));
         fold =
-          (Math.sin(ang * 4 + tBody * 5.0 + seed) * 0.65 +
-            Math.cos(ang * 7 - tBody * 3.5) * 0.35) *
+          (Math.sin(ang * 3 + seed) * 0.65 +
+            Math.cos(ang * 5 - tBody * 1.6) * 0.35) *
           creaseAmp *
           foldMask;
       }
@@ -1754,6 +1755,92 @@ export function computeSkirtClothDeform(opts: {
   };
 }
 
+function createOrganicPalmGeometry(side: 1 | -1): THREE.BufferGeometry {
+  const levels = [
+    { y: -0.114, rx: 0.0115, rz: 0.038, zOff: 0.002 },
+    { y: -0.104, rx: 0.0165, rz: 0.0485, zOff: 0.002 },
+    { y: -0.088, rx: 0.0195, rz: 0.0525, zOff: 0.003 },
+    { y: -0.06, rx: 0.0225, rz: 0.0535, zOff: 0.004 },
+    { y: -0.032, rx: 0.026, rz: 0.0515, zOff: 0.003 },
+    { y: -0.01, rx: 0.0295, rz: 0.0485, zOff: 0.001 },
+    { y: 0.0, rx: 0.031, rz: 0.047, zOff: 0.0 },
+    { y: 0.026, rx: 0.024, rz: 0.039, zOff: 0.0 },
+  ];
+  const segs = 32;
+  const rows = levels.length;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let r = 0; r < rows; r++) {
+    const { y, rx, rz, zOff } = levels[r];
+    const v = r / (rows - 1);
+    const palmMask = THREE.MathUtils.clamp((0.0 - y) / 0.1, 0, 1);
+    for (let s = 0; s <= segs; s++) {
+      const u = s / segs;
+      const a = u * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const p = y < -0.025 ? 2.35 : 2.05;
+      let px = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / p) * rx;
+      const pz = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / p) * rz + zOff;
+
+      const isInner = px * -side > 0;
+      const midYMask = Math.sin(Math.pow(THREE.MathUtils.clamp((-y - 0.02) / 0.088, 0, 1), 0.9) * Math.PI);
+      const midZMask = Math.exp(-Math.pow((pz - 0.002) / 0.034, 2));
+      if (isInner) {
+        px += side * midYMask * midZMask * 0.0048;
+      } else {
+        px += side * midYMask * midZMask * 0.0028;
+      }
+
+      if (isInner && sa > 0.05) {
+        const thenarY = Math.exp(-Math.pow((y + 0.044) / 0.03, 2));
+        const thenarZ = Math.exp(-Math.pow((pz - 0.034) / 0.022, 2));
+        px -= side * thenarY * thenarZ * 0.011 * palmMask;
+      }
+
+      let py = y;
+      if (y < -0.075) {
+        const archMask = THREE.MathUtils.clamp((-y - 0.075) / 0.039, 0, 1);
+        const knuckleArch = Math.pow((pz - 0.01) / 0.052, 2) * 0.013;
+        py += knuckleArch * archMask;
+      }
+
+      positions.push(px, py, pz);
+      uvs.push(u, v);
+    }
+  }
+
+  for (let r = 0; r < rows - 1; r++) {
+    for (let s = 0; s < segs; s++) {
+      const a = r * (segs + 1) + s;
+      const b = a + 1;
+      const c = a + segs + 1;
+      const d = c + 1;
+      indices.push(a, d, b, a, c, d);
+    }
+  }
+
+  const botCenter = positions.length / 3;
+  positions.push(0, levels[0].y + 0.003, levels[0].zOff);
+  uvs.push(0.5, 0);
+  for (let s = 0; s < segs; s++) indices.push(botCenter, s, s + 1);
+
+  const lastRow = (rows - 1) * (segs + 1);
+  const topCenter = positions.length / 3;
+  positions.push(0, levels[rows - 1].y, levels[rows - 1].zOff);
+  uvs.push(0.5, 1);
+  for (let s = 0; s < segs; s++) indices.push(topCenter, lastRow + s + 1, lastRow + s);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function buildSculptedHand(opts: {
   parent: THREE.Object3D;
   side: 1 | -1;
@@ -1761,77 +1848,55 @@ export function buildSculptedHand(opts: {
   scale?: number;
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T;
   matSkin: THREE.Material;
-  matSkinDark: THREE.Material;
+  matSkinDark?: THREE.Material;
 }): HandRig {
-  const { parent, side, posY, scale = 1, trackGeo, matSkin, matSkinDark } = opts;
-
-  const palmShape = new THREE.Shape();
-  palmShape.moveTo(-0.04, 0.0);
-  palmShape.quadraticCurveTo(-0.05, -0.054, -0.048, -0.098);
-  palmShape.quadraticCurveTo(-0.04, -0.112, 0.0, -0.112);
-  palmShape.quadraticCurveTo(0.044, -0.11, 0.048, -0.092);
-  palmShape.quadraticCurveTo(0.05, -0.044, 0.04, 0.0);
-  palmShape.closePath();
-
-  const palmGeo = trackGeo(
-    new THREE.ExtrudeGeometry(palmShape, {
-      depth: 0.03,
-      bevelEnabled: true,
-      bevelThickness: 0.011,
-      bevelSize: 0.011,
-      bevelSegments: 3,
-    }),
-  );
-  palmGeo.translate(0, 0, -0.015);
-  palmGeo.rotateY(Math.PI / 2);
+  const { parent, side, posY, scale = 1, trackGeo, matSkin } = opts;
 
   const wristGroup = new THREE.Group();
-  wristGroup.position.set(-side * 0.004 * scale, posY, 0.008 * scale);
+  wristGroup.position.set(0, posY, 0);
   wristGroup.rotation.y = side * -0.26;
   wristGroup.scale.setScalar(scale);
   parent.add(wristGroup);
 
-  // Smooth anatomical wrist bridge blending forearm into heel of hand
-  const wristBridge = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.038, 14, 10)), matSkin);
-  wristBridge.scale.set(0.84, 0.68, 1.04);
-  wristBridge.position.set(0, -0.004, 0);
-  wristGroup.add(wristBridge);
-
-  const palm = new THREE.Mesh(palmGeo, matSkin);
+  const palm = new THREE.Mesh(trackGeo(createOrganicPalmGeometry(side)), matSkin);
   palm.castShadow = true;
+  palm.receiveShadow = true;
   wristGroup.add(palm);
-
-  // Subtle thenar eminence pad for natural palm thickness around thumb base
-  const thenarPad = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.024, 12, 10)), matSkin);
-  thenarPad.scale.set(0.76, 1.25, 0.88);
-  thenarPad.position.set(-side * 0.012, -0.048, 0.034);
-  wristGroup.add(thenarPad);
 
   const palmAnchor = new THREE.Group();
   palmAnchor.position.set(-side * 0.032, -0.068, 0.012);
   wristGroup.add(palmAnchor);
 
-  // 4 articulated 2-segment fingers pivoted at anatomical MCP knuckles
   const fingerSpecs = [
-    { r: 0.0118, pLen: 0.041, dLen: 0.034, z: 0.035, y: -0.104, curl: 0.14 },
-    { r: 0.0124, pLen: 0.046, dLen: 0.038, z: 0.011, y: -0.108, curl: 0.19 },
-    { r: 0.0116, pLen: 0.043, dLen: 0.035, z: -0.013, y: -0.105, curl: 0.24 },
-    { r: 0.0102, pLen: 0.033, dLen: 0.028, z: -0.035, y: -0.098, curl: 0.30 },
+    { r: 0.0114, pLen: 0.043, dLen: 0.036, z: 0.035, y: -0.104, curl: 0.14 },
+    { r: 0.012, pLen: 0.048, dLen: 0.04, z: 0.011, y: -0.109, curl: 0.19 },
+    { r: 0.0112, pLen: 0.045, dLen: 0.037, z: -0.013, y: -0.105, curl: 0.24 },
+    { r: 0.0098, pLen: 0.035, dLen: 0.03, z: -0.035, y: -0.097, curl: 0.3 },
   ];
 
   const fingers: FingerRig[] = [];
   for (const f of fingerSpecs) {
     const proximal = new THREE.Group();
-    proximal.position.set(-side * 0.003, f.y, f.z);
+    proximal.position.set(0, f.y, f.z);
     proximal.rotation.z = side * -f.curl;
     wristGroup.add(proximal);
 
-    const mcpKnuckle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(f.r * 1.04, 10, 8)), matSkin);
-    proximal.add(mcpKnuckle);
-
-    const pSeg = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(f.r, f.pLen * 0.72, 5, 8)), matSkin);
-    pSeg.position.set(0, -f.pLen * 0.5, 0);
+    const pGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -f.pLen - f.r * 0.55, rx: f.r * 0.68, rz: f.r * 0.7 },
+          { y: -f.pLen, rx: f.r * 0.94, rz: f.r * 0.96 },
+          { y: -f.pLen * 0.56, rx: f.r * 0.93, rz: f.r * 0.95 },
+          { y: -f.pLen * 0.16, rx: f.r * 1.04, rz: f.r * 1.05 },
+          { y: 0.004, rx: f.r * 0.98, rz: f.r * 1.02 },
+          { y: 0.018, rx: f.r * 0.72, rz: f.r * 0.74 },
+        ],
+        18,
+      ),
+    );
+    const pSeg = new THREE.Mesh(pGeo, matSkin);
     pSeg.castShadow = true;
+    pSeg.receiveShadow = true;
     proximal.add(pSeg);
 
     const distal = new THREE.Group();
@@ -1839,29 +1904,50 @@ export function buildSculptedHand(opts: {
     distal.rotation.z = side * -(f.curl * 0.9);
     proximal.add(distal);
 
-    const pipJoint = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(f.r * 0.94, 8, 8)), matSkinDark);
-    distal.add(pipJoint);
-
-    const dSeg = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(f.r * 0.88, f.dLen * 0.72, 5, 8)), matSkin);
-    dSeg.position.set(0, -f.dLen * 0.5, 0);
+    const dGeo = trackGeo(
+      createContouredLimbGeometry(
+        [
+          { y: -f.dLen * 1.05, rx: f.r * 0.26, rz: f.r * 0.32 },
+          { y: -f.dLen * 0.98, rx: f.r * 0.56, rz: f.r * 0.66 },
+          { y: -f.dLen * 0.8, rx: f.r * 0.76, rz: f.r * 0.84 },
+          { y: -f.dLen * 0.44, rx: f.r * 0.87, rz: f.r * 0.9 },
+          { y: 0, rx: f.r * 0.94, rz: f.r * 0.96 },
+          { y: f.r * 0.58, rx: f.r * 0.68, rz: f.r * 0.7 },
+        ],
+        18,
+      ),
+    );
+    const dSeg = new THREE.Mesh(dGeo, matSkin);
     dSeg.castShadow = true;
+    dSeg.receiveShadow = true;
     distal.add(dSeg);
 
     fingers.push({ proximal, distal, baseCurl: f.curl });
   }
 
-  // Opposable 2-segment thumb
   const thumbBase = new THREE.Group();
-  const restRotX = 0.52;
+  const restRotX = 0.5;
   const restRotY = side * 0.14;
   const restRotZ = side * -0.18;
-  thumbBase.position.set(-side * 0.012, -0.044, 0.044);
+  thumbBase.position.set(-side * 0.011, -0.044, 0.04);
   thumbBase.rotation.set(restRotX, restRotY, restRotZ);
   wristGroup.add(thumbBase);
 
-  const tProx = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.015, 0.028, 6, 10)), matSkinDark);
-  tProx.position.set(0, -0.022, 0);
+  const tProxGeo = trackGeo(
+    createContouredLimbGeometry(
+      [
+        { y: -0.048, rx: 0.01, rz: 0.0108 },
+        { y: -0.038, rx: 0.0138, rz: 0.0146 },
+        { y: -0.018, rx: 0.0155, rz: 0.0168 },
+        { y: 0.004, rx: 0.0168, rz: 0.0188 },
+        { y: 0.02, rx: 0.013, rz: 0.0145 },
+      ],
+      18,
+    ),
+  );
+  const tProx = new THREE.Mesh(tProxGeo, matSkin);
   tProx.castShadow = true;
+  tProx.receiveShadow = true;
   thumbBase.add(tProx);
 
   const thumbDistal = new THREE.Group();
@@ -1869,9 +1955,22 @@ export function buildSculptedHand(opts: {
   thumbDistal.rotation.z = side * -0.22;
   thumbBase.add(thumbDistal);
 
-  const tDist = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.0132, 0.024, 6, 10)), matSkin);
-  tDist.position.set(0, -0.018, 0);
+  const tDistGeo = trackGeo(
+    createContouredLimbGeometry(
+      [
+        { y: -0.041, rx: 0.0042, rz: 0.0056 },
+        { y: -0.036, rx: 0.0086, rz: 0.0104 },
+        { y: -0.024, rx: 0.0116, rz: 0.0132 },
+        { y: -0.008, rx: 0.013, rz: 0.0142 },
+        { y: 0, rx: 0.0138, rz: 0.0146 },
+        { y: 0.01, rx: 0.01, rz: 0.0108 },
+      ],
+      18,
+    ),
+  );
+  const tDist = new THREE.Mesh(tDistGeo, matSkin);
   tDist.castShadow = true;
+  tDist.receiveShadow = true;
   thumbDistal.add(tDist);
 
   return {

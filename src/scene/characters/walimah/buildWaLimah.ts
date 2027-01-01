@@ -451,10 +451,12 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   const forearmSkinGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.36, rx: 0.044, rz: 0.038 },
-        { y: -0.2, rx: 0.058, rz: 0.056 },
+        { y: -0.398, rx: 0.022, rz: 0.035 },
+        { y: -0.36, rx: 0.028, rz: 0.042 },
+        { y: -0.29, rx: 0.042, rz: 0.05 },
+        { y: -0.19, rx: 0.058, rz: 0.058 },
       ],
-      18,
+      22,
     ),
   );
   const cuffLaceGeo = trackGeo(
@@ -496,8 +498,9 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
     elbowGroup.add(fSkin);
 
     if (side === -1) {
-      const bangle = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.048, 0.008, 8, 22)), matBrass);
+      const bangle = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.046, 0.0075, 10, 26)), matBrass);
       bangle.rotation.x = Math.PI / 2;
+      bangle.scale.set(0.84, 1.0, 1.08);
       bangle.position.y = -0.31;
       elbowGroup.add(bangle);
     }

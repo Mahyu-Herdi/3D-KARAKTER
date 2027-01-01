@@ -3456,6 +3456,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       r.root.rotation.z = 0;
       const baseHip = rigBaseHipY.get(r.id as ExploreActorId);
       if (baseHip !== undefined) r.hipsGroup.position.y = baseHip;
+      r.hipsGroup.position.x = 0;
+      r.hipsGroup.position.z = 0;
       r.hipsGroup.rotation.set(0, 0, 0);
       const blend = rigStanceBlend.get(r.id);
       if (blend) {
@@ -3466,6 +3468,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       r.root.userData.groundLiftY = 0;
       if (r.humanMotion) {
         r.humanMotion.initialized = false;
+        r.humanMotion.hipsPosX = 0;
+        r.humanMotion.hipsPosZ = 0;
         r.humanMotion.squashY = 0;
         r.humanMotion.squashVel = 0;
         r.humanMotion.prevJumpY = 0;
@@ -4812,8 +4816,26 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     }
     rig.wavePhase += dt * (rig.id === 'zezen' ? 8.4 : rig.id === 'dekdun' ? 8.1 : rig.id === 'risma' ? 7.6 : rig.id === 'omyek' ? 6.6 : rig.id === 'walimah' ? 6.5 : 7.2);
 
-    const breath = Math.sin(t * (rig.id === 'zezen' ? 2.75 : rig.id === 'dekdun' ? 2.55 : rig.id === 'risma' ? 2.3 : rig.id === 'omyek' ? 1.85 : rig.id === 'walimah' ? 1.95 : 2.15));
-    const breathSlow = Math.sin(t * (rig.id === 'zezen' ? 1.3 : rig.id === 'dekdun' ? 1.24 : rig.id === 'risma' ? 1.15 : rig.id === 'omyek' ? 0.92 : rig.id === 'walimah' ? 0.96 : 1.05));
+    // Natural human idle breathing within 0.25 - 0.35 Hz (1.57 - 2.20 rad/s) + phase-delayed chain
+    const breathRate =
+      rig.id === 'zezen'
+        ? 2.16
+        : rig.id === 'dekdun'
+          ? 2.05
+          : rig.id === 'risma'
+            ? 1.92
+            : rig.id === 'omyek'
+              ? 1.68
+              : rig.id === 'walimah'
+                ? 1.74
+                : 1.88;
+    const breathPhase = t * breathRate;
+    const breath = Math.sin(breathPhase);
+    const breathSpine = Math.sin(breathPhase - 0.18);
+    const breathShoulder = Math.sin(breathPhase - 0.34);
+    const breathArm = Math.sin(breathPhase - 0.52);
+    const breathHead = Math.sin(breathPhase - 0.44);
+    const breathSlow = Math.sin(t * (breathRate * 0.52));
 
     // Automatic Blink (3 - 5s random)
     rig.nextBlinkTimer -= dt;
@@ -4845,45 +4867,53 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       rig.blinkAmount = 0;
     }
 
-    // Look-around (in trio mode, characters occasionally glance toward each other!)
+    // Look-around + subtle micro eye/head movements (in trio mode, characters occasionally glance toward each other)
     rig.lookTimer -= dt;
     if (rig.lookTimer <= 0) {
       if (currentPose === 'wave') {
-        rig.targetHeadYaw = THREE.MathUtils.randFloat(-0.14, 0.14);
-        rig.targetHeadPitch = THREE.MathUtils.randFloat(-0.06, 0.04);
+        rig.targetHeadYaw = THREE.MathUtils.randFloat(-0.12, 0.12);
+        rig.targetHeadPitch = THREE.MathUtils.randFloat(-0.05, 0.035);
       } else if (activeCharacter === 'all' && Math.random() < 0.45) {
         rig.targetHeadYaw =
-          rig.id === 'bayu' ? 0.34 : rig.id === 'risma' ? -0.34 : Math.random() < 0.5 ? -0.3 : 0.3;
-        rig.targetHeadPitch = rig.id === 'zezen' ? -0.09 : rig.id === 'dekdun' ? -0.05 : THREE.MathUtils.randFloat(-0.04, 0.06);
-      } else if (Math.random() < 0.4) {
-        rig.targetHeadYaw = 0;
-        rig.targetHeadPitch = 0;
+          rig.id === 'bayu' ? 0.3 : rig.id === 'risma' ? -0.3 : Math.random() < 0.5 ? -0.26 : 0.26;
+        rig.targetHeadPitch = rig.id === 'zezen' ? -0.08 : rig.id === 'dekdun' ? -0.045 : THREE.MathUtils.randFloat(-0.035, 0.05);
+      } else if (Math.random() < 0.45) {
+        rig.targetHeadYaw = THREE.MathUtils.randFloat(-0.035, 0.035);
+        rig.targetHeadPitch = THREE.MathUtils.randFloat(-0.025, 0.02);
       } else {
-        rig.targetHeadYaw = THREE.MathUtils.randFloat(-0.34, 0.34);
-        rig.targetHeadPitch = THREE.MathUtils.randFloat(-0.12, 0.1);
+        rig.targetHeadYaw = THREE.MathUtils.randFloat(-0.24, 0.24);
+        rig.targetHeadPitch = THREE.MathUtils.randFloat(-0.09, 0.08);
       }
       rig.targetGazeX = THREE.MathUtils.clamp(
-        rig.targetHeadYaw * 0.12 + THREE.MathUtils.randFloat(-0.012, 0.012),
-        -0.042,
-        0.042,
+        rig.targetHeadYaw * 0.12 + THREE.MathUtils.randFloat(-0.011, 0.011),
+        -0.04,
+        0.04,
       );
-      rig.targetGazeY = THREE.MathUtils.clamp(-rig.targetHeadPitch * 0.08, -0.028, 0.028);
-      rig.lookTimer = THREE.MathUtils.randFloat(2.0, 4.2);
+      rig.targetGazeY = THREE.MathUtils.clamp(
+        -rig.targetHeadPitch * 0.08 + THREE.MathUtils.randFloat(-0.006, 0.006),
+        -0.026,
+        0.026,
+      );
+      rig.lookTimer = THREE.MathUtils.randFloat(2.4, 4.6);
     }
 
     // While listening in trio mode, look gently toward the speaker
     let desiredYaw = rig.targetHeadYaw;
     if (activeCharacter === 'all' && isTalking && !rigTalking) {
-      if (rig.id === 'bayu') desiredYaw = 0.32;
-      else if (rig.id === 'risma') desiredYaw = -0.32;
-      else desiredYaw = activeSpeaker === 'bayu' ? -0.32 : 0.32;
+      if (rig.id === 'bayu') desiredYaw = 0.3;
+      else if (rig.id === 'risma') desiredYaw = -0.3;
+      else desiredYaw = activeSpeaker === 'bayu' ? -0.3 : 0.3;
     }
 
+    // Subtle organic eye & head micro-drift between larger glances
+    const gazeMicroX = Math.sin(t * 0.67 + 0.5) * 0.0025 + Math.sin(t * 1.43 + 1.9) * 0.0015;
+    const gazeMicroY = Math.sin(t * 0.53 + 1.4) * 0.0018;
+
     // Eyes saccade faster (~80ms lead) before head/neck smoothly follow
-    rig.gazeX = damp(rig.gazeX, rig.targetGazeX, 16.0, dt);
-    rig.gazeY = damp(rig.gazeY, rig.targetGazeY, 16.0, dt);
-    rig.headYaw = damp(rig.headYaw, desiredYaw, 3.8, dt);
-    rig.headPitch = damp(rig.headPitch, rig.targetHeadPitch, 3.8, dt);
+    rig.gazeX = damp(rig.gazeX, THREE.MathUtils.clamp(rig.targetGazeX + gazeMicroX, -0.042, 0.042), 16.0, dt);
+    rig.gazeY = damp(rig.gazeY, THREE.MathUtils.clamp(rig.targetGazeY + gazeMicroY, -0.028, 0.028), 16.0, dt);
+    rig.headYaw = damp(rig.headYaw, desiredYaw, 3.2, dt);
+    rig.headPitch = damp(rig.headPitch, rig.targetHeadPitch, 3.2, dt);
 
     // Lip-Sync
     let talkNod = 0;
@@ -5105,14 +5135,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (seated) {
       // Keep passenger locked tightly to cockpit seat with subtle breathing & control grip
       rig.hipsGroup.position.x = 0;
+      rig.hipsGroup.position.z = 0;
       rig.hipsGroup.rotation.set(0, 0, 0);
-      rig.spineGroup.rotation.set(-0.08 + breath * 0.015, 0, 0);
-      rig.torsoGroup.scale.set(1 + breath * 0.008, 1 + breath * 0.012, 1 + breath * 0.018);
+      rig.spineGroup.rotation.set(-0.08 - breathSpine * 0.012, 0, 0);
+      rig.torsoGroup.scale.set(1 + breath * 0.007, 1 + breath * 0.011, 1 + breath * 0.016);
 
       rig.neckGroup.rotation.y = rig.headYaw * 0.25;
       rig.headGroup.rotation.y = rig.headYaw * 0.45;
-      rig.headGroup.rotation.x = rig.headPitch + rig.faceState.headTiltX + talkNod;
-      rig.headGroup.rotation.z = breathSlow * 0.02;
+      rig.headGroup.rotation.x = rig.headPitch + rig.faceState.headTiltX + talkNod + breathHead * 0.01;
+      rig.headGroup.rotation.z = breathSlow * 0.015;
 
       const lTalkSeat = rigTalking && !rig.talkPause ? Math.sin(t * 5.8) * 0.06 : 0;
       const rTalkSeat = rigTalking && !rig.talkPause ? Math.sin(t * 5.8 + 1.4) * 0.06 : 0;
@@ -5127,10 +5158,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         rig.rightArm.shoulderGroup.rotation.set(-0.60 - rTalkSeat, -0.1, -0.18);
         rig.rightArm.elbowGroup.rotation.set(-0.72, 0, 0.12);
       }
-      rig.leftArm.shoulderGroup.position.y = rig.leftArm.shoulderY + breath * 0.012;
-      rig.rightArm.shoulderGroup.position.y = rig.rightArm.shoulderY + breath * 0.012;
-      poseHandAndWrist(rig.leftArm.hand, 'handlebar', dt, 0, breath * 0.25);
-      poseHandAndWrist(rig.rightArm.hand, 'handlebar', dt, 0, breath * 0.25);
+      rig.leftArm.shoulderGroup.position.y = rig.leftArm.shoulderY + breathShoulder * 0.011;
+      rig.rightArm.shoulderGroup.position.y = rig.rightArm.shoulderY + breathShoulder * 0.011;
+      poseHandAndWrist(rig.leftArm.hand, 'handlebar', dt, 0, breathArm * 0.22);
+      poseHandAndWrist(rig.rightArm.hand, 'handlebar', dt, 0, breathArm * 0.22);
 
       rig.leftLeg.hipJoint.rotation.set(-1.48, 0, 0.04);
       rig.leftLeg.kneeJoint.rotation.set(1.42, 0, 0);
@@ -5182,12 +5213,16 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const stuntWorldY = stuntRes.active ? stuntRes.worldYOffset * stuntAlpha : 0;
     const totalJumpWorldY = jumpWorldY + stuntWorldY;
 
-    // Asymmetric natural human gait: slightly brisker swing arc, softer heel loading, organic pelvic weight shift
+    // Asymmetric natural human gait + phase-lagged waves for arms/head follow-through
     const swRaw = Math.sin(rig.walkPhase);
     const cwRaw = Math.cos(rig.walkPhase);
     const sw = swRaw + Math.sin(rig.walkPhase * 2) * 0.055;
     const cw = cwRaw;
     const strideAbs = Math.abs(swRaw);
+    const swArm = Math.sin(rig.walkPhase - 0.24) + Math.sin((rig.walkPhase - 0.24) * 2) * 0.045;
+    const swElbow = Math.sin(rig.walkPhase - 0.48);
+    const swHead = Math.sin(rig.walkPhase - 0.38);
+    const walkBobCurve = 0.5 - 0.5 * Math.cos(rig.walkPhase * 2);
 
     const happyBounce = Math.abs(Math.sin(t * 8.0)) * rig.happyImpulse * 0.14;
     const surpriseHop = rig.surpriseImpulse * 0.11;
@@ -5223,28 +5258,57 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const sitAnkX = 0.02;
     const proneHipTarget = Math.max(0.28, baseHipY * 0.28);
 
-    // Slow organic idle weight shift (left hip <-> right hip + knee unlock on unloaded side)
-    const idleShift = (Math.sin(t * 0.55) * 0.65 + Math.sin(t * 1.15 + 0.7) * 0.35) * wIdle * wUpright;
-    const swayAmp =
+    // Contrapposto natural resting stance bias + slow dual-sine X/Z weight shifting & micro-sway
+    const contrappostoSign = rig.id === 'risma' || rig.id === 'dekdun' ? -1 : 1;
+    const stanceClothScale = hasSarung ? 0.55 : hasGamis ? 0.75 : 1.0;
+    const idleStandWeight = wIdle * wUpright * Math.max(0, 1 - wCrouch - wSit);
+    const contraWeight = idleStandWeight * stanceClothScale * (holdArmStyle !== 'none' ? 0.35 : 1.0);
+    const idleShiftX = (Math.sin(t * 0.37) * 0.62 + Math.sin(t * 0.61 + 1.1) * 0.38) * idleStandWeight;
+    const idleShiftXDelayed =
+      (Math.sin(t * 0.37 - 0.36) * 0.62 + Math.sin(t * 0.61 + 1.1 - 0.36) * 0.38) * idleStandWeight;
+    const idleShiftZ = (Math.sin(t * 0.29 + 0.6) * 0.6 + Math.sin(t * 0.73 + 2.1) * 0.4) * idleStandWeight;
+    const idleWeightBias = contrappostoSign * 0.55 * contraWeight + idleShiftX * 0.65;
+    const swayAmpX =
       rig.id === 'zezen'
-        ? 0.044
+        ? 0.032
         : rig.id === 'dekdun'
-          ? 0.042
+          ? 0.03
           : rig.id === 'risma'
-            ? 0.04
+            ? 0.028
             : rig.id === 'omyek'
-              ? 0.028
-              : 0.036;
+              ? 0.02
+              : 0.026;
+    const swayAmpZ = rig.id === 'omyek' ? 0.008 : 0.011;
     // Lateral weight shift over stance foot: when cw > 0 left leg is planted (+X), when cw < 0 right leg is planted (-X)
-    const walkLatShift = cw * (rig.id === 'risma' ? 0.048 : rig.id === 'omyek' ? 0.036 : 0.042);
-    let targetHipsPosX = (idleShift * swayAmp + rig.wWalk * walkLatShift + rig.wWave * 0.03) * wUpright;
-    let targetHipsRotX = wProne * (Math.PI * 0.47) + wSit * 0.08 + rig.wWalk * (0.025 * strideAbs) * wUpright;
-    let targetHipsRotY = (rig.wWalk * (sw * 0.14) + idleShift * 0.028 + rig.wWave * -0.06) * wUpright;
+    const walkLatShift = cw * (rig.id === 'risma' ? 0.044 : rig.id === 'omyek' ? 0.032 : 0.038);
+    let targetHipsPosX =
+      (contrappostoSign * 0.014 * contraWeight +
+        idleShiftX * swayAmpX +
+        rig.wWalk * walkLatShift +
+        rig.wWave * 0.03) *
+      wUpright;
+    let targetHipsPosZ =
+      (idleShiftZ * swayAmpZ + rig.wWalk * (Math.sin(rig.walkPhase * 2) * 0.007)) * wUpright;
+    let targetHipsRotX =
+      wProne * (Math.PI * 0.47) +
+      wSit * 0.08 +
+      (rig.wWalk * (0.022 * strideAbs) + idleShiftZ * 0.012) * wUpright;
+    let targetHipsRotY =
+      (rig.wWalk * (sw * 0.13) +
+        contrappostoSign * -0.018 * contraWeight +
+        idleShiftX * 0.022 +
+        rig.wWave * -0.06) *
+      wUpright;
     let targetHipsRotZ =
-      (idleShift * 0.026 + rig.wWalk * (cw * 0.046) + rig.wWave * 0.04) * wUpright +
+      (contrappostoSign * 0.028 * contraWeight +
+        idleShiftX * 0.022 +
+        rig.wWalk * (cw * 0.042) +
+        rig.wWave * 0.04) *
+        wUpright +
       wProne * rig.wWalk * (sw * 0.06);
     if (stuntAlpha > 0.005) {
       targetHipsPosX = THREE.MathUtils.lerp(targetHipsPosX, stuntRes.hipsPosX, stuntAlpha);
+      targetHipsPosZ = THREE.MathUtils.lerp(targetHipsPosZ, 0, stuntAlpha);
       targetHipsRotX = THREE.MathUtils.lerp(targetHipsRotX, stuntRes.hipsRotX, stuntAlpha);
       targetHipsRotY = THREE.MathUtils.lerp(targetHipsRotY, stuntRes.hipsRotY, stuntAlpha);
       targetHipsRotZ = THREE.MathUtils.lerp(targetHipsRotZ, stuntRes.hipsRotZ, stuntAlpha);
@@ -5252,7 +5316,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     const hunchSpine = rig.id === 'walimah' ? 0.22 : 0;
     const hunchHead = rig.id === 'walimah' ? -0.17 : 0;
-    const armIdleOffsetX = rig.id === 'walimah' ? -0.15 : -0.06;
+    const armIdleOffsetX = rig.id === 'walimah' ? -0.14 : -0.045;
 
     const smooth01 = (x: number, a: number, b: number) => THREE.MathUtils.smoothstep(x, a, b);
     const hasHeldPose = holdArmStyle !== 'none';
@@ -5407,11 +5471,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
     let targetSpineRotX =
       (hunchSpine +
-        rig.wWalk * (0.08 + strideAbs * 0.025) +
+        rig.wWalk * (0.075 + strideAbs * 0.022) +
         sprintLeanX +
         backUprightShiftX +
         accelLeanX +
-        wIdle * (breath * 0.022 - rig.surpriseImpulse * 0.12) +
+        wIdle * (-breathSpine * 0.015 - idleShiftZ * 0.014 - rig.surpriseImpulse * 0.12) +
         rig.wWave * -0.03) *
         wUpright +
       wSit * 0.06 +
@@ -5420,20 +5484,32 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       wAir * 0.12 +
       spineHoldX;
     let targetSpineRotY =
-      (rig.wWalk * (-sw * 0.18 * walkTwistMult) - idleShift * 0.034 + rig.wWave * 0.1) * wUpright +
+      (rig.wWalk * (-sw * 0.175 * walkTwistMult) +
+        contrappostoSign * 0.022 * contraWeight -
+        idleShiftXDelayed * 0.026 +
+        rig.wWave * 0.1) *
+        wUpright +
       wProne * rig.wWalk * (sw * 0.08) +
       spineHoldY;
     let targetSpineRotZ =
-      (-idleShift * 0.028 + rig.wWalk * (-cw * (0.038 + wSprint * 0.02)) - rigSpring.turnLag * 0.06 + rig.wWave * -0.065) * wUpright;
+      (contrappostoSign * -0.024 * contraWeight -
+        idleShiftXDelayed * 0.022 +
+        rig.wWalk * (-cw * (0.036 + wSprint * 0.018)) -
+        rigSpring.turnLag * 0.06 +
+        rig.wWave * -0.065) *
+      wUpright;
     if (stuntAlpha > 0.005) {
       targetSpineRotX = THREE.MathUtils.lerp(targetSpineRotX, stuntRes.spineRotX, stuntAlpha);
       targetSpineRotY = THREE.MathUtils.lerp(targetSpineRotY, stuntRes.spineRotY, stuntAlpha);
       targetSpineRotZ = THREE.MathUtils.lerp(targetSpineRotZ, stuntRes.spineRotZ, stuntAlpha);
     }
 
-    const bodyDamp = stuntAlpha > 0.1 || isClimbingNow ? 20.0 : 16.0;
+    const bodyDamp = stuntAlpha > 0.1 || isClimbingNow ? 20.0 : 12.5;
+    const neckDamp = stuntAlpha > 0.1 || isClimbingNow ? 20.0 : 8.8;
+    const headDamp = stuntAlpha > 0.1 || isClimbingNow ? 20.0 : 7.2;
     if (!hm.initialized) {
       hm.hipsPosX = targetHipsPosX;
+      hm.hipsPosZ = targetHipsPosZ;
       hm.hipsRotX = targetHipsRotX;
       hm.hipsRotY = targetHipsRotY;
       hm.hipsRotZ = targetHipsRotZ;
@@ -5442,6 +5518,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       hm.spineRotZ = targetSpineRotZ;
     } else {
       hm.hipsPosX = damp(hm.hipsPosX, targetHipsPosX, bodyDamp, dt);
+      hm.hipsPosZ = damp(hm.hipsPosZ, targetHipsPosZ, bodyDamp, dt);
       hm.hipsRotX = damp(hm.hipsRotX, targetHipsRotX, bodyDamp, dt);
       hm.hipsRotY = damp(hm.hipsRotY, targetHipsRotY, bodyDamp, dt);
       hm.hipsRotZ = damp(hm.hipsRotZ, targetHipsRotZ, bodyDamp, dt);
@@ -5450,11 +5527,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       hm.spineRotZ = damp(hm.spineRotZ, targetSpineRotZ, bodyDamp, dt);
     }
     rig.hipsGroup.position.x = hm.hipsPosX;
+    rig.hipsGroup.position.z = hm.hipsPosZ;
     rig.hipsGroup.rotation.set(hm.hipsRotX, hm.hipsRotY, hm.hipsRotZ);
     rig.spineGroup.rotation.set(hm.spineRotX, hm.spineRotY, hm.spineRotZ);
-    rig.torsoGroup.scale.set(1 + breath * 0.008, 1 + breath * 0.015, 1 + breath * 0.014);
+    rig.torsoGroup.scale.set(1 + breath * 0.007, 1 + breath * 0.011, 1 + breath * 0.016);
 
-    // Distribute pitch, yaw, and tilt smoothly across neck + head for flexible organic motion
+    // Distribute pitch, yaw, and tilt smoothly across neck + head with phase-lagged follow-through & subtle micro-movements
     const headAimY =
       holdArmStyle === 'twoHandRifle'
         ? 0.38
@@ -5478,23 +5556,50 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
                 ? 0.16
                 : pickReach * 0.36 + wBack * 0.04;
     const headAimRoll = holdArmStyle === 'twoHandRifle' ? -0.14 : 0;
+    const microHeadWeight = (1 - stuntAlpha) * (hasHeldPose ? 0.35 : 1.0) * wUpright;
+    const headMicroYaw =
+      (Math.sin(t * 0.43 + 0.4) * 0.6 + Math.sin(t * 0.89 + 1.7) * 0.4) * 0.016 * microHeadWeight;
+    const headMicroPitch =
+      (Math.sin(t * 0.51 + 2.0) * 0.65 + Math.sin(t * 1.07) * 0.35) * 0.011 * microHeadWeight;
+    const headMicroRoll =
+      (Math.sin(t * 0.34 + 1.2) * 0.6 + Math.sin(t * 0.77 + 2.6) * 0.4) * 0.013 * microHeadWeight;
+
     let totalHeadYaw =
-      rig.headYaw * (1 - (hasHeldPose || isClimbingNow ? 0.65 : 0)) + rig.wWalk * (sw * 0.05) * wUpright + rig.wWave * -0.05 + headAimY;
+      rig.headYaw * (1 - (hasHeldPose || isClimbingNow ? 0.65 : 0)) +
+      headMicroYaw +
+      rig.wWalk * (swHead * 0.045) * wUpright +
+      rig.wWave * -0.05 +
+      headAimY;
     let totalHeadPitch =
       hunchHead * wUpright +
       rig.headPitch +
+      headMicroPitch +
       rig.faceState.headTiltX +
       talkNod +
-      wIdle * (-breath * 0.025) +
-      rig.wWalk * (Math.abs(cw) * 0.038) * wUpright +
+      wIdle * (breathHead * 0.014) +
+      rig.wWalk * (Math.abs(cw) * 0.032) * wUpright +
       wCrouch * -0.26 +
       wSit * -0.04 +
       wProne * -1.04 +
       headAimPitch;
     let totalHeadRoll =
       (rig.wWave * (-0.11 + Math.sin(rig.wavePhase * 0.5) * 0.04) +
-        wIdle * (breathSlow * (rig.id === 'zezen' ? 0.06 : rig.id === 'dekdun' ? 0.055 : rig.id === 'risma' ? 0.05 : rig.id === 'omyek' ? 0.028 : rig.id === 'walimah' ? 0.03 : 0.035)) +
-        (currentExpression === 'happy' || rig.id === 'dekdun' ? Math.sin(t * 2.2) * 0.04 : 0)) *
+        contrappostoSign * 0.014 * contraWeight +
+        headMicroRoll +
+        wIdle *
+          (breathSlow *
+            (rig.id === 'zezen'
+              ? 0.034
+              : rig.id === 'dekdun'
+                ? 0.032
+                : rig.id === 'risma'
+                  ? 0.028
+                  : rig.id === 'omyek'
+                    ? 0.018
+                    : rig.id === 'walimah'
+                      ? 0.02
+                      : 0.022)) +
+        (currentExpression === 'happy' || rig.id === 'dekdun' ? Math.sin(t * 2.1) * 0.026 : 0)) *
         wUpright +
       headAimRoll;
     if (stuntAlpha > 0.005) {
@@ -5503,33 +5608,37 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       totalHeadRoll = THREE.MathUtils.lerp(totalHeadRoll, stuntRes.headRoll, stuntAlpha);
     }
     if (!hm.initialized) {
-      hm.neckRotX = totalHeadPitch * 0.32;
+      hm.neckRotX = totalHeadPitch * 0.34;
       hm.neckRotY = totalHeadYaw * 0.35;
       hm.neckRotZ = totalHeadRoll * 0.34;
-      hm.headRotX = totalHeadPitch * 0.68;
+      hm.headRotX = totalHeadPitch * 0.66;
       hm.headRotY = totalHeadYaw * 0.65;
       hm.headRotZ = totalHeadRoll * 0.66;
     } else {
-      hm.neckRotX = damp(hm.neckRotX, totalHeadPitch * 0.32, bodyDamp, dt);
-      hm.neckRotY = damp(hm.neckRotY, totalHeadYaw * 0.35, bodyDamp, dt);
-      hm.neckRotZ = damp(hm.neckRotZ, totalHeadRoll * 0.34, bodyDamp, dt);
-      hm.headRotX = damp(hm.headRotX, totalHeadPitch * 0.68, bodyDamp, dt);
-      hm.headRotY = damp(hm.headRotY, totalHeadYaw * 0.65, bodyDamp, dt);
-      hm.headRotZ = damp(hm.headRotZ, totalHeadRoll * 0.66, bodyDamp, dt);
+      hm.neckRotX = damp(hm.neckRotX, totalHeadPitch * 0.34, neckDamp, dt);
+      hm.neckRotY = damp(hm.neckRotY, totalHeadYaw * 0.35, neckDamp, dt);
+      hm.neckRotZ = damp(hm.neckRotZ, totalHeadRoll * 0.34, neckDamp, dt);
+      hm.headRotX = damp(hm.headRotX, totalHeadPitch * 0.66, headDamp, dt);
+      hm.headRotY = damp(hm.headRotY, totalHeadYaw * 0.65, headDamp, dt);
+      hm.headRotZ = damp(hm.headRotZ, totalHeadRoll * 0.66, headDamp, dt);
     }
     rig.neckGroup.rotation.set(hm.neckRotX, hm.neckRotY, hm.neckRotZ);
     rig.headGroup.rotation.set(hm.headRotX, hm.headRotY, hm.headRotZ);
 
-    // Arms (smoothly damped targets prevent snapping when switching stance or props)
+    // Arms (phase-delayed overlap + relaxed natural elbow bend at rest)
     const useLeftWave = activeCharacter === 'all' && rig.id === 'risma';
     const lTalk = rigTalking && !rig.talkPause ? Math.sin(t * 5.8) * 0.14 : 0;
     const rTalk = rigTalking && !rig.talkPause ? Math.sin(t * 5.8 + 1.4) * 0.16 : 0;
-    const walkArmClearL = rig.wWalk * (0.1 + Math.max(0, -sw) * 0.04 + wBack * 0.08);
-    const walkArmClearR = rig.wWalk * (-0.1 - Math.max(0, sw) * 0.04 - wBack * 0.08);
-    const walkArmYawL = rig.wWalk * Math.max(0, -sw) * 0.12;
-    const walkArmYawR = rig.wWalk * -Math.max(0, sw) * 0.12;
-    const sprintSwingAmp = 0.68 + wSprint * 0.34 - wBack * 0.24;
+    const walkArmClearL = rig.wWalk * (0.095 + Math.max(0, -swArm) * 0.038 + wBack * 0.08);
+    const walkArmClearR = rig.wWalk * (-0.095 - Math.max(0, swArm) * 0.038 - wBack * 0.08);
+    const walkArmYawL = rig.wWalk * Math.max(0, -swArm) * 0.11;
+    const walkArmYawR = rig.wWalk * -Math.max(0, swArm) * 0.11;
+    const sprintSwingAmp = 0.66 + wSprint * 0.34 - wBack * 0.24;
     const sprintElbowBias = wSprint * -1.16 + wBack * -0.22;
+    const idleArmOutL = 0.105 + contrappostoSign * 0.012 * contraWeight + breathArm * 0.024 - idleShiftXDelayed * 0.008;
+    const idleArmOutR = -0.105 + contrappostoSign * 0.012 * contraWeight - breathArm * 0.024 - idleShiftXDelayed * 0.008;
+    const idleElbowBaseL = -0.21 - contrappostoSign * 0.02 * contraWeight;
+    const idleElbowBaseR = -0.23 + contrappostoSign * 0.02 * contraWeight;
 
     let lSX = 0, lSY = 0, lSZ = 0, lEX = 0, lEY = 0, lEZ = 0;
     let rSX = 0, rSY = 0, rSZ = 0, rEX = 0, rEY = 0, rEZ = 0;
@@ -5580,15 +5689,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
     } else if (useLeftWave) {
       // Risma waves cheerfully with +X (viewer's right) outer arm
-      lSX = wIdle * (armIdleOffsetX + breath * 0.03 - lTalk) + rig.wWalk * (-sw * 0.68) + rig.wWave * -0.35;
+      lSX = wIdle * (armIdleOffsetX + breathArm * 0.024 - lTalk) + rig.wWalk * (-swArm * 0.66) + rig.wWave * -0.35;
       lSY = rig.wWave * -0.22 + walkArmYawL;
-      lSZ = wIdle * (0.09 + breath * 0.032) + walkArmClearL + rig.wWave * (2.12 - Math.sin(rig.wavePhase) * 0.16);
-      lEX = wIdle * (-0.16 - Math.max(0, lTalk) * 0.8) + rig.wWalk * (-0.24 - Math.max(0, -sw) * 0.52) + rig.wWave * -0.18;
+      lSZ = wIdle * idleArmOutL + walkArmClearL + rig.wWave * (2.12 - Math.sin(rig.wavePhase) * 0.16);
+      lEX = wIdle * (idleElbowBaseL - Math.max(0, lTalk) * 0.8) + rig.wWalk * (-0.25 - Math.max(0, -swElbow) * 0.48) + rig.wWave * -0.18;
       lEZ = rig.wWave * (0.42 - Math.sin(rig.wavePhase - 0.5) * 0.42);
-      rSX = wIdle * (armIdleOffsetX + breath * 0.03 - rTalk) + rig.wWalk * (sw * 0.68) + rig.wWave * (-0.12 - rTalk * 0.5);
+      rSX = wIdle * (armIdleOffsetX + breathArm * 0.024 - rTalk) + rig.wWalk * (swArm * 0.66) + rig.wWave * (-0.12 - rTalk * 0.5);
       rSY = walkArmYawR;
-      rSZ = wIdle * (-0.09 - breath * 0.032) + walkArmClearR + rig.wWave * -0.22;
-      rEX = wIdle * (-0.16 - Math.max(0, rTalk) * 0.7) + rig.wWalk * (-0.24 - Math.max(0, sw) * 0.52) + rig.wWave * -0.45;
+      rSZ = wIdle * idleArmOutR + walkArmClearR + rig.wWave * -0.22;
+      rEX = wIdle * (idleElbowBaseR - Math.max(0, rTalk) * 0.7) + rig.wWalk * (-0.25 - Math.max(0, swElbow) * 0.48) + rig.wWave * -0.45;
     } else if (hasHeldPose) {
       if (holdArmStyle === 'handlebar') {
         const steerLean = exploreSteer * 0.08;
@@ -5682,14 +5791,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           const gluePush = (exploreProp === 'lem' || exploreProp === 'lakban') && actActive ? 0.24 + Math.sin(elapsedTime * 6.5) * 0.12 : 0;
           const drillBrace = exploreProp === 'bor' && actActive ? 0.18 : 0;
           lSX =
-            (wIdle * (armIdleOffsetX + breath * 0.03 - lTalk) + rig.wWalk * (-sw * sprintSwingAmp)) * (1 - wAir * 0.55) +
+            (wIdle * (armIdleOffsetX + breathArm * 0.024 - lTalk) + rig.wWalk * (-swArm * sprintSwingAmp)) * (1 - wAir * 0.55) +
             crouchArmX +
             airArmX;
           lSY = walkArmYawL;
-          lSZ = wIdle * (0.09 + breath * 0.032) + walkArmClearL + airArmZ;
+          lSZ = wIdle * idleArmOutL + walkArmClearL + airArmZ;
           lEX =
-            wIdle * (-0.16 - Math.max(0, lTalk) * 0.8) +
-            rig.wWalk * (-0.24 - Math.max(0, -sw) * 0.52 + sprintElbowBias) +
+            wIdle * (idleElbowBaseL - Math.max(0, lTalk) * 0.8) +
+            rig.wWalk * (-0.25 - Math.max(0, -swElbow) * 0.48 + sprintElbowBias) +
             wCrouch * -0.54 +
             wAir * -0.48;
           rSX = -0.82 - hammerSwing - drillBrace - gluePush + sawStroke * 0.55 + toolWalkBob * 0.35;
@@ -5699,15 +5808,15 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         } else {
           // semprot
           lSX =
-            (wIdle * (armIdleOffsetX + breath * 0.03 - lTalk) + rig.wWalk * (-sw * sprintSwingAmp)) * (1 - wAir * 0.55) +
+            (wIdle * (armIdleOffsetX + breathArm * 0.024 - lTalk) + rig.wWalk * (-swArm * sprintSwingAmp)) * (1 - wAir * 0.55) +
             crouchArmX +
             airArmX +
             semprotPump;
           lSY = walkArmYawL;
-          lSZ = wIdle * (0.09 + breath * 0.032) + walkArmClearL + airArmZ;
+          lSZ = wIdle * idleArmOutL + walkArmClearL + airArmZ;
           lEX =
-            wIdle * (-0.16 - Math.max(0, lTalk) * 0.8) +
-            rig.wWalk * (-0.24 - Math.max(0, -sw) * 0.52 + sprintElbowBias) +
+            wIdle * (idleElbowBaseL - Math.max(0, lTalk) * 0.8) +
+            rig.wWalk * (-0.25 - Math.max(0, -swElbow) * 0.48 + sprintElbowBias) +
             wCrouch * -0.54 +
             wAir * -0.48 -
             Math.abs(semprotPump) * 0.4;
@@ -5732,28 +5841,32 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       const airArmZ = wAir * 0.36;
       const crouchArmX = wCrouch * -0.28;
       lSX =
-        (wIdle * (armIdleOffsetX + breath * 0.03 - lTalk) + rig.wWalk * (-sw * sprintSwingAmp) + rig.wWave * (-0.12 - lTalk * 0.5)) *
+        (wIdle * (armIdleOffsetX + breathArm * 0.024 - contrappostoSign * 0.02 * contraWeight - lTalk) +
+          rig.wWalk * (-swArm * sprintSwingAmp) +
+          rig.wWave * (-0.12 - lTalk * 0.5)) *
           (1 - wAir * 0.55) +
         crouchArmX +
         airArmX;
-      lSY = walkArmYawL;
-      lSZ = wIdle * (0.09 + breath * 0.032) + walkArmClearL + rig.wWave * 0.22 + airArmZ;
+      lSY = walkArmYawL + wIdle * contrappostoSign * 0.04 * contraWeight;
+      lSZ = wIdle * idleArmOutL + walkArmClearL + rig.wWave * 0.22 + airArmZ;
       lEX =
-        wIdle * (-0.16 - Math.max(0, lTalk) * 0.8) +
-        rig.wWalk * (-0.24 - Math.max(0, -sw) * 0.52 + sprintElbowBias) +
+        wIdle * (idleElbowBaseL + breathArm * 0.018 - Math.max(0, lTalk) * 0.8) +
+        rig.wWalk * (-0.25 - Math.max(0, -swElbow) * 0.48 + sprintElbowBias) +
         rig.wWave * -0.45 +
         wCrouch * -0.54 +
         wAir * -0.48;
       rSX =
-        (wIdle * (armIdleOffsetX + breath * 0.03 - rTalk) + rig.wWalk * (sw * sprintSwingAmp) + rig.wWave * -0.35) *
+        (wIdle * (armIdleOffsetX + breathArm * 0.024 + contrappostoSign * 0.02 * contraWeight - rTalk) +
+          rig.wWalk * (swArm * sprintSwingAmp) +
+          rig.wWave * -0.35) *
           (1 - wAir * 0.55) +
         crouchArmX +
         airArmX;
-      rSY = rig.wWave * 0.22 + walkArmYawR;
-      rSZ = wIdle * (-0.09 - breath * 0.032) + walkArmClearR + rig.wWave * (-2.12 + Math.sin(rig.wavePhase) * 0.16) - airArmZ;
+      rSY = rig.wWave * 0.22 + walkArmYawR + wIdle * contrappostoSign * 0.04 * contraWeight;
+      rSZ = wIdle * idleArmOutR + walkArmClearR + rig.wWave * (-2.12 + Math.sin(rig.wavePhase) * 0.16) - airArmZ;
       rEX =
-        wIdle * (-0.16 - Math.max(0, rTalk) * 0.7) +
-        rig.wWalk * (-0.24 - Math.max(0, sw) * 0.52 + sprintElbowBias) +
+        wIdle * (idleElbowBaseR + breathArm * 0.018 - Math.max(0, rTalk) * 0.7) +
+        rig.wWalk * (-0.25 - Math.max(0, swElbow) * 0.48 + sprintElbowBias) +
         rig.wWave * -0.18 +
         wCrouch * -0.54 +
         wAir * -0.48;
@@ -5823,16 +5936,18 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
     }
 
-    const armDamp = isGunFire || swingActive || pickReach > 0.01 || stuntAlpha > 0.1 ? 24.0 : 16.0;
+    const fastArm = isGunFire || swingActive || pickReach > 0.01 || stuntAlpha > 0.1;
+    const armDamp = fastArm ? 24.0 : 11.5;
+    const elbowDamp = fastArm ? 24.0 : 9.5;
     rig.leftArm.shoulderGroup.rotation.set(
       damp(rig.leftArm.shoulderGroup.rotation.x, lSX, armDamp, dt),
       damp(rig.leftArm.shoulderGroup.rotation.y, lSY, armDamp, dt),
       damp(rig.leftArm.shoulderGroup.rotation.z, lSZ, armDamp, dt),
     );
     rig.leftArm.elbowGroup.rotation.set(
-      damp(rig.leftArm.elbowGroup.rotation.x, lEX, armDamp, dt),
-      damp(rig.leftArm.elbowGroup.rotation.y, lEY, armDamp, dt),
-      damp(rig.leftArm.elbowGroup.rotation.z, lEZ, armDamp, dt),
+      damp(rig.leftArm.elbowGroup.rotation.x, lEX, elbowDamp, dt),
+      damp(rig.leftArm.elbowGroup.rotation.y, lEY, elbowDamp, dt),
+      damp(rig.leftArm.elbowGroup.rotation.z, lEZ, elbowDamp, dt),
     );
     rig.rightArm.shoulderGroup.rotation.set(
       damp(rig.rightArm.shoulderGroup.rotation.x, rSX, armDamp, dt),
@@ -5840,12 +5955,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       damp(rig.rightArm.shoulderGroup.rotation.z, rSZ, armDamp, dt),
     );
     rig.rightArm.elbowGroup.rotation.set(
-      damp(rig.rightArm.elbowGroup.rotation.x, rEX, armDamp, dt),
-      damp(rig.rightArm.elbowGroup.rotation.y, rEY, armDamp, dt),
-      damp(rig.rightArm.elbowGroup.rotation.z, rEZ, armDamp, dt),
+      damp(rig.rightArm.elbowGroup.rotation.x, rEX, elbowDamp, dt),
+      damp(rig.rightArm.elbowGroup.rotation.y, rEY, elbowDamp, dt),
+      damp(rig.rightArm.elbowGroup.rotation.z, rEZ, elbowDamp, dt),
     );
-    rig.leftArm.shoulderGroup.position.y = rig.leftArm.shoulderY + breath * 0.022;
-    rig.rightArm.shoulderGroup.position.y = rig.rightArm.shoulderY + breath * 0.022;
+    rig.leftArm.shoulderGroup.position.y = rig.leftArm.shoulderY + breathShoulder * 0.013;
+    rig.rightArm.shoulderGroup.position.y = rig.rightArm.shoulderY + breathShoulder * 0.013;
 
     // Articulated hand & finger grip styles + 2-bone IK left-arm alignment to prop handles
     const triggerPull =
@@ -5936,11 +6051,17 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       (hoeChop * -0.14 + spearThrust * -0.12 + pickReach * -0.52) *
       (hasSarung ? 0.62 : hasGamis ? 0.76 : 1.0);
 
-    // Subtle idle weight-shift unlocks unloaded leg slightly; walk adds stance loading knee cushion
-    const idleLeftRelax = Math.max(0, -idleShift) * 0.075 + 0.03;
-    const idleRightRelax = Math.max(0, idleShift) * 0.075 + 0.03;
-    const lStanceCushion = rig.wWalk * Math.max(0, cw) * (0.095 + wSprint * 0.14);
-    const rStanceCushion = rig.wWalk * Math.max(0, -cw) * (0.095 + wSprint * 0.14);
+    // Contrapposto stance unlocks knees naturally (~2.5-4.8 deg = 0.044-0.084 rad); walk eases heel-strike -> flat stance -> toe-off
+    const idleLeftRelax = 0.046 + Math.max(0, -idleWeightBias) * 0.042;
+    const idleRightRelax = 0.046 + Math.max(0, idleWeightBias) * 0.042;
+    const lStanceCushion = rig.wWalk * Math.max(0, cw) * (0.09 + wSprint * 0.14);
+    const rStanceCushion = rig.wWalk * Math.max(0, -cw) * (0.09 + wSprint * 0.14);
+    const walkSwingEase = sw * (1 - 0.08 * sw * sw);
+    const lHeelPlant = Math.max(0, -swRaw) * Math.max(0, cwRaw);
+    const lToePush = Math.max(0, swRaw) * Math.max(0, -cwRaw);
+    const rHeelPlant = Math.max(0, swRaw) * Math.max(0, -cwRaw);
+    const rToePush = Math.max(0, -swRaw) * Math.max(0, cwRaw);
+    const contraHipZComp = -(contrappostoSign * 0.024 * contraWeight + idleShiftX * 0.018);
 
     const climbLegScale = hasSarung ? 0.52 : hasGamis ? 0.68 : 1.0;
     const climbLiftL = isClimbingNow ? Math.max(0, -Math.sin(climbPh)) * climbLegScale : 0;
@@ -5950,7 +6071,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       isClimbingNow
         ? 0.42 + climbLiftL * 0.95
         : rig.wWalk * (Math.max(0, -cw * kneeLiftAmp + 0.11 + wSprint * 0.12) + lStanceCushion) * wUpright +
-          wIdle * (idleLeftRelax + (isCombatStance ? 0.16 : 0)) * wLegIdleStand +
+          wIdle * (idleLeftRelax + (isCombatStance ? 0.15 : 0)) * wLegIdleStand +
           wCrouch * crouchKneeX +
           wSit * sitKneeX +
           wProne * (0.14 + rig.wWalk * Math.max(0, sw) * 0.22) +
@@ -5960,7 +6081,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       isClimbingNow
         ? 0.42 + climbLiftR * 0.95
         : rig.wWalk * (Math.max(0, cw * kneeLiftAmp + 0.11 + wSprint * 0.12) + rStanceCushion) * wUpright +
-          wIdle * (idleRightRelax + (isCombatStance ? 0.14 : 0)) * wLegIdleStand +
+          wIdle * (idleRightRelax + (isCombatStance ? 0.13 : 0)) * wLegIdleStand +
           wCrouch * crouchKneeX +
           wSit * sitKneeX +
           wProne * (0.14 + rig.wWalk * Math.max(0, -sw) * 0.22) +
@@ -5970,8 +6091,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     let targetLHipX =
       isClimbingNow
         ? -0.22 - climbLiftL * 0.68
-        : (rig.wWalk * (sw * legSwingAmp - wSprint * 0.08) +
-            wIdle * (-0.015 - idleLeftRelax * 0.45 - combatStagger) +
+        : (rig.wWalk * (walkSwingEase * legSwingAmp - wSprint * 0.08) +
+            wIdle * (-idleLeftRelax * 0.48 - contrappostoSign * 0.014 * contraWeight - combatStagger) +
             rig.wWave * -0.03) *
             wLegIdleStand +
           wCrouch * crouchHipX +
@@ -5979,12 +6100,25 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           wProne * -0.04 +
           wAir * lAirHipX +
           actionHipBend;
-    let targetLHipZ = isClimbingNow ? 0.08 : (wIdle * (0.018 + idleShift * 0.012 + (isCombatStance ? 0.04 : 0)) + rig.wWave * 0.05) * wLegIdleStand + wCrouch * 0.06 + wSit * 0.06 + wProne * 0.08;
+    let targetLHipZ =
+      isClimbingNow
+        ? 0.08
+        : (wIdle * (0.022 + contraHipZComp + (isCombatStance ? 0.04 : 0)) +
+            rig.wWave * 0.05) *
+            wLegIdleStand +
+          wCrouch * 0.06 +
+          wSit * 0.06 +
+          wProne * 0.08;
     let targetLAnkX =
       isClimbingNow
         ? -(targetLHipX + targetLKX) + 0.12
-        : (rig.wWalk * (-sw * (0.22 + wSprint * 0.14) - targetLKX * 0.28 + wBack * Math.max(0, sw) * 0.16) +
-            wIdle * (-idleLeftRelax * 0.45)) *
+        : (rig.wWalk *
+            (-walkSwingEase * (0.18 + wSprint * 0.12) -
+              lHeelPlant * 0.09 +
+              lToePush * 0.11 -
+              targetLKX * 0.27 +
+              wBack * Math.max(0, sw) * 0.16) +
+            wIdle * (-idleLeftRelax * 0.46 + idleShiftZ * 0.012)) *
             wLegIdleStand +
           wCrouch * crouchAnkX +
           wSit * sitAnkX +
@@ -5994,8 +6128,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     let targetRHipX =
       isClimbingNow
         ? -0.22 - climbLiftR * 0.68
-        : (rig.wWalk * (-sw * legSwingAmp - wSprint * 0.08) +
-            wIdle * (0.015 - idleRightRelax * 0.45 + combatStagger) +
+        : (rig.wWalk * (-walkSwingEase * legSwingAmp - wSprint * 0.08) +
+            wIdle * (-idleRightRelax * 0.48 + contrappostoSign * 0.014 * contraWeight + combatStagger) +
             rig.wWave * 0.03) *
             wLegIdleStand +
           wCrouch * crouchHipX +
@@ -6003,12 +6137,25 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           wProne * -0.04 +
           wAir * rAirHipX +
           actionHipBend * 0.62;
-    let targetRHipZ = isClimbingNow ? -0.08 : (wIdle * (-0.018 + idleShift * 0.012 - (isCombatStance ? 0.04 : 0)) + rig.wWave * -0.05) * wLegIdleStand + wCrouch * -0.06 + wSit * -0.06 + wProne * -0.08;
+    let targetRHipZ =
+      isClimbingNow
+        ? -0.08
+        : (wIdle * (-0.022 + contraHipZComp - (isCombatStance ? 0.04 : 0)) +
+            rig.wWave * -0.05) *
+            wLegIdleStand +
+          wCrouch * -0.06 +
+          wSit * -0.06 +
+          wProne * -0.08;
     let targetRAnkX =
       isClimbingNow
         ? -(targetRHipX + targetRKX) + 0.12
-        : (rig.wWalk * (sw * (0.22 + wSprint * 0.14) - targetRKX * 0.28 + wBack * Math.max(0, -sw) * 0.16) +
-            wIdle * (-idleRightRelax * 0.45)) *
+        : (rig.wWalk *
+            (walkSwingEase * (0.18 + wSprint * 0.12) -
+              rHeelPlant * 0.09 +
+              rToePush * 0.11 -
+              targetRKX * 0.27 +
+              wBack * Math.max(0, -sw) * 0.16) +
+            wIdle * (-idleRightRelax * 0.46 + idleShiftZ * 0.012)) *
             wLegIdleStand +
           wCrouch * crouchAnkX +
           wSit * sitAnkX +
@@ -6026,7 +6173,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       targetRAnkX = THREE.MathUtils.lerp(targetRAnkX, stuntRes.rAnkX, stuntAlpha);
     }
 
-    const legDamp = stuntAlpha > 0.1 || isClimbingNow ? 22.0 : 18.0;
+    const legDamp = stuntAlpha > 0.1 || isClimbingNow ? 22.0 : 15.0;
     if (!hm.initialized) {
       hm.lHipX = targetLHipX;
       hm.lHipZ = targetLHipZ;
@@ -6069,8 +6216,16 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     };
     const leftSoleY = calcLegMinY(hm.lHipX, hm.lHipZ, hm.lKneeX, hm.lAnkX);
     const rightSoleY = calcLegMinY(hm.rHipX, hm.rHipZ, hm.rKneeX, hm.rAnkX);
+    // Smooth walk vertical hip bobbing (rises gently over mid-stance so lowest sole stays >= 0.000)
+    const walkBobOffset =
+      rig.wWalk *
+      (1 - wProne) *
+      (1 - wSprint * 0.45) *
+      walkBobCurve *
+      (hasSarung ? 0.011 : hasGamis ? 0.015 : 0.022);
     const sprintBounceOffset = wSprint * (Math.abs(sw) * 0.045 - 0.025);
-    const hipsGroundedY = -hipOffsetY - Math.min(leftSoleY, rightSoleY) + sprintBounceOffset + squashY * 0.42;
+    const hipsGroundedY =
+      -hipOffsetY - Math.min(leftSoleY, rightSoleY) + walkBobOffset + sprintBounceOffset + squashY * 0.42;
     let targetHipY = THREE.MathUtils.lerp(hipsGroundedY, baseHipY * 0.96, wAir * 0.82);
     if (wSit > 0.001) {
       targetHipY = THREE.MathUtils.lerp(targetHipY, baseHipY * 0.56, wSit);
