@@ -2829,7 +2829,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   let exploreToolSwing = 0;
   let exploreToolTimer = 0;
   let explorePickupTimer = 0;
-  const EXPLORE_PICKUP_DURATION = 0.88;
+  const EXPLORE_PICKUP_DURATION = 1.25;
   let exploreMachineWorking = false;
   let exploreStunt: ExploreStuntId = 'none';
   let exploreStuntTimer = 0;
@@ -4758,6 +4758,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const isBreakdanceActive = effectiveStunt === 'breakdance';
     const isStealthActive = effectiveStunt === 'sembunyi';
     const isRunPose = effectivePose === 'run' && !isBreakdanceActive && !isStealthActive;
+    const hasGamis = Boolean(rig.gamisSkirtGroup);
+    const hasSarung = Boolean(rig.updateSarung);
 
     rig.wWalk = damp(rig.wWalk, (effectivePose === 'walk' || isRunPose) && !isBreakdanceActive ? 1 : 0, 8.5, dt);
     rig.wWave = damp(rig.wWave, effectivePose === 'wave' ? 1 : 0, 7.5, dt);
@@ -4828,10 +4830,27 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const nominalBaseRate =
       rig.id === 'zezen' ? 7.4 : rig.id === 'dekdun' ? 7.05 : rig.id === 'risma' ? 6.75 : rig.id === 'omyek' ? 5.9 : rig.id === 'walimah' ? 5.65 : 6.4;
     if (exploreMode && exploreAction?.moveSpeed !== undefined && !exploreAction?.climbing) {
-      const speedSync = THREE.MathUtils.clamp(exploreAction.moveSpeed / 2.35, 0.28, 2.08);
-      rig.walkPhase += dt * walkDirSign * nominalBaseRate * speedSync;
+      if (exploreAction.moveSpeed > 0.06) {
+        const charThigh = (rig.root.userData.thighLength as number | undefined) ?? 0.52;
+        const charCalf = (rig.root.userData.calfLength as number | undefined) ?? 0.50;
+        const legTotalH = (charThigh + charCalf) * (rig.root.scale.y || 1);
+        const strideFactor = hasSarung ? 0.38 : hasGamis ? 0.52 : 0.72;
+        const naturalStrideM = Math.max(0.35, legTotalH * strideFactor * (wSprint > 0.5 ? 1.35 : 1.0));
+        const syncedCadence = (exploreAction.moveSpeed / naturalStrideM) * (Math.PI * 2);
+        const clampedCadence = THREE.MathUtils.clamp(syncedCadence, 2.8, 14.2);
+        rig.walkPhase += dt * walkDirSign * clampedCadence;
+      } else if (rig.wWalk > 0.02) {
+        const targetPhase = Math.round(rig.walkPhase / Math.PI) * Math.PI;
+        rig.walkPhase = damp(rig.walkPhase, targetPhase, 6.0, dt);
+      }
     } else {
-      rig.walkPhase += dt * walkRateBoost * walkDirSign * nominalBaseRate;
+      const moveFade = Math.min(1, rig.wWalk * 1.4);
+      if (moveFade > 0.01) {
+        rig.walkPhase += dt * walkRateBoost * walkDirSign * nominalBaseRate * (0.35 + 0.65 * moveFade);
+      } else {
+        const targetPhase = Math.round(rig.walkPhase / Math.PI) * Math.PI;
+        rig.walkPhase = damp(rig.walkPhase, targetPhase, 6.0, dt);
+      }
     }
     rig.wavePhase += dt * (rig.id === 'zezen' ? 8.4 : rig.id === 'dekdun' ? 8.1 : rig.id === 'risma' ? 7.6 : rig.id === 'omyek' ? 6.6 : rig.id === 'walimah' ? 6.5 : 7.2);
 
@@ -5041,8 +5060,6 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           : EXPRESSION_PRESETS[currentExpression];
 
     // Pre-compute stunt kinematics early so pain / surprise / stealth facial expressions sync accurately!
-    const hasGamis = Boolean(rig.gamisSkirtGroup);
-    const hasSarung = Boolean(rig.updateSarung);
     const stuntRes: StuntKinematicsResult = computeStuntKinematics({
       stunt: effectiveStunt,
       timer: exploreAction?.stuntTimer ?? elapsedTime,
@@ -5092,7 +5109,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       rig.faceState[key] = damp(rig.faceState[key], exprWithStunt[key], 12.0, dt);
     });
 
-    const lidFinal = Math.min(1, Math.max(rig.faceState.upperLid, rig.blinkAmount));
+    // Eyelid downward follow-through: human upper eyelids lower smoothly when looking downward
+    const gazeLidDip = rig.gazeY < 0 ? Math.min(0.22, -rig.gazeY * 5.5) : 0;
+    const gazeLidRise = rig.gazeY > 0 ? Math.min(0.12, rig.gazeY * 3.0) : 0;
+    const lidFinal = Math.min(1, Math.max(0.001, Math.max(rig.faceState.upperLid + gazeLidDip - gazeLidRise, rig.blinkAmount)));
     const lowerLidFinal = Math.max(rig.faceState.lowerLid, rig.blinkAmount * 0.12);
     rig.leftEye.upperLidPivot.scale.y = Math.max(0.001, lidFinal);
     rig.rightEye.upperLidPivot.scale.y = Math.max(0.001, lidFinal);
@@ -5126,25 +5146,27 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
               : 0
         : 0);
 
-    // Mouth
+    // Anatomical speech mouth mechanics: maxilla/upper lip stays anchored under nose, mandible/lower lip drops
     const mW = rig.faceState.mouthWidth * rig.talkWidthScale;
     const mH = Math.min(0.24, Math.max(0.025, rig.faceState.mouthOpen + rig.talkOpen));
-    rig.mouthGroup.position.y = rig.faceState.mouthY + zezenMouthOffset - rig.talkOpen * 0.14;
+    const jawDrop = (mH - 0.025) * 0.78;
+    rig.mouthGroup.position.y = rig.faceState.mouthY + zezenMouthOffset - jawDrop * 0.35;
     rig.mouthCavity.scale.set(mW, mH, 1);
+    rig.mouthCavity.position.y = -jawDrop * 0.35;
     rig.lipTop.scale.x = mW + 0.01;
-    rig.lipTop.position.y = mH * 0.5 + 0.006;
+    rig.lipTop.position.y = 0.008 + (mH - 0.025) * 0.12;
     rig.lipBottom.scale.x = mW + 0.01;
-    rig.lipBottom.position.y = -mH * 0.5 - 0.006;
+    rig.lipBottom.position.y = -mH + 0.008;
 
     const teethVis = Math.max(rig.faceState.teethShow, rig.talkOpen > 0.055 ? 0.85 : 0) * (mH > 0.048 ? 1 : 0);
     rig.upperTeeth.visible = teethVis > 0.05;
     rig.upperTeeth.scale.set(Math.max(0.04, mW * 0.82), Math.min(0.052, mH * 0.44 * teethVis), 1);
-    rig.upperTeeth.position.y = mH * 0.5 - rig.upperTeeth.scale.y * 0.5 - 0.004;
+    rig.upperTeeth.position.y = 0.004 - rig.upperTeeth.scale.y * 0.5;
 
     const tongueVis = Math.max(rig.faceState.tongueShow, rig.talkOpen > 0.07 ? 0.72 : 0) * (mH > 0.075 ? 1 : 0);
     rig.tongueMesh.visible = tongueVis > 0.05;
     rig.tongueMesh.scale.set(Math.max(0.04, mW * 0.62), Math.min(0.068, mH * 0.44 * tongueVis), 1);
-    rig.tongueMesh.position.y = -mH * 0.5 + rig.tongueMesh.scale.y * 0.5 + 0.005;
+    rig.tongueMesh.position.y = -mH + rig.tongueMesh.scale.y * 0.5 + 0.012;
 
     const isPainFace = hm.painWeight > 0.25;
     const isHappyFace = currentExpression === 'happy' || hm.happyFaceWeight > 0.25;
@@ -5212,31 +5234,32 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       rig.rightLeg.kneeJoint.rotation.set(1.42, 0, 0);
       rig.rightLeg.ankleJoint.rotation.set(-0.08, 0, 0);
       if (rig.gamisSkirtGroup) {
-        rig.gamisSkirtGroup.rotation.set(-1.32, 0, 0);
-        rig.gamisSkirtGroup.position.set(0, 0.05, 0.02);
-        rig.gamisSkirtGroup.scale.set(1.04, 0.68, 0.84);
+        rig.gamisSkirtGroup.rotation.set(0, 0, 0);
+        rig.gamisSkirtGroup.position.set(0, 0.08, 0);
+        rig.gamisSkirtGroup.scale.set(1, 1, 1);
       }
       const seatedThighLen =
         (rig.root.userData.thighLength as number | undefined) ?? Math.abs(rig.leftLeg.kneeJoint.position.y);
       const seatedCalfLen =
         (rig.root.userData.calfLength as number | undefined) ?? Math.abs(rig.leftLeg.ankleJoint.position.y);
-      const seatedPose: SkirtLegPose | undefined = rig.updateSarung
-        ? {
-            lHipX: -1.48,
-            lKneeX: 1.42,
-            lHipZ: 0.04,
-            rHipX: -1.48,
-            rKneeX: 1.42,
-            rHipZ: -0.04,
-            crouchWeight: 0,
-            airWeight: 0,
-            proneWeight: 0,
-            thighLen: seatedThighLen,
-            calfLen: seatedCalfLen,
-            hipOffsetY: rig.leftLeg.hipJoint.position.y,
-          }
-        : undefined;
-      rig.updateGamisSkirt?.(0, 0, rigSpring, 0, elapsedTime);
+      const seatedPose: SkirtLegPose | undefined =
+        rig.updateSarung || rig.updateGamisSkirt
+          ? {
+              lHipX: -1.48,
+              lKneeX: 1.42,
+              lHipZ: 0.04,
+              rHipX: -1.48,
+              rKneeX: 1.42,
+              rHipZ: -0.04,
+              crouchWeight: 0,
+              airWeight: 0,
+              proneWeight: 0,
+              thighLen: seatedThighLen,
+              calfLen: seatedCalfLen,
+              hipOffsetY: rig.leftLeg.hipJoint.position.y,
+            }
+          : undefined;
+      rig.updateGamisSkirt?.(0, 0, rigSpring, 0, elapsedTime, seatedPose);
       rig.updateSarung?.(0, 0, rigSpring, elapsedTime, seatedPose);
       rig.updateSecondaryMotion?.(rigSpring, 0, 0, elapsedTime);
       return;
@@ -5310,7 +5333,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const crouchKneeX = hasSarung ? 1.82 : hasGamis ? 1.94 : 2.16;
     const crouchAnkX = -(crouchHipX + crouchKneeX);
     const crouchHipZ = hasSarung ? 0.14 : hasGamis ? 0.18 : 0.26;
-    const sitFloorHipY = baseHipY * (hasSarung || hasGamis ? 0.2 : 0.145);
+    const sitFloorHipY = baseHipY * (hasSarung || hasGamis ? 0.18 : 0.145);
     const fallFloorHipY = Math.max(0.24, baseHipY * 0.15);
     const proneHipTarget = Math.max(0.28, baseHipY * 0.28);
 
@@ -5350,15 +5373,22 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const swayAmpZ = rig.id === 'omyek' ? 0.008 : 0.011;
     // Lateral weight shift over stance foot: when cw > 0 left leg is planted (+X), when cw < 0 right leg is planted (-X)
     const walkLatShift = cw * (rig.id === 'risma' ? 0.044 : rig.id === 'omyek' ? 0.032 : 0.038);
+    const sitIdleShift = Math.sin(t * 0.65) * 0.015;
     let targetHipsPosX =
       (contrappostoSign * 0.014 * contraWeight +
         idleShiftX * swayAmpX +
         rig.wWalk * walkLatShift +
         rig.wWave * 0.042 +
-        wPoint * 0.02) *
-      wUpright;
+        wPoint * 0.036 +
+        wPunchPose * (punchPoseDriveR * -0.022 + punchPoseDriveL * 0.018)) *
+      wUpright +
+      wSit * sitIdleShift;
     let targetHipsPosZ =
-      (idleShiftZ * swayAmpZ + rig.wWalk * (Math.sin(rig.walkPhase * 2) * 0.007)) * wUpright;
+      (idleShiftZ * swayAmpZ +
+        rig.wWalk * (Math.sin(rig.walkPhase * 2) * 0.007) +
+        wPoint * 0.024 +
+        wPunchPose * (punchPoseDriveR * 0.038 + punchPoseDriveL * 0.024)) *
+      wUpright;
     let targetHipsRotX =
       wProne * (Math.PI * 0.47) +
       wFall * -0.82 +
@@ -5409,9 +5439,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       !hasHeldPose &&
       (exploreToolPressed || exploreToolSwing > 0.01);
     const pickupProg = exploreMode ? (exploreAction?.pickupProgress ?? 0) : 0;
-    const pickReach = pickupProg > 0 ? smooth01(pickupProg, 0.02, 0.38) * (1 - smooth01(pickupProg, 0.6, 0.96)) : 0;
-    const pickGrasp = pickupProg > 0 ? smooth01(pickupProg, 0.34, 0.5) * (1 - smooth01(pickupProg, 0.88, 1.0)) : 0;
-    const pickCarry = pickupProg > 0 ? smooth01(pickupProg, 0.54, 0.8) * (1 - smooth01(pickupProg, 0.9, 1.0)) : 0;
+    const pickReach = pickupProg > 0 ? smooth01(pickupProg, 0.02, 0.42) * (1 - smooth01(pickupProg, 0.58, 0.96)) : 0;
+    const pickGrasp = pickupProg > 0 ? smooth01(pickupProg, 0.38, 0.54) * (1 - smooth01(pickupProg, 0.88, 1.0)) : 0;
+    const pickCarry = pickupProg > 0 ? smooth01(pickupProg, 0.56, 0.82) * (1 - smooth01(pickupProg, 0.94, 1.0)) : 0;
 
     // Sharp realistic ballistic recoil impulse + controlled recovery
     const fireRate = exploreProp === 'sniper' ? 1.55 : exploreProp === 'pistol' ? 3.8 : 6.4;
@@ -5545,6 +5575,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const sprintLeanX = wSprint * 0.28;
     const backUprightShiftX = -wBack * 0.085;
     const walkTwistMult = 1 + wSprint * 0.48 - wBack * 0.35;
+    const landingTorsoDip = Math.max(0, -squashY) * 0.45;
 
     let targetSpineRotX =
       (hunchSpine +
@@ -5552,6 +5583,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         sprintLeanX +
         backUprightShiftX +
         accelLeanX +
+        landingTorsoDip +
         wIdle * (-breathSpine * 0.015 - idleShiftZ * 0.014 - rig.surpriseImpulse * 0.12) +
         rig.wWave * -0.04 +
         wPoint * 0.09 +
@@ -5798,11 +5830,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
     } else if (useLeftWave) {
       // Risma waves cheerfully with +X (viewer's right) outer arm
-      lSX = wIdle * (armIdleOffsetX + breathArm * 0.024 - lTalk) + rig.wWalk * (-swArm * 0.66) + rig.wWave * -0.35;
-      lSY = rig.wWave * -0.22 + walkArmYawL;
-      lSZ = wIdle * idleArmOutL + walkArmClearL + rig.wWave * (2.12 - Math.sin(rig.wavePhase) * 0.16);
-      lEX = wIdle * (idleElbowBaseL - Math.max(0, lTalk) * 0.8) + rig.wWalk * (-0.25 - Math.max(0, -swElbow) * 0.48) + rig.wWave * -0.18;
-      lEZ = rig.wWave * (0.42 - Math.sin(rig.wavePhase - 0.5) * 0.42);
+      const waveForearmSwayL = Math.sin(rig.wavePhase) * 0.24;
+      lSX = wIdle * (armIdleOffsetX + breathArm * 0.024 - lTalk) + rig.wWalk * (-swArm * 0.66) + rig.wWave * -0.32;
+      lSY = rig.wWave * -0.54 + walkArmYawL;
+      lSZ = wIdle * idleArmOutL + walkArmClearL + rig.wWave * 1.35;
+      lEX = wIdle * (idleElbowBaseL - Math.max(0, lTalk) * 0.8) + rig.wWalk * (-0.25 - Math.max(0, -swElbow) * 0.48) + rig.wWave * -1.62;
+      lEZ = rig.wWave * (-0.12 - waveForearmSwayL);
       rSX = wIdle * (armIdleOffsetX + breathArm * 0.024 - rTalk) + rig.wWalk * (swArm * 0.66) + rig.wWave * (-0.12 - rTalk * 0.5);
       rSY = walkArmYawR;
       rSZ = wIdle * idleArmOutR + walkArmClearR + rig.wWave * -0.22;
@@ -5971,56 +6004,66 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           (1 - wAir * 0.55) +
         crouchArmX +
         airArmX;
-      rSY = rig.wWave * 0.22 + walkArmYawR + wIdle * contrappostoSign * 0.04 * contraWeight + wCrouch * 0.22;
+      // Natural human wave: upper arm abducted ~78 deg, elbow flexed ~95 deg upright, palm facing forward toward audience
+      const waveForearmSwayR = Math.sin(rig.wavePhase) * 0.24;
+      rSY = rig.wWave * 0.54 + walkArmYawR + wIdle * contrappostoSign * 0.04 * contraWeight + wCrouch * 0.22;
       rSZ =
         wIdle * idleArmOutR +
         walkArmClearR +
-        rig.wWave * (-2.14 + Math.sin(rig.wavePhase) * 0.14) +
+        rig.wWave * -1.35 +
         wCrouch * -0.14 -
         airArmZ;
       rEX =
         wIdle * (idleElbowBaseR + breathArm * 0.018 - Math.max(0, rTalk) * 0.7) +
         rig.wWalk * (-0.25 - Math.max(0, swElbow) * 0.48 + sprintElbowBias) +
-        rig.wWave * (-0.26 + Math.cos(rig.wavePhase) * 0.08) +
+        rig.wWave * -1.62 +
         wCrouch * -1.12 +
         wAir * -0.48;
-      rEZ = rig.wWave * (-0.42 + Math.sin(rig.wavePhase - 0.5) * 0.42);
+      rEZ = rig.wWave * (0.12 + waveForearmSwayR);
 
       if (wSit > 0.01) {
         // Casual ground sit: left forearm rests across raised knee (or lap for sarung/gamis), right palm braces ground
         const sitLeftSX = hasSarung || hasGamis ? -0.78 : -1.04;
         const sitLeftEX = hasSarung || hasGamis ? -0.76 : -0.92;
-        lSX = THREE.MathUtils.lerp(lSX, sitLeftSX, wSit);
-        lSY = THREE.MathUtils.lerp(lSY, -0.14, wSit);
+        const sitIdleSway = Math.sin(t * 0.72) * 0.022;
+        const sitBreathY = breathSpine * 0.018;
+        lSX = THREE.MathUtils.lerp(lSX, sitLeftSX + sitBreathY, wSit);
+        lSY = THREE.MathUtils.lerp(lSY, -0.14 + sitIdleSway * 0.5, wSit);
         lSZ = THREE.MathUtils.lerp(lSZ, 0.12, wSit);
         lEX = THREE.MathUtils.lerp(lEX, sitLeftEX, wSit);
         lEZ = THREE.MathUtils.lerp(lEZ, -0.12, wSit);
-        rSX = THREE.MathUtils.lerp(rSX, 0.48, wSit);
+        rSX = THREE.MathUtils.lerp(rSX, 0.46, wSit);
         rSY = THREE.MathUtils.lerp(rSY, 0.18, wSit);
-        rSZ = THREE.MathUtils.lerp(rSZ, -0.32, wSit);
-        rEX = THREE.MathUtils.lerp(rEX, -0.18, wSit);
+        rSZ = THREE.MathUtils.lerp(rSZ, -0.30 + sitIdleSway * 0.4, wSit);
+        rEX = THREE.MathUtils.lerp(rEX, -0.16, wSit);
       }
 
       if (wFall > 0.01) {
-        lSX = THREE.MathUtils.lerp(lSX, 0.22, wFall);
+        // Impact flinch & pained recovery breathing tremor
+        const fallTremor = Math.sin(t * 18.0) * 0.015;
+        const fallPuff = breath * 0.035;
+        lSX = THREE.MathUtils.lerp(lSX, 0.22 + fallPuff, wFall);
         lSY = THREE.MathUtils.lerp(lSY, 0.18, wFall);
-        lSZ = THREE.MathUtils.lerp(lSZ, 0.62, wFall);
+        lSZ = THREE.MathUtils.lerp(lSZ, 0.62 + fallTremor, wFall);
         lEX = THREE.MathUtils.lerp(lEX, -0.34, wFall);
-        rSX = THREE.MathUtils.lerp(rSX, -0.92, wFall);
+        lEZ = THREE.MathUtils.lerp(lEZ, Math.sin(t * 2.2) * 0.05, wFall);
+        rSX = THREE.MathUtils.lerp(rSX, -0.92 + fallPuff, wFall);
         rSY = THREE.MathUtils.lerp(rSY, 0.28, wFall);
-        rSZ = THREE.MathUtils.lerp(rSZ, -0.18, wFall);
+        rSZ = THREE.MathUtils.lerp(rSZ, -0.18 + fallTremor, wFall);
         rEX = THREE.MathUtils.lerp(rEX, -1.26, wFall);
+        rEZ = THREE.MathUtils.lerp(rEZ, -Math.sin(t * 2.2) * 0.04, wFall);
       }
 
       if (wPoint > 0.01) {
-        lSX = THREE.MathUtils.lerp(lSX, 0.12 + breath * 0.015, wPoint);
-        lSY = THREE.MathUtils.lerp(lSY, 0.06, wPoint);
-        lSZ = THREE.MathUtils.lerp(lSZ, 0.16, wPoint);
-        lEX = THREE.MathUtils.lerp(lEX, -0.48, wPoint);
-        rSX = THREE.MathUtils.lerp(rSX, -1.48 + breath * 0.02, wPoint);
-        rSY = THREE.MathUtils.lerp(rSY, -0.12, wPoint);
-        rSZ = THREE.MathUtils.lerp(rSZ, -0.06, wPoint);
-        rEX = THREE.MathUtils.lerp(rEX, -0.14, wPoint);
+        // Natural posture: torso counter-balances outstretched arm
+        lSX = THREE.MathUtils.lerp(lSX, 0.14 + breath * 0.015, wPoint);
+        lSY = THREE.MathUtils.lerp(lSY, 0.08, wPoint);
+        lSZ = THREE.MathUtils.lerp(lSZ, 0.18, wPoint);
+        lEX = THREE.MathUtils.lerp(lEX, -0.42, wPoint);
+        rSX = THREE.MathUtils.lerp(rSX, -1.50 + breath * 0.012, wPoint);
+        rSY = THREE.MathUtils.lerp(rSY, -0.10, wPoint);
+        rSZ = THREE.MathUtils.lerp(rSZ, -0.04, wPoint);
+        rEX = THREE.MathUtils.lerp(rEX, -0.10, wPoint);
       }
 
       if (wPunchPose > 0.01) {
@@ -6045,29 +6088,33 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         lSY = THREE.MathUtils.lerp(lSY, 0.28, wCoverMouth);
         lSZ = THREE.MathUtils.lerp(lSZ, 0.12, wCoverMouth);
         lEX = THREE.MathUtils.lerp(lEX, -1.04, wCoverMouth);
-        rSX = THREE.MathUtils.lerp(rSX, -1.25, wCoverMouth);
+        rSX = THREE.MathUtils.lerp(rSX, -1.28 + breath * 0.015, wCoverMouth);
         rSY = THREE.MathUtils.lerp(rSY, -0.25, wCoverMouth);
+        rSZ = THREE.MathUtils.lerp(rSZ, -0.16, wCoverMouth);
         rEX = THREE.MathUtils.lerp(rEX, -1.45, wCoverMouth);
       }
 
       if (wScratchHead > 0.01) {
+        const scratchItch = Math.sin(t * 7.5) * 0.06;
         lSX = THREE.MathUtils.lerp(lSX, 0.08, wScratchHead);
         lSY = THREE.MathUtils.lerp(lSY, 0.16, wScratchHead);
         lSZ = THREE.MathUtils.lerp(lSZ, 0.34, wScratchHead);
         lEX = THREE.MathUtils.lerp(lEX, -1.18, wScratchHead);
         lEZ = THREE.MathUtils.lerp(lEZ, -0.3, wScratchHead);
-        rSX = THREE.MathUtils.lerp(rSX, -1.65, wScratchHead);
+        rSX = THREE.MathUtils.lerp(rSX, -1.65 + scratchItch * 0.5, wScratchHead);
         rSY = THREE.MathUtils.lerp(rSY, -0.25, wScratchHead);
-        rSZ = THREE.MathUtils.lerp(rSZ, -0.45, wScratchHead);
-        rEX = THREE.MathUtils.lerp(rEX, -1.55, wScratchHead);
+        rSZ = THREE.MathUtils.lerp(rSZ, -0.45 + scratchItch * 0.4, wScratchHead);
+        rEX = THREE.MathUtils.lerp(rEX, -1.55 + scratchItch, wScratchHead);
       }
 
       if (wFacepalm > 0.01) {
+        const sighSink = Math.sin(t * 1.45) * 0.035;
         lSX = THREE.MathUtils.lerp(lSX, -0.04 + breath * 0.015, wFacepalm);
         lSZ = THREE.MathUtils.lerp(lSZ, 0.12, wFacepalm);
         lEX = THREE.MathUtils.lerp(lEX, -0.28, wFacepalm);
-        rSX = THREE.MathUtils.lerp(rSX, -1.35, wFacepalm);
+        rSX = THREE.MathUtils.lerp(rSX, -1.35 + sighSink, wFacepalm);
         rSY = THREE.MathUtils.lerp(rSY, -0.22, wFacepalm);
+        rSZ = THREE.MathUtils.lerp(rSZ, -0.12, wFacepalm);
         rEX = THREE.MathUtils.lerp(rEX, -1.48, wFacepalm);
       }
 
@@ -6089,16 +6136,17 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         rEX = THREE.MathUtils.lerp(rEX, rPunchEX, punchGuard);
       }
 
-      // Unarmed Pickup Reach (Ambil) with left thigh brace
+      // Unarmed Pickup Reach (Ambil) with right arm reaching floor level & left hand bracing knee
       if (pickReach > 0.01 || pickCarry > 0.01) {
         const pArmW = Math.max(pickReach, pickCarry);
-        rSX = THREE.MathUtils.lerp(rSX, -1.16 * pickReach - 0.54 * pickCarry * (1 - pickReach), pArmW);
-        rSY = THREE.MathUtils.lerp(rSY, 0.06, pArmW);
-        rSZ = THREE.MathUtils.lerp(rSZ, 0.14, pArmW);
-        rEX = THREE.MathUtils.lerp(rEX, -0.18 - pickCarry * 0.85, pArmW);
-        lSX = THREE.MathUtils.lerp(lSX, -0.32, pickReach);
-        lSY = THREE.MathUtils.lerp(lSY, 0.12, pickReach);
-        lEX = THREE.MathUtils.lerp(lEX, -0.62, pickReach);
+        rSX = THREE.MathUtils.lerp(rSX, -1.64 * pickReach - 0.58 * pickCarry, pArmW);
+        rSY = THREE.MathUtils.lerp(rSY, -0.06, pArmW);
+        rSZ = THREE.MathUtils.lerp(rSZ, -0.12 * pickReach, pArmW);
+        rEX = THREE.MathUtils.lerp(rEX, -0.06 * pickReach - 0.95 * pickCarry, pArmW);
+        lSX = THREE.MathUtils.lerp(lSX, -0.88, pickReach);
+        lSY = THREE.MathUtils.lerp(lSY, 0.18, pickReach);
+        lSZ = THREE.MathUtils.lerp(lSZ, 0.14, pickReach);
+        lEX = THREE.MathUtils.lerp(lEX, -0.92, pickReach);
       }
     }
 
@@ -6149,8 +6197,29 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       damp(rig.rightArm.elbowGroup.rotation.y, rEY, elbowDamp, dt),
       damp(rig.rightArm.elbowGroup.rotation.z, rEZ, elbowDamp, dt),
     );
-    rig.leftArm.shoulderGroup.position.y = rig.leftArm.shoulderY + breathShoulder * 0.013;
-    rig.rightArm.shoulderGroup.position.y = rig.rightArm.shoulderY + breathShoulder * 0.013;
+    // Scapular elevation (Y), protraction (Z), and landing shock absorption
+    const waveElevL = useLeftWave ? rig.wWave * 0.038 : 0;
+    const waveElevR = !useLeftWave ? rig.wWave * 0.038 : 0;
+    const climbElevL = isClimbingNow ? Math.max(0, -Math.sin(climbPh)) * 0.028 : 0;
+    const climbElevR = isClimbingNow ? Math.max(0, Math.sin(climbPh)) * 0.028 : 0;
+    const punchElevR = wPunchPose * (punchPoseDriveR * 0.024) + crossPulse * 0.026;
+    const punchElevL = wPunchPose * (punchPoseDriveL * 0.024) + jabPulse * 0.024;
+    const faceTouchElev = (wCoverMouth + wFacepalm + wScratchHead) * 0.018;
+    const landingShoulderDrop = squashY * 0.12;
+
+    rig.leftArm.shoulderGroup.position.y =
+      rig.leftArm.shoulderY + breathShoulder * 0.013 + waveElevL + climbElevL + punchElevL + landingShoulderDrop;
+    rig.rightArm.shoulderGroup.position.y =
+      rig.rightArm.shoulderY + breathShoulder * 0.013 + waveElevR + climbElevR + punchElevR + faceTouchElev + landingShoulderDrop;
+
+    // Scapular protraction (forward Z) during punch, point, and arm swing
+    const walkShZ_L = rig.wWalk * (swArm * -0.016);
+    const walkShZ_R = rig.wWalk * (swArm * 0.016);
+    const punchProZ_R = wPunchPose * (punchPoseDriveR * 0.038) + crossPulse * 0.036;
+    const punchProZ_L = wPunchPose * (punchPoseDriveL * 0.032) + jabPulse * 0.032;
+    const pointProZ_R = wPoint * 0.022;
+    rig.leftArm.shoulderGroup.position.z = walkShZ_L + punchProZ_L;
+    rig.rightArm.shoulderGroup.position.z = walkShZ_R + punchProZ_R + pointProZ_R;
 
     // Articulated hand & finger grip styles + 2-bone IK left-arm alignment to prop handles
     const triggerPull =
@@ -6256,6 +6325,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       (hoeChop * -0.14 + spearThrust * -0.12 + pickReach * -0.52) *
       (hasSarung ? 0.62 : hasGamis ? 0.76 : 1.0);
 
+    // Landing squash cushions into knee/hip flexion and ankle dorsiflexion
+    const landingCushion = Math.max(0, -squashY);
+    const landingKneeBend = landingCushion * (hasSarung ? 1.4 : hasGamis ? 1.6 : 2.2);
+    const landingHipBend = -landingCushion * (hasSarung ? 0.7 : hasGamis ? 0.8 : 1.1);
+    const landingAnkFlex = landingCushion * 0.9;
+    const crouchKneeCompliance = wCrouch * (Math.sin(breathPhase) * 0.024);
+    const punchPivotR = wPunchPose * (punchPoseDriveR * 0.18) + crossPulse * 0.16;
+
     // Contrapposto stance unlocks knees naturally (~2.5-4.8 deg = 0.044-0.084 rad); walk eases heel-strike -> flat stance -> toe-off
     const idleLeftRelax = 0.046 + Math.max(0, -idleWeightBias) * 0.042;
     const idleRightRelax = 0.046 + Math.max(0, idleWeightBias) * 0.042;
@@ -6273,14 +6350,14 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const climbLiftR = isClimbingNow ? Math.max(0, Math.sin(climbPh)) * climbLegScale : 0;
 
     const cloth = hasSarung ? 0.55 : hasGamis ? 0.72 : 1.0;
-    const lSitHipX = hasSarung || hasGamis ? -1.52 : -2.32;
-    const lSitKneeX = hasSarung || hasGamis ? 0.28 : 1.88;
-    const lSitAnkX = hasSarung || hasGamis ? 0.35 : 0.44;
-    const lSitHipZ = 0.18;
-    const rSitHipX = -1.56;
-    const rSitKneeX = hasSarung || hasGamis ? 0.2 : 0.18;
-    const rSitAnkX = 0.42;
-    const rSitHipZ = -0.2;
+    const lSitHipX = hasSarung || hasGamis ? -1.36 : -2.32;
+    const lSitKneeX = hasSarung || hasGamis ? 0.36 : 1.88;
+    const lSitAnkX = hasSarung || hasGamis ? 0.32 : 0.44;
+    const lSitHipZ = hasSarung || hasGamis ? 0.14 : 0.18;
+    const rSitHipX = hasSarung || hasGamis ? -1.42 : -1.56;
+    const rSitKneeX = hasSarung || hasGamis ? 0.24 : 0.18;
+    const rSitAnkX = 0.4;
+    const rSitHipZ = hasSarung || hasGamis ? -0.14 : -0.2;
 
     const lFallHipX = -0.78 * cloth;
     const lFallKneeX = 1.32 * cloth;
@@ -6299,12 +6376,13 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           (wCoverMouth + wScratchHead + wFacepalm) * idleLeftRelax * wLegIdleStand +
           wPoint * 0.18 +
           wPunchPose * 0.4 +
-          wCrouch * crouchKneeX +
+          wCrouch * (crouchKneeX + crouchKneeCompliance) +
           wSit * lSitKneeX +
           wFall * lFallKneeX +
           wProne * (0.14 + rig.wWalk * Math.max(0, sw) * 0.22) +
           wAir * lAirKneeX +
-          actionKneeLoad;
+          actionKneeLoad +
+          landingKneeBend;
     let targetRKX =
       isClimbingNow
         ? 0.42 + climbLiftR * 0.95
@@ -6313,12 +6391,13 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           (wCoverMouth + wScratchHead + wFacepalm) * idleRightRelax * wLegIdleStand +
           wPoint * 0.08 +
           wPunchPose * 0.34 +
-          wCrouch * crouchKneeX +
+          wCrouch * (crouchKneeX + crouchKneeCompliance) +
           wSit * rSitKneeX +
           wFall * rFallKneeX +
           wProne * (0.14 + rig.wWalk * Math.max(0, -sw) * 0.22) +
           wAir * rAirKneeX +
-          actionKneeLoad * 0.85;
+          actionKneeLoad * 0.85 +
+          landingKneeBend;
 
     let targetLHipX =
       isClimbingNow
@@ -6335,7 +6414,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           wFall * lFallHipX +
           wProne * -0.04 +
           wAir * lAirHipX +
-          actionHipBend;
+          actionHipBend +
+          landingHipBend;
     let targetLHipZ =
       isClimbingNow
         ? 0.08
@@ -6366,7 +6446,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           wSit * lSitAnkX +
           wFall * lFallAnkX +
           wProne * 0.42 -
-          actionHipBend * 0.45;
+          actionHipBend * 0.45 +
+          landingAnkFlex;
 
     let targetRHipX =
       isClimbingNow
@@ -6383,7 +6464,8 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           wFall * rFallHipX +
           wProne * -0.04 +
           wAir * rAirHipX +
-          actionHipBend * 0.62;
+          actionHipBend * 0.62 +
+          landingHipBend;
     let targetRHipZ =
       isClimbingNow
         ? -0.08
@@ -6414,7 +6496,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           wSit * rSitAnkX +
           wFall * rFallAnkX +
           wProne * 0.42 -
-          actionHipBend * 0.3;
+          actionHipBend * 0.3 +
+          landingAnkFlex +
+          punchPivotR;
 
     if (stuntAlpha > 0.005) {
       targetLHipX = THREE.MathUtils.lerp(targetLHipX, stuntRes.lHipX, stuntAlpha);
@@ -6460,8 +6544,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     const toeZ = soleDrop * 1.15;
     const heelZ = -soleDrop * 0.62;
     const calcLegMinY = (hx: number, hz: number, kx: number, ax: number) => {
-      const ankleY = (-thighLen * Math.cos(hx) - calfLen * Math.cos(hx + kx)) * Math.cos(hz);
-      const footPitch = hx + kx + ax;
+      const effHx = hx + hm.hipsRotX;
+      const effHz = hz + hm.hipsRotZ;
+      const ankleY = (-thighLen * Math.cos(effHx) - calfLen * Math.cos(effHx + kx)) * Math.cos(effHz);
+      const footPitch = effHx + kx + ax;
       const cosF = Math.cos(footPitch);
       const sinF = Math.sin(footPitch);
       const heelY = -soleDrop * cosF - heelZ * sinF;
@@ -6470,16 +6556,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     };
     const leftSoleY = calcLegMinY(hm.lHipX, hm.lHipZ, hm.lKneeX, hm.lAnkX);
     const rightSoleY = calcLegMinY(hm.rHipX, hm.rHipZ, hm.rKneeX, hm.rAnkX);
-    // Smooth walk vertical hip bobbing (rises gently over mid-stance so lowest sole stays >= 0.000)
-    const walkBobOffset =
-      rig.wWalk *
-      (1 - wProne) *
-      (1 - wSprint * 0.45) *
-      walkBobCurve *
-      (hasSarung ? 0.011 : hasGamis ? 0.015 : 0.022);
-    const sprintBounceOffset = wSprint * Math.abs(sw) * 0.048;
-    const hipsGroundedY =
-      -hipOffsetY - Math.min(leftSoleY, rightSoleY) + walkBobOffset + sprintBounceOffset + squashY * 0.42;
+    // In human locomotion, stance sole stays pinned flush to ground (y = 0.000).
+    // Flight phase sprint bounce lifts hips (and both feet) when legs pass through max swing.
+    const sprintBounceOffset = wSprint * Math.max(0, Math.abs(sw) - 0.22) * 0.048;
+    const hipsGroundedY = -hipOffsetY - Math.min(leftSoleY, rightSoleY) + sprintBounceOffset;
     let targetHipY = THREE.MathUtils.lerp(hipsGroundedY, baseHipY * 0.96, wAir * 0.82);
     if (wSit > 0.001) {
       targetHipY = THREE.MathUtils.lerp(targetHipY, sitFloorHipY, wSit);

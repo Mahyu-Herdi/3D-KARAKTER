@@ -5,10 +5,10 @@ import {
   buildSmoothEars,
   createConformalTorsoPanelGeometry,
   createContouredLimbGeometry,
-  createDomeSleeveGeometry,
   createDrapedTrouserGeometry,
   createHairCapGeometry,
   createSculptedHeadGeometry,
+  createSphericalSleeveGeometry,
   createTailoredCollarGeometry,
   createTorsoBandGeometry,
   createTorsoLoftGeometry,
@@ -202,17 +202,18 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   const sarungGoldHem = new THREE.Mesh(sarungGoldHemGeo, matGold);
   sarungGroup.add(sarungGoldHem);
 
-  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungGoldHemGeo], 0.18, -1.39, 0.02, 0.155, 1);
+  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungGoldHemGeo], 0.18, -1.39, 0.075, 0.155, 1);
 
   // Tailored kemeja koko torso worn cleanly over upper sarung waist
   const TORSO: readonly TorsoLevel[] = [
-    [-0.035, 0.326, 0.182, 2.22, 0.004],
-    [0.012, 0.352, 0.198, 2.22, 0.004],
-    [0.16, 0.342, 0.192, 2.2, 0.01],
-    [0.38, 0.375, 0.21, 2.15, 0.004],
+    [-0.055, 0.368, 0.21, 2.22, 0.004],
+    [0.015, 0.376, 0.216, 2.22, 0.004],
+    [0.16, 0.354, 0.198, 2.2, 0.01],
+    [0.38, 0.382, 0.214, 2.15, 0.004],
     [0.58, 0.415, 0.228, 2.08, -0.004],
-    [0.7, 0.395, 0.214, 2.0, -0.01],
-    [0.78, 0.315, 0.184, 1.96, -0.01],
+    [0.64, 0.406, 0.224, 2.04, -0.008],
+    [0.72, 0.342, 0.198, 2.0, -0.01],
+    [0.78, 0.256, 0.174, 1.96, -0.01],
     [0.82, 0.172, 0.146, 1.95, -0.008],
   ];
 
@@ -227,9 +228,10 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
     trackGeo(
       createTorsoLoftGeometry(TORSO, 40, {
         kind: 'shirt',
-        foldAmp: 0.0044,
+        foldAmp: 0.004,
         collarDip: 0.008,
-        armholeInset: 0.011,
+        armholeInset: 0.0,
+        hemFlare: 0.0025,
       }),
     ),
     matShirt,
@@ -239,11 +241,11 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   torsoGroup.add(torsoMesh);
 
   // Tailored gold hem border + real slit mandarin koko collar + button placket
-  const hemGeo = trackGeo(createTorsoBandGeometry(TORSO, 0.006, 0.04, 0.0042, 40));
+  const hemGeo = trackGeo(createTorsoBandGeometry(TORSO, -0.012, 0.036, 0.0042, 40, { kind: 'shirt', foldAmp: 0.004, armholeInset: 0.0 }));
   const hem = new THREE.Mesh(hemGeo, matShirtDark);
   torsoGroup.add(hem);
 
-  const goldHemGeo = trackGeo(createTorsoBandGeometry(TORSO, 0.004, 0.016, 0.0055, 40));
+  const goldHemGeo = trackGeo(createTorsoBandGeometry(TORSO, -0.014, 0.008, 0.0055, 40, { kind: 'shirt', foldAmp: 0.004, armholeInset: 0.0 }));
   const goldHem = new THREE.Mesh(goldHemGeo, matGold);
   torsoGroup.add(goldHem);
 
@@ -392,29 +394,56 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
     sharedFaceMats,
   });
 
-  // Long cream koko sleeves (sleek shoulder cap + folded hollow cuffs) + black wristwatch
-  const upperSleeveGeo = trackGeo(
-    createDomeSleeveGeometry(0.38, 0.118, 0.125, 0.144, 0.154, 0.076, 28, {
-      cuffFold: false,
-      creaseAmp: 0.0036,
+  // Long cream koko sleeves (centered spherical socket + cloth ball-joint elbows) + black wristwatch
+  const upperSleeveGeoL = trackGeo(
+    createSphericalSleeveGeometry({
+      side: 1,
+      length: 0.42,
+      shoulderR: 0.118,
+      midRx: 0.114,
+      midRz: 0.118,
+      endRx: 0.108,
+      endRz: 0.112,
+      bottomDomeR: 0.108,
+      armAxisOffset: 0.018,
+      foldAmp: 0.002,
+      seed: 2.5,
+    }),
+  );
+  const upperSleeveGeoR = trackGeo(
+    createSphericalSleeveGeometry({
+      side: -1,
+      length: 0.42,
+      shoulderR: 0.118,
+      midRx: 0.114,
+      midRz: 0.118,
+      endRx: 0.108,
+      endRz: 0.112,
+      bottomDomeR: 0.108,
+      armAxisOffset: 0.018,
+      foldAmp: 0.002,
+      seed: 2.5,
     }),
   );
   const forearmSleeveGeo = trackGeo(
     createDrapedTrouserGeometry(
       [
-        { y: -0.32, rx: 0.088, rz: 0.092 },
-        { y: -0.14, rx: 0.104, rz: 0.108 },
-        { y: 0.04, rx: 0.112, rz: 0.116 },
+        { y: -0.32, rx: 0.092, rz: 0.096 },
+        { y: -0.15, rx: 0.104, rz: 0.108 },
+        { y: 0.0, rx: 0.108, rz: 0.11 },
+        { y: 0.042, rx: 0.098, rz: 0.1 },
+        { y: 0.075, rx: 0.072, rz: 0.074 },
+        { y: 0.098, rx: 0.028, rz: 0.03 },
       ],
-      24,
-      { creaseAmp: 0.0035, cuffFold: true, cuffHeight: 0.024, cuffFlare: 0.0035, seed: 2.8 },
+      28,
+      { creaseAmp: 0.0032, cuffFold: true, cuffHeight: 0.024, cuffFlare: 0.0035, seed: 2.8 },
     ),
   );
   const cuffGeo = trackGeo(
     createDrapedTrouserGeometry(
       [
-        { y: -0.014, rx: 0.092, rz: 0.096 },
-        { y: 0.014, rx: 0.091, rz: 0.095 },
+        { y: -0.014, rx: 0.096, rz: 0.1 },
+        { y: 0.014, rx: 0.095, rz: 0.099 },
       ],
       24,
       { creaseAmp: 0.002, cuffFold: false },
@@ -423,28 +452,35 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
   const cuffGoldGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.005, rx: 0.093, rz: 0.097 },
-        { y: 0.005, rx: 0.093, rz: 0.097 },
+        { y: -0.005, rx: 0.097, rz: 0.101 },
+        { y: 0.005, rx: 0.097, rz: 0.101 },
       ],
       24,
     ),
   );
-  const wristGeo = trackGeo(new THREE.CylinderGeometry(0.046, 0.043, 0.11, 22));
-  wristGeo.scale(0.68, 1.0, 1.06);
+  const wristGeo = trackGeo(
+    createContouredLimbGeometry(
+      [
+        { y: -0.425, rx: 0.034, rz: 0.048 },
+        { y: -0.395, rx: 0.0402, rz: 0.0588 },
+        { y: -0.35, rx: 0.045, rz: 0.059 },
+        { y: -0.285, rx: 0.058, rz: 0.066 },
+      ],
+      24,
+    ),
+  );
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.384, 0.635, -0.008);
+    shoulderGroup.position.set(side * 0.372, 0.64, -0.008);
     spineGroup.add(shoulderGroup);
 
-    const uSleeve = new THREE.Mesh(upperSleeveGeo, matShirt);
-    uSleeve.position.set(side * 0.014, -0.018, 0);
-    uSleeve.rotation.z = side * 0.14;
+    const uSleeve = new THREE.Mesh(side === 1 ? upperSleeveGeoL : upperSleeveGeoR, matShirt);
     uSleeve.castShadow = true;
     shoulderGroup.add(uSleeve);
 
     const elbowGroup = new THREE.Group();
-    elbowGroup.position.set(side * 0.078, -0.42, 0);
+    elbowGroup.position.set(side * 0.018, -0.42, 0);
     shoulderGroup.add(elbowGroup);
 
     const fSleeve = new THREE.Mesh(forearmSleeveGeo, matShirt);
@@ -460,7 +496,7 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
     elbowGroup.add(cuffGold);
 
     const wrist = new THREE.Mesh(wristGeo, matSkin);
-    wrist.position.y = -0.362;
+    wrist.castShadow = true;
     elbowGroup.add(wrist);
 
     if (side === 1) {
@@ -468,18 +504,18 @@ export function buildSmoothBudiRigParts(opts: SmoothCharOptions) {
       watchGroup.name = 'BudiWatch';
       watchGroup.userData.optionalAsset = 'watch';
       elbowGroup.add(watchGroup);
-      const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.045, 0.0075, 10, 26)), matWatch);
+      const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.052, 0.0075, 10, 26)), matWatch);
       strap.rotation.x = Math.PI / 2;
-      strap.scale.set(0.84, 1.2, 1.12);
-      strap.position.y = -0.36;
+      strap.scale.set(0.92, 1.24, 1.15);
+      strap.position.y = -0.355;
       watchGroup.add(strap);
       const wCase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.014, 18)), matWatch);
       wCase.rotation.z = Math.PI / 2;
-      wCase.position.set(0.04, -0.36, 0);
+      wCase.position.set(0.05, -0.355, 0);
       watchGroup.add(wCase);
     }
 
-    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.395, scale: 0.96, trackGeo, matSkin, matSkinDark });
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.395, scale: 1.2, trackGeo, matSkin, matSkinDark });
     return { shoulderGroup, elbowGroup, hand, shoulderY: 0.64 };
   };
 

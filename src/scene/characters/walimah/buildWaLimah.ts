@@ -6,8 +6,8 @@ import {
   buildSmoothGlasses,
   createConformalTorsoPanelGeometry,
   createContouredLimbGeometry,
-  createDomeSleeveGeometry,
   createDrapedTrouserGeometry,
+  createSphericalSleeveGeometry,
   createHairCapGeometry,
   createSculptedHeadGeometry,
   createTailoredCollarGeometry,
@@ -220,7 +220,7 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   const batikHemCord = new THREE.Mesh(batikHemCordGeo, matBatikDark);
   batikSkirtGroup.add(batikHemCord);
 
-  const updateSarung = createSarungStrideUpdater([batikOuterGeo, batikInnerGeo, batikHemCordGeo], 0.14, -1.26, 0.02, 0.155, 1);
+  const updateSarung = createSarungStrideUpdater([batikOuterGeo, batikInnerGeo, batikHemCordGeo], 0.14, -1.26, 0.06, 0.155, 1);
 
   // Kebaya kutubaru torso + flared peplum mounted TOGETHER on torsoGroup so hunched spine never breaks waist!
   const TORSO: readonly TorsoLevel[] = [
@@ -228,8 +228,8 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
     [0.04, 0.33, 0.188, 2.15, 0.004],
     [0.18, 0.312, 0.184, 2.1, 0.012],
     [0.4, 0.348, 0.204, 2.04, 0.002],
-    [0.58, 0.352, 0.206, 2.0, -0.018], // gentle rounded upper back
-    [0.7, 0.305, 0.18, 1.98, -0.016],
+    [0.58, 0.354, 0.208, 2.0, -0.018], // gentle rounded upper back
+    [0.7, 0.308, 0.184, 1.98, -0.016],
     [0.76, 0.175, 0.145, 1.95, 0.005],
   ];
 
@@ -246,7 +246,7 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
         kind: 'bodice',
         foldAmp: 0.0042,
         collarDip: 0.016,
-        armholeInset: 0.01,
+        armholeInset: 0.0,
       }),
     ),
     matKebaya,
@@ -430,33 +430,60 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
   });
   buildSmoothGlasses({ faceGroup: face.faceGroup, trackGeo, matFrame: matGlasses, matBridge: matBrass });
 
-  // 3/4 kebaya sleeves (sleek shoulder cap + folded hollow cuffs + flat lace trim) & gold bangle
-  const sleeveGeo = trackGeo(
-    createDomeSleeveGeometry(0.335, 0.108, 0.114, 0.132, 0.14, 0.072, 26, {
-      cuffFold: false,
-      creaseAmp: 0.0034,
+  // 3/4 kebaya sleeves (centered spherical shoulder & elbow dome + contoured wrist) & gold bangle
+  const sleeveGeoL = trackGeo(
+    createSphericalSleeveGeometry({
+      side: 1,
+      length: 0.38,
+      shoulderR: 0.106,
+      midRx: 0.102,
+      midRz: 0.106,
+      endRx: 0.096,
+      endRz: 0.1,
+      bottomDomeR: 0.096,
+      armAxisOffset: 0.016,
+      foldAmp: 0.0018,
+      seed: 2.3,
+    }),
+  );
+  const sleeveGeoR = trackGeo(
+    createSphericalSleeveGeometry({
+      side: -1,
+      length: 0.38,
+      shoulderR: 0.106,
+      midRx: 0.102,
+      midRz: 0.106,
+      endRx: 0.096,
+      endRz: 0.1,
+      bottomDomeR: 0.096,
+      armAxisOffset: 0.016,
+      foldAmp: 0.0018,
+      seed: 2.3,
     }),
   );
   const forearmSleeveGeo = trackGeo(
     createDrapedTrouserGeometry(
       [
         { y: -0.22, rx: 0.088, rz: 0.092 },
-        { y: -0.1, rx: 0.098, rz: 0.102 },
-        { y: 0.03, rx: 0.104, rz: 0.108 },
+        { y: -0.1, rx: 0.094, rz: 0.098 },
+        { y: 0.0, rx: 0.096, rz: 0.098 },
+        { y: 0.036, rx: 0.088, rz: 0.09 },
+        { y: 0.068, rx: 0.066, rz: 0.068 },
+        { y: 0.088, rx: 0.024, rz: 0.026 },
       ],
-      22,
+      24,
       { creaseAmp: 0.0032, cuffFold: true, cuffHeight: 0.022, cuffFlare: 0.0035, seed: 2.9 },
     ),
   );
   const forearmSkinGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.398, rx: 0.022, rz: 0.035 },
-        { y: -0.36, rx: 0.028, rz: 0.042 },
-        { y: -0.29, rx: 0.042, rz: 0.05 },
-        { y: -0.19, rx: 0.058, rz: 0.058 },
+        { y: -0.39, rx: 0.029, rz: 0.042 },
+        { y: -0.36, rx: 0.0342, rz: 0.05 },
+        { y: -0.29, rx: 0.046, rz: 0.056 },
+        { y: -0.19, rx: 0.062, rz: 0.066 },
       ],
-      22,
+      24,
     ),
   );
   const cuffLaceGeo = trackGeo(
@@ -472,17 +499,16 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.33, 0.595, 0.005);
+    shoulderGroup.position.set(side * 0.326, 0.6, 0.002);
     spineGroup.add(shoulderGroup);
 
-    const sleeve = new THREE.Mesh(sleeveGeo, matKebaya);
-    sleeve.position.set(side * 0.012, -0.016, 0);
-    sleeve.rotation.z = side * 0.15;
+    const sleeve = new THREE.Mesh(side === 1 ? sleeveGeoL : sleeveGeoR, matKebaya);
     sleeve.castShadow = true;
+    sleeve.receiveShadow = true;
     shoulderGroup.add(sleeve);
 
     const elbowGroup = new THREE.Group();
-    elbowGroup.position.set(side * 0.068, -0.38, 0);
+    elbowGroup.position.set(side * 0.016, -0.38, 0);
     shoulderGroup.add(elbowGroup);
 
     const fSleeve = new THREE.Mesh(forearmSleeveGeo, matKebaya);
@@ -498,14 +524,14 @@ export function buildSmoothWaLimahRigParts(opts: SmoothCharOptions) {
     elbowGroup.add(fSkin);
 
     if (side === -1) {
-      const bangle = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.046, 0.0075, 10, 26)), matBrass);
+      const bangle = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.047, 0.0075, 10, 26)), matBrass);
       bangle.rotation.x = Math.PI / 2;
-      bangle.scale.set(0.84, 1.0, 1.08);
+      bangle.scale.set(0.92, 1.0, 1.15);
       bangle.position.y = -0.31;
       elbowGroup.add(bangle);
     }
 
-    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.36, scale: 0.9, trackGeo, matSkin, matSkinDark });
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.36, scale: 1.02, trackGeo, matSkin, matSkinDark });
     return { shoulderGroup, elbowGroup, hand, shoulderY: 0.6 };
   };
 

@@ -8,6 +8,7 @@ import {
   createContouredLimbGeometry,
   createSculptedHairLockGeometry,
   createSculptedHeadGeometry,
+  createSphericalSleeveGeometry,
   createTorsoLoftGeometry,
   makeHeadEvaluator,
   type SmoothCharOptions,
@@ -223,7 +224,7 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
   const sarungHemCord = new THREE.Mesh(sarungHemCordGeo, matSarungFold);
   sarungGroup.add(sarungHemCord);
 
-  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungHemCordGeo], 0.118, -1.31, 0.04, 0.16, 1);
+  const updateSarung = createSarungStrideUpdater([sarungOuterGeo, sarungInnerGeo, sarungHemCordGeo], 0.118, -1.31, 0.085, 0.16, 1);
 
   // Relaxed elder torso tucked cleanly inside rolled sarung waist + warm belly contour
   const TORSO: readonly TorsoLevel[] = [
@@ -231,9 +232,10 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
     [0.03, 0.332, 0.188, 2.18, 0.011],
     [0.16, 0.372, 0.228, 2.12, 0.022], // warm grandpa belly
     [0.36, 0.374, 0.222, 2.12, 0.014],
-    [0.54, 0.382, 0.214, 2.08, 0.002],
-    [0.68, 0.352, 0.196, 2.0, -0.008],
-    [0.76, 0.255, 0.162, 1.96, -0.008],
+    [0.54, 0.368, 0.212, 2.08, 0.002],
+    [0.64, 0.338, 0.194, 2.02, -0.006],
+    [0.71, 0.285, 0.174, 1.98, -0.008],
+    [0.76, 0.24, 0.16, 1.96, -0.008],
   ];
 
   const spineGroup = new THREE.Group();
@@ -247,9 +249,9 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
     trackGeo(
       createTorsoLoftGeometry(TORSO, 40, {
         kind: 'singlet',
-        foldAmp: 0.0046,
+        foldAmp: 0.0042,
         collarDip: 0.018,
-        armholeInset: 0.018,
+        armholeInset: 0.0,
       }),
     ),
     matSinglet,
@@ -274,16 +276,6 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
     new THREE.Vector3(0.14, 0.76, 0.04),
   ]);
   torsoGroup.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(uNeckCurve, 26, 0.011, 8, false)), matSingletTrim));
-
-  // Tucked anatomical shoulder sockets so sleeveless singlet armholes flow naturally (zero protruding balls!)
-  const shoulderCapGeo = trackGeo(new THREE.SphereGeometry(0.092, 18, 14));
-  shoulderCapGeo.scale(0.86, 0.96, 0.96);
-  ([1, -1] as const).forEach((s) => {
-    const cap = new THREE.Mesh(shoulderCapGeo, matSkin);
-    cap.position.set(s * 0.326, 0.622, -0.006);
-    cap.castShadow = true;
-    torsoGroup.add(cap);
-  });
 
   // Neck & Head (botak tengah!)
   const neckGroup = new THREE.Group();
@@ -378,56 +370,75 @@ export function buildSmoothNekDinRigParts(opts: SmoothCharOptions) {
   });
   buildSmoothGlasses({ faceGroup: face.faceGroup, trackGeo, matFrame: matGlasses });
 
-  // Bare elder arms with contoured deltoid transition (sleeveless!)
-  const upperArmGeo = trackGeo(
-    createContouredLimbGeometry(
-      [
-        { y: -0.28, rx: 0.046, rz: 0.048 },
-        { y: -0.24, rx: 0.071, rz: 0.073 },
-        { y: -0.06, rx: 0.082, rz: 0.085 },
-        { y: 0.14, rx: 0.088, rz: 0.09 },
-        { y: 0.21, rx: 0.068, rz: 0.072 },
-      ],
-      24,
-    ),
+  // Bare elder arms with centered spherical deltoid socket + ball-joint elbow (sleeveless, unified axis!)
+  const upperArmGeoL = trackGeo(
+    createSphericalSleeveGeometry({
+      side: 1,
+      length: 0.43,
+      shoulderR: 0.088,
+      midRx: 0.08,
+      midRz: 0.084,
+      endRx: 0.072,
+      endRz: 0.074,
+      bottomDomeR: 0.072,
+      armAxisOffset: 0.016,
+      foldAmp: 0,
+      underarmTrim: 0.02,
+      seed: 0,
+    }),
+  );
+  const upperArmGeoR = trackGeo(
+    createSphericalSleeveGeometry({
+      side: -1,
+      length: 0.43,
+      shoulderR: 0.088,
+      midRx: 0.08,
+      midRz: 0.084,
+      endRx: 0.072,
+      endRz: 0.074,
+      bottomDomeR: 0.072,
+      armAxisOffset: 0.016,
+      foldAmp: 0,
+      underarmTrim: 0.02,
+      seed: 0,
+    }),
   );
   const forearmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.4, rx: 0.022, rz: 0.036 },
-        { y: -0.36, rx: 0.029, rz: 0.044 },
-        { y: -0.26, rx: 0.048, rz: 0.056 },
-        { y: -0.14, rx: 0.066, rz: 0.068 },
-        { y: 0.0, rx: 0.07, rz: 0.072 },
-        { y: 0.055, rx: 0.045, rz: 0.047 },
+        { y: -0.395, rx: 0.031, rz: 0.044 },
+        { y: -0.36, rx: 0.0375, rz: 0.055 },
+        { y: -0.305, rx: 0.044, rz: 0.058 },
+        { y: -0.18, rx: 0.066, rz: 0.07, zOff: 0.002 },
+        { y: -0.05, rx: 0.072, rz: 0.074 },
+        { y: 0.0, rx: 0.072, rz: 0.074 },
+        { y: 0.026, rx: 0.066, rz: 0.068 },
+        { y: 0.049, rx: 0.046, rz: 0.048 },
+        { y: 0.064, rx: 0.018, rz: 0.02 },
       ],
-      24,
+      28,
     ),
   );
-  const elbowBallGeo = trackGeo(new THREE.SphereGeometry(0.07, 24, 18));
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.368, 0.61, -0.006);
+    shoulderGroup.position.set(side * 0.348, 0.615, -0.006);
     spineGroup.add(shoulderGroup);
 
-    const upperArm = new THREE.Mesh(upperArmGeo, matSkin);
-    upperArm.position.set(side * 0.032, -0.18, 0);
-    upperArm.rotation.z = side * 0.12;
+    const upperArm = new THREE.Mesh(side === 1 ? upperArmGeoL : upperArmGeoR, matSkin);
     upperArm.castShadow = true;
     shoulderGroup.add(upperArm);
 
     const elbowGroup = new THREE.Group();
-    elbowGroup.position.set(side * 0.062, -0.43, 0);
+    elbowGroup.position.set(side * 0.016, -0.43, 0);
     shoulderGroup.add(elbowGroup);
 
-    elbowGroup.add(new THREE.Mesh(elbowBallGeo, matSkin));
     const forearm = new THREE.Mesh(forearmGeo, matSkin);
     forearm.castShadow = true;
     elbowGroup.add(forearm);
 
-    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.36, scale: 0.94, trackGeo, matSkin, matSkinDark });
-    return { shoulderGroup, elbowGroup, hand, shoulderY: 0.61 };
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.36, scale: 1.12, trackGeo, matSkin, matSkinDark });
+    return { shoulderGroup, elbowGroup, hand, shoulderY: 0.615 };
   };
 
   // Articulated inner legs inside wrapped plaid sarung + exposed aged lower shins/ankles + leather selop

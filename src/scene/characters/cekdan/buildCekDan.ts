@@ -5,12 +5,13 @@ import {
   buildSmoothEars,
   createConformalTorsoPanelGeometry,
   createContouredLimbGeometry,
-  createDomeSleeveGeometry,
   createDrapedTrouserGeometry,
   createSculptedHeadGeometry,
+  createSphericalSleeveGeometry,
   createTailoredCollarGeometry,
   createTorsoBandGeometry,
   createTorsoLoftGeometry,
+  createTrouserHipBlockGeometry,
   makeHeadEvaluator,
   type SmoothCharOptions,
   type TorsoLevel,
@@ -268,19 +269,19 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   hipsGroup.position.set(0, 1.76, 0);
   root.add(hipsGroup);
 
-  // Fuller contoured cargo pelvis enclosing top of thighs cleanly (zero hip-crease poke-through!)
+  // Seamless figure-8 cargo hip block enclosing top of thighs cleanly (zero hip-crease poke-through!)
   const pelvisMesh = new THREE.Mesh(
     trackGeo(
-      createContouredLimbGeometry(
+      createTrouserHipBlockGeometry(
         [
-          { y: -0.175, rx: 0.17, rz: 0.14, zOff: -0.008 },
-          { y: -0.11, rx: 0.326, rz: 0.194, zOff: -0.012 },
-          { y: -0.04, rx: 0.354, rz: 0.208, zOff: -0.016 },
-          { y: 0.045, rx: 0.356, rz: 0.202, zOff: -0.008 },
-          { y: 0.1, rx: 0.34, rz: 0.19, zOff: 0.002 },
-          { y: 0.155, rx: 0.294, rz: 0.164, zOff: 0.004 },
+          { y: -0.175, cx: 0.168, rx: 0.172, rz: 0.178, k: 0.01, zOff: -0.001 },
+          { y: -0.115, cx: 0.165, rx: 0.176, rz: 0.184, k: 0.04, zOff: -0.004 },
+          { y: -0.055, cx: 0.15, rx: 0.188, rz: 0.198, k: 0.14, zOff: -0.006 },
+          { y: 0.025, cx: 0.082, rx: 0.274, rz: 0.204, k: 0.28, zOff: -0.002 },
+          { y: 0.085, cx: 0.022, rx: 0.328, rz: 0.196, k: 0.3, zOff: 0.002 },
+          { y: 0.145, cx: 0.0, rx: 0.312, rz: 0.184, k: 0.0, zOff: 0.004 },
         ],
-        32,
+        64,
       ),
     ),
     matCargo,
@@ -289,10 +290,10 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   pelvisMesh.receiveShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  const waistBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.344, 0.014, 10, 32)), matCargoDark);
+  const waistBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.322, 0.014, 10, 32)), matCargoDark);
   waistBand.rotation.x = Math.PI / 2;
-  waistBand.scale.set(1.0, 0.57, 1.45);
-  waistBand.position.set(0, 0.094, 0.004);
+  waistBand.scale.set(1.0, 0.61, 1.45);
+  waistBand.position.set(0, 0.094, 0.002);
   waistBand.castShadow = true;
   hipsGroup.add(waistBand);
 
@@ -338,13 +339,14 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   });
 
   const TORSO: readonly TorsoLevel[] = [
-    [-0.045, 0.298, 0.166, 2.25, 0.002],
-    [0.01, 0.346, 0.196, 2.25, 0.004],
-    [0.16, 0.336, 0.19, 2.22, 0.011],
-    [0.4, 0.38, 0.212, 2.16, 0.004],
-    [0.6, 0.436, 0.236, 2.08, -0.005],
-    [0.72, 0.4, 0.214, 2.0, -0.012],
-    [0.8, 0.26, 0.172, 1.96, -0.01],
+    [-0.06, 0.352, 0.198, 2.24, 0.002],
+    [0.01, 0.368, 0.208, 2.24, 0.004],
+    [0.16, 0.348, 0.196, 2.22, 0.011],
+    [0.4, 0.386, 0.214, 2.16, 0.004],
+    [0.58, 0.434, 0.236, 2.08, -0.004],
+    [0.66, 0.415, 0.224, 2.04, -0.008],
+    [0.74, 0.348, 0.198, 2.0, -0.01],
+    [0.8, 0.246, 0.17, 1.96, -0.01],
     [0.83, 0.168, 0.146, 1.95, -0.008],
   ];
 
@@ -359,9 +361,10 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
     trackGeo(
       createTorsoLoftGeometry(TORSO, 40, {
         kind: 'tee',
-        foldAmp: 0.0044,
+        foldAmp: 0.0038,
         collarDip: 0.016,
-        armholeInset: 0.012,
+        armholeInset: 0.0,
+        hemFlare: 0.0025,
       }),
     ),
     matJerseyRed,
@@ -371,10 +374,10 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   torsoGroup.add(torsoMesh);
 
   // Sporty black shoulder yoke + white trim band + conformal front/back jersey prints
-  const jerseyOpts = { kind: 'tee' as const, foldAmp: 0.0044, armholeInset: 0.012 };
+  const jerseyOpts = { kind: 'tee' as const, foldAmp: 0.0038, armholeInset: 0.0 };
   torsoGroup.add(new THREE.Mesh(trackGeo(createTorsoBandGeometry(TORSO, 0.67, 0.83, 0.0046, 36, jerseyOpts)), matJerseyBlack));
   torsoGroup.add(new THREE.Mesh(trackGeo(createTorsoBandGeometry(TORSO, 0.635, 0.67, 0.005, 36, jerseyOpts)), matJerseyWhite));
-  torsoGroup.add(new THREE.Mesh(trackGeo(createTorsoBandGeometry(TORSO, 0.008, 0.055, 0.0046, 36, jerseyOpts)), matJerseyBlack));
+  torsoGroup.add(new THREE.Mesh(trackGeo(createTorsoBandGeometry(TORSO, -0.01, 0.055, 0.0046, 36, jerseyOpts)), matJerseyBlack));
 
   const frontPrint = new THREE.Mesh(
     trackGeo(createConformalTorsoPanelGeometry(TORSO, 0.27, 0.31, 0.41, true, 0.005, 22, 18)),
@@ -614,18 +617,42 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
     sharedFaceMats,
   });
 
-  // Short football jersey sleeves (tailored shoulder cap + hollow cuffs) + bare arms + white wristwatch
-  const sleeveGeo = trackGeo(
-    createDomeSleeveGeometry(0.315, 0.12, 0.128, 0.148, 0.162, 0.082, 28, {
+  // Short football jersey sleeves (centered true spherical socket + unified arm axis) + bare arms + wristwatch
+  const sleeveGeoL = trackGeo(
+    createSphericalSleeveGeometry({
+      side: 1,
+      length: 0.32,
+      shoulderR: 0.118,
+      midRx: 0.11,
+      midRz: 0.114,
+      endRx: 0.104,
+      endRz: 0.108,
+      armAxisOffset: 0.02,
       cuffFold: true,
-      creaseAmp: 0.0036,
+      foldAmp: 0.002,
+      seed: 1.4,
+    }),
+  );
+  const sleeveGeoR = trackGeo(
+    createSphericalSleeveGeometry({
+      side: -1,
+      length: 0.32,
+      shoulderR: 0.118,
+      midRx: 0.11,
+      midRz: 0.114,
+      endRx: 0.104,
+      endRz: 0.108,
+      armAxisOffset: 0.02,
+      cuffFold: true,
+      foldAmp: 0.002,
+      seed: 1.4,
     }),
   );
   const sleeveBandGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.015, rx: 0.124, rz: 0.132 },
-        { y: 0.015, rx: 0.126, rz: 0.134 },
+        { y: -0.015, rx: 0.107, rz: 0.111 },
+        { y: 0.015, rx: 0.108, rz: 0.112 },
       ],
       28,
     ),
@@ -633,62 +660,61 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
   const upperArmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.29, rx: 0.046, rz: 0.048 },
-        { y: -0.25, rx: 0.071, rz: 0.073 },
-        { y: -0.08, rx: 0.082, rz: 0.088 },
-        { y: 0.14, rx: 0.08, rz: 0.084 },
+        { y: -0.318, rx: 0.019, rz: 0.021 },
+        { y: -0.304, rx: 0.05, rz: 0.052 },
+        { y: -0.28, rx: 0.072, rz: 0.074 },
+        { y: -0.25, rx: 0.078, rz: 0.08 },
+        { y: -0.17, rx: 0.082, rz: 0.085 },
+        { y: -0.06, rx: 0.084, rz: 0.088, zOff: 0.002 },
+        { y: 0.05, rx: 0.08, rz: 0.084 },
+        { y: 0.13, rx: 0.068, rz: 0.072 },
       ],
-      24,
+      28,
     ),
   );
   const forearmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.44, rx: 0.024, rz: 0.039 },
-        { y: -0.4, rx: 0.031, rz: 0.047 },
-        { y: -0.345, rx: 0.035, rz: 0.05 },
-        { y: -0.2, rx: 0.064, rz: 0.07 },
-        { y: -0.02, rx: 0.071, rz: 0.073 },
-        { y: 0.025, rx: 0.066, rz: 0.068 },
-        { y: 0.062, rx: 0.045, rz: 0.047 },
+        { y: -0.44, rx: 0.035, rz: 0.049 },
+        { y: -0.4, rx: 0.041, rz: 0.06 },
+        { y: -0.345, rx: 0.046, rz: 0.06 },
+        { y: -0.22, rx: 0.069, rz: 0.075, zOff: 0.002 },
+        { y: -0.06, rx: 0.078, rz: 0.081 },
+        { y: 0.0, rx: 0.078, rz: 0.08 },
+        { y: 0.03, rx: 0.072, rz: 0.074 },
+        { y: 0.054, rx: 0.05, rz: 0.052 },
+        { y: 0.068, rx: 0.019, rz: 0.021 },
       ],
-      24,
+      28,
     ),
   );
-  const elbowBallGeo = trackGeo(new THREE.SphereGeometry(0.071, 24, 18));
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.402, 0.648, -0.008);
+    shoulderGroup.position.set(side * 0.382, 0.65, -0.008);
     spineGroup.add(shoulderGroup);
 
-    const sleeve = new THREE.Mesh(sleeveGeo, matJerseyBlack);
-    sleeve.position.set(side * 0.014, -0.02, 0);
-    sleeve.rotation.z = side * 0.145;
+    const sleeve = new THREE.Mesh(side === 1 ? sleeveGeoL : sleeveGeoR, matJerseyBlack);
     sleeve.castShadow = true;
     shoulderGroup.add(sleeve);
 
     const redBand = new THREE.Mesh(sleeveBandGeo, matJerseyRed);
-    redBand.position.set(side * 0.052, -0.268, 0);
-    redBand.rotation.z = side * 0.145;
+    redBand.position.set(side * 0.019, -0.258, 0);
     shoulderGroup.add(redBand);
 
     const whiteBand = new THREE.Mesh(sleeveBandGeo, matJerseyWhite);
-    whiteBand.position.set(side * 0.06, -0.32, 0);
-    whiteBand.rotation.z = side * 0.145;
+    whiteBand.position.set(side * 0.02, -0.3, 0);
     shoulderGroup.add(whiteBand);
 
     const upperArm = new THREE.Mesh(upperArmGeo, matSkin);
-    upperArm.position.set(side * 0.072, -0.25, 0);
-    upperArm.rotation.z = side * 0.11;
+    upperArm.position.set(side * 0.02, -0.25, 0);
     upperArm.castShadow = true;
     shoulderGroup.add(upperArm);
 
     const elbowGroup = new THREE.Group();
-    elbowGroup.position.set(side * 0.098, -0.5, 0);
+    elbowGroup.position.set(side * 0.02, -0.5, 0);
     shoulderGroup.add(elbowGroup);
 
-    elbowGroup.add(new THREE.Mesh(elbowBallGeo, matSkin));
     const forearm = new THREE.Mesh(forearmGeo, matSkin);
     forearm.castShadow = true;
     elbowGroup.add(forearm);
@@ -698,66 +724,67 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
       watchGroup.name = 'CekDanWatch';
       watchGroup.userData.optionalAsset = 'watch';
       elbowGroup.add(watchGroup);
-      const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.048, 0.0085, 10, 28)), matWatchWhite);
+      const strap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.053, 0.0085, 10, 28)), matWatchWhite);
       strap.rotation.x = Math.PI / 2;
-      strap.scale.set(0.84, 1.28, 1.12);
+      strap.scale.set(0.93, 1.28, 1.15);
       strap.position.y = -0.345;
       watchGroup.add(strap);
       const wCase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.015, 20)), matWatchWhite);
       wCase.rotation.z = Math.PI / 2;
-      wCase.position.set(0.046, -0.345, 0);
+      wCase.position.set(0.053, -0.345, 0);
       watchGroup.add(wCase);
       const wDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.017, 18)), matWatchDial);
       wDial.rotation.z = Math.PI / 2;
-      wDial.position.set(0.048, -0.345, 0);
+      wDial.position.set(0.055, -0.345, 0);
       watchGroup.add(wDial);
     }
 
-    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.4, scale: 1.0, trackGeo, matSkin, matSkinDark });
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.4, scale: 1.22, trackGeo, matSkin, matSkinDark });
     return { shoulderGroup, elbowGroup, hand, shoulderY: 0.65 };
   };
 
-  // Black cargo pants (draped thighs & calves, smooth knee articulation, cargo pockets & folded cuffs)
+  // Fuller Bayu-scale black cargo pants (draped thighs & calves, smooth knee articulation, cargo pockets & folded cuffs)
   const thighGeo = trackGeo(
     createDrapedTrouserGeometry(
       [
-        { y: -0.84, rx: 0.122, rz: 0.126, zOff: 0.008 },
-        { y: -0.62, rx: 0.148, rz: 0.158, zOff: 0.012 },
-        { y: -0.36, rx: 0.162, rz: 0.172, zOff: 0.014 },
-        { y: -0.12, rx: 0.166, rz: 0.178, zOff: 0.0 },
-        { y: 0.02, rx: 0.152, rz: 0.162, zOff: -0.006 },
-        { y: 0.1, rx: 0.132, rz: 0.142, zOff: -0.008 },
+        { y: -0.87, rx: 0.145, rz: 0.15, zOff: 0.004 },
+        { y: -0.82, rx: 0.165, rz: 0.171, zOff: 0.006 },
+        { y: -0.62, rx: 0.174, rz: 0.18, zOff: 0.008 },
+        { y: -0.36, rx: 0.18, rz: 0.188, zOff: 0.006 },
+        { y: -0.12, rx: 0.178, rz: 0.185, zOff: 0.0 },
+        { y: -0.02, rx: 0.174, rz: 0.18, zOff: -0.002 },
+        { y: 0.06, rx: 0.152, rz: 0.158, zOff: -0.002 },
       ],
-      24,
-      { creaseAmp: 0.0044, cuffFold: false, seed: 2.3 },
+      28,
+      { creaseAmp: 0.0036, cuffFold: false, seed: 2.3 },
     ),
   );
-  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.118, 20, 14));
-  kneeCapGeo.scale(0.99, 1.02, 1.01);
+  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.158, 22, 16));
+  kneeCapGeo.scale(1.0, 0.96, 1.02);
 
   const calfGeo = trackGeo(
     createDrapedTrouserGeometry(
       [
-        { y: -0.775, rx: 0.094, rz: 0.102, zOff: -0.004 },
-        { y: -0.68, rx: 0.102, rz: 0.108, zOff: -0.004 },
-        { y: -0.46, rx: 0.12, rz: 0.13, zOff: -0.01 },
-        { y: -0.24, rx: 0.13, rz: 0.144, zOff: -0.018 },
-        { y: -0.06, rx: 0.126, rz: 0.134, zOff: -0.004 },
-        { y: 0.0, rx: 0.12, rz: 0.124, zOff: 0.004 },
-        { y: 0.055, rx: 0.106, rz: 0.11, zOff: 0.008 },
+        { y: -0.775, rx: 0.126, rz: 0.132, zOff: -0.003 },
+        { y: -0.68, rx: 0.138, rz: 0.144, zOff: -0.004 },
+        { y: -0.46, rx: 0.154, rz: 0.162, zOff: -0.008 },
+        { y: -0.24, rx: 0.158, rz: 0.168, zOff: -0.014 },
+        { y: -0.06, rx: 0.156, rz: 0.162, zOff: -0.002 },
+        { y: 0.0, rx: 0.154, rz: 0.158, zOff: 0.004 },
+        { y: 0.055, rx: 0.134, rz: 0.138, zOff: 0.006 },
       ],
-      24,
-      { creaseAmp: 0.0042, cuffFold: false, seed: 3.5 },
+      28,
+      { creaseAmp: 0.0034, cuffFold: false, seed: 3.5 },
     ),
   );
   const cuffGeo = trackGeo(
     createDrapedTrouserGeometry(
       [
-        { y: -0.022, rx: 0.105, rz: 0.111 },
-        { y: 0.022, rx: 0.104, rz: 0.11 },
+        { y: -0.022, rx: 0.134, rz: 0.14 },
+        { y: 0.022, rx: 0.133, rz: 0.139 },
       ],
       24,
-      { creaseAmp: 0.0022, cuffFold: true, cuffHeight: 0.02, cuffFlare: 0.0035 },
+      { creaseAmp: 0.002, cuffFold: true, cuffHeight: 0.02, cuffFlare: 0.0035 },
     ),
   );
 
@@ -809,17 +836,17 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
     hipJoint.add(thigh);
 
     const pkt = new THREE.Mesh(pktGeo, matCargoDark);
-    pkt.position.set(side * 0.156, -0.39, 0.012);
+    pkt.position.set(side * 0.17, -0.39, 0.01);
     pkt.castShadow = true;
     hipJoint.add(pkt);
 
     const pktFlap = new THREE.Mesh(pktFlapGeo, matCargo);
-    pktFlap.position.set(side * 0.16, -0.302, 0.012);
+    pktFlap.position.set(side * 0.174, -0.302, 0.01);
     pktFlap.castShadow = true;
     hipJoint.add(pktFlap);
 
     const kneeBall = new THREE.Mesh(kneeCapGeo, matCargo);
-    kneeBall.position.set(0, -0.82, 0.008);
+    kneeBall.position.set(0, -0.82, 0.006);
     kneeBall.castShadow = true;
     hipJoint.add(kneeBall);
 
@@ -833,7 +860,7 @@ export function buildSmoothCekDanRigParts(opts: SmoothCharOptions) {
     kneeJoint.add(calf);
 
     const cuff = new THREE.Mesh(cuffGeo, matCargoDark);
-    cuff.position.set(0, -0.68, -0.004);
+    cuff.position.set(0, -0.68, -0.003);
     cuff.castShadow = true;
     kneeJoint.add(cuff);
 

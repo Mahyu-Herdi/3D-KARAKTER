@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import type { ProceduralSurfaceMapSet } from '../../rendering/proceduralMaps';
 import {
   buildSculptedHand,
-  createDomeSleeveGeometry,
   createDrapedTrouserGeometry,
+  createSphericalSleeveGeometry,
   createTailoredCollarGeometry,
   createTorsoLoftGeometry,
+  createTrouserHipBlockGeometry,
   evalTorsoLoftPoint,
   type SecondarySpringState,
 } from '../shared/smoothHelpers';
@@ -157,13 +158,13 @@ function createChildHairCapGeometry(): THREE.BufferGeometry {
  */
 const TORSO_LEVELS = [
   // [y, halfWidth, halfDepth, superPower, zOff]
-  [-0.05, 0.258, 0.152, 2.08, 0.002], // tucked inside denim shorts pelvis
-  [0.0, 0.288, 0.17, 2.08, 0.004], // snug hip/shorts waist
+  [-0.05, 0.254, 0.15, 2.08, 0.002], // tucked inside denim shorts pelvis
+  [0.0, 0.284, 0.168, 2.08, 0.004], // snug hip/shorts waist
   [0.12, 0.286, 0.176, 2.05, 0.01], // gentle kid tummy curve
   [0.26, 0.298, 0.184, 2.02, 0.008],
   [0.4, 0.322, 0.192, 2.0, 0.002], // rounded chest expanding softly
-  [0.5, 0.32, 0.184, 1.98, -0.004], // smooth rounded upper chest / armhole
-  [0.57, 0.268, 0.162, 1.96, -0.008], // soft curved kid shoulder slope
+  [0.5, 0.314, 0.184, 1.98, -0.004], // smooth rounded upper chest / shoulder socket
+  [0.57, 0.272, 0.166, 1.96, -0.008], // soft curved kid shoulder slope
   [0.615, 0.196, 0.14, 1.95, -0.006], // curving into collar
   [0.64, 0.142, 0.124, 1.95, -0.004], // crisp crewneck opening
 ] as const;
@@ -193,17 +194,17 @@ function sampleTorsoRing(y: number): { rx: number; rz: number; p: number; zOff: 
 function evalTorsoPoint(y: number, angle: number, inflate = 0): [number, number, number] {
   return evalTorsoLoftPoint(TORSO_LEVELS, y, angle, inflate, {
     kind: 'tee',
-    foldAmp: 0.004,
-    armholeInset: 0.01,
+    foldAmp: 0.0036,
+    armholeInset: 0.0,
   });
 }
 
 function createChildTorsoGeometry(): THREE.BufferGeometry {
   return createTorsoLoftGeometry(TORSO_LEVELS, 38, {
     kind: 'tee',
-    foldAmp: 0.004,
+    foldAmp: 0.0036,
     collarDip: 0.014,
-    armholeInset: 0.01,
+    armholeInset: 0.0,
   });
 }
 
@@ -663,17 +664,16 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
       color: 0xe5b48f,
       map: skinMicroMap,
       normalMap: surfaceMaps.skin.normalMap,
-      normalScale: new THREE.Vector2(0.095, 0.095),
+      normalScale: new THREE.Vector2(0.052, 0.052),
       roughnessMap: surfaceMaps.skin.roughnessMap,
-      roughness: 0.77,
+      roughness: 0.87,
       metalness: 0.0,
-      sheen: 0.22,
+      sheen: 0.04,
       sheenColor: new THREE.Color(0xffc9ae),
-      sheenRoughness: 0.76,
-      clearcoat: 0.015,
-      clearcoatRoughness: 0.78,
+      sheenRoughness: 0.88,
+      clearcoat: 0.0,
       flatShading: false,
-      envMapIntensity: 0.36,
+      envMapIntensity: 0.18,
     }),
   );
   const matSkinDark = trackMat(
@@ -681,16 +681,15 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
       color: 0xc9936d,
       map: skinMicroMap,
       normalMap: surfaceMaps.skin.normalMap,
-      normalScale: new THREE.Vector2(0.085, 0.085),
+      normalScale: new THREE.Vector2(0.075, 0.075),
       roughnessMap: surfaceMaps.skin.roughnessMap,
-      roughness: 0.8,
+      roughness: 0.84,
       metalness: 0.0,
-      sheen: 0.16,
+      sheen: 0.08,
       sheenColor: new THREE.Color(0xf0b896),
-      sheenRoughness: 0.82,
-      clearcoat: 0.01,
-      clearcoatRoughness: 0.82,
-      envMapIntensity: 0.32,
+      sheenRoughness: 0.86,
+      clearcoat: 0.0,
+      envMapIntensity: 0.22,
     }),
   );
   const matHair = trackMat(
@@ -935,7 +934,7 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
       color: 0xe68478,
       alphaMap: getSoftBlushAlphaMap(),
       transparent: true,
-      opacity: Math.min(0.68, blushOpacity + 0.18),
+      opacity: Math.min(0.42, blushOpacity * 0.55),
       depthWrite: false,
     }),
   );
@@ -948,16 +947,16 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
   root.add(hipsGroup);
 
   const pelvisGeo = trackGeo(
-    createContouredLimbGeometry(
+    createTrouserHipBlockGeometry(
       [
-        { y: -0.14, rx: 0.14, rz: 0.11, zOff: -0.01 }, // soft rounded bottom tuck (smooth denim-to-thigh seam)
-        { y: -0.095, rx: 0.258, rz: 0.166, zOff: -0.01 },
-        { y: -0.02, rx: 0.3, rz: 0.186, zOff: -0.014 },
-        { y: 0.07, rx: 0.298, rz: 0.182, zOff: -0.004 },
-        { y: 0.115, rx: 0.284, rz: 0.17, zOff: 0.004 },
-        { y: 0.15, rx: 0.248, rz: 0.148, zOff: 0.004 },
+        { y: -0.14, cx: 0.142, rx: 0.144, rz: 0.15, k: 0.01, zOff: -0.001 },
+        { y: -0.08, cx: 0.14, rx: 0.148, rz: 0.155, k: 0.04, zOff: -0.003 },
+        { y: -0.02, cx: 0.124, rx: 0.164, rz: 0.17, k: 0.14, zOff: -0.004 },
+        { y: 0.045, cx: 0.06, rx: 0.246, rz: 0.178, k: 0.28, zOff: -0.001 },
+        { y: 0.1, cx: 0.012, rx: 0.282, rz: 0.174, k: 0.3, zOff: 0.002 },
+        { y: 0.145, cx: 0.0, rx: 0.268, rz: 0.162, k: 0.0, zOff: 0.004 },
       ],
-      28,
+      64,
     ),
   );
   const pelvisMesh = new THREE.Mesh(pelvisGeo, matDenim);
@@ -966,11 +965,11 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
   hipsGroup.add(pelvisMesh);
 
   // Crisp flat denim waistband contour
-  const waistBandGeo = trackGeo(new THREE.TorusGeometry(0.294, 0.014, 10, 32));
+  const waistBandGeo = trackGeo(new THREE.TorusGeometry(0.288, 0.014, 10, 32));
   waistBandGeo.rotateX(Math.PI / 2);
-  waistBandGeo.scale(1.0, 1.4, 0.608);
+  waistBandGeo.scale(1.0, 1.4, 0.618);
   const waistBand = new THREE.Mesh(waistBandGeo, matDenimDark);
-  waistBand.position.set(0, 0.106, 0.004);
+  waistBand.position.set(0, 0.106, 0.002);
   waistBand.castShadow = true;
   hipsGroup.add(waistBand);
 
@@ -1504,19 +1503,43 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
   mouthCornerRight.add(cR);
 
   // =========================================================================
-  // 5. SEAMLESS ROUNDED KID SHOULDERS, TAILORED SLEEVES & SCULPTED FINGERS
+  // 5. SEAMLESS SPHERICAL-SOCKET KID SHOULDERS, SLEEVES & BALL-JOINT ELBOWS
   // =========================================================================
-  const sleeveGeo = trackGeo(
-    createDomeSleeveGeometry(0.215, 0.092, 0.098, 0.11, 0.12, 0.064, 26, {
+  const sleeveGeoL = trackGeo(
+    createSphericalSleeveGeometry({
+      side: 1,
+      length: 0.215,
+      shoulderR: 0.098,
+      midRx: 0.092,
+      midRz: 0.096,
+      endRx: 0.088,
+      endRz: 0.092,
+      armAxisOffset: 0.011,
       cuffFold: true,
-      creaseAmp: 0.0032,
+      foldAmp: 0.0018,
+      seed: 1.9,
+    }),
+  );
+  const sleeveGeoR = trackGeo(
+    createSphericalSleeveGeometry({
+      side: -1,
+      length: 0.215,
+      shoulderR: 0.098,
+      midRx: 0.092,
+      midRz: 0.096,
+      endRx: 0.088,
+      endRz: 0.092,
+      armAxisOffset: 0.011,
+      cuffFold: true,
+      foldAmp: 0.0018,
+      seed: 1.9,
     }),
   );
   const sleeveHemGeo = trackGeo(
     createDrapedTrouserGeometry(
       [
-        { y: -0.015, rx: 0.095, rz: 0.101 },
-        { y: 0.008, rx: 0.096, rz: 0.102 },
+        { y: -0.015, rx: 0.09, rz: 0.094 },
+        { y: 0.008, rx: 0.091, rz: 0.095 },
       ],
       24,
       { creaseAmp: 0.0018, cuffFold: false },
@@ -1526,83 +1549,55 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
   const upperArmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.175, rx: 0.04, rz: 0.042 },
-        { y: -0.14, rx: 0.058, rz: 0.06 },
-        { y: -0.02, rx: 0.066, rz: 0.068 },
-        { y: 0.1, rx: 0.068, rz: 0.072 },
+        { y: -0.218, rx: 0.016, rz: 0.018 },
+        { y: -0.202, rx: 0.044, rz: 0.046 },
+        { y: -0.182, rx: 0.058, rz: 0.06 },
+        { y: -0.16, rx: 0.062, rz: 0.064 },
+        { y: -0.08, rx: 0.066, rz: 0.068 },
+        { y: 0.02, rx: 0.068, rz: 0.072 },
+        { y: 0.1, rx: 0.062, rz: 0.066 },
       ],
-      22,
+      26,
     ),
   );
-  const elbowCapGeo = trackGeo(new THREE.SphereGeometry(0.058, 22, 16));
   const forearmGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.275, rx: 0.019, rz: 0.03 },
-        { y: -0.24, rx: 0.0245, rz: 0.037 },
-        { y: -0.18, rx: 0.037, rz: 0.044 },
-        { y: -0.09, rx: 0.054, rz: 0.055 },
-        { y: 0.0, rx: 0.058, rz: 0.058 },
-        { y: 0.048, rx: 0.04, rz: 0.042 },
+        { y: -0.275, rx: 0.024, rz: 0.034 },
+        { y: -0.24, rx: 0.0295, rz: 0.0431 },
+        { y: -0.18, rx: 0.041, rz: 0.048 },
+        { y: -0.08, rx: 0.058, rz: 0.06 },
+        { y: 0.0, rx: 0.062, rz: 0.064 },
+        { y: 0.026, rx: 0.056, rz: 0.058 },
+        { y: 0.046, rx: 0.04, rz: 0.042 },
+        { y: 0.056, rx: 0.016, rz: 0.018 },
       ],
-      22,
+      26,
     ),
   );
 
-  // Cute sculpted kid palm + 4 curled little fingers + thumb
-  const palmShape = new THREE.Shape();
-  palmShape.moveTo(-0.036, 0.0);
-  palmShape.quadraticCurveTo(-0.044, -0.04, -0.042, -0.076);
-  palmShape.quadraticCurveTo(-0.034, -0.088, 0.0, -0.088);
-  palmShape.quadraticCurveTo(0.036, -0.086, 0.042, -0.07);
-  palmShape.quadraticCurveTo(0.044, -0.035, 0.036, 0.0);
-  palmShape.closePath();
-  const palmGeo = trackGeo(
-    new THREE.ExtrudeGeometry(palmShape, {
-      depth: 0.027,
-      bevelEnabled: true,
-      bevelThickness: 0.01,
-      bevelSize: 0.01,
-      bevelSegments: 2,
-    }),
-  );
-  palmGeo.translate(0, 0, -0.0135);
-  palmGeo.rotateY(Math.PI / 2);
-
-  const fIndexGeo = trackGeo(new THREE.CapsuleGeometry(0.0102, 0.044, 6, 8));
-  const fMidGeo = trackGeo(new THREE.CapsuleGeometry(0.0108, 0.05, 6, 8));
-  const fRingGeo = trackGeo(new THREE.CapsuleGeometry(0.01, 0.046, 6, 8));
-  const fPinkyGeo = trackGeo(new THREE.CapsuleGeometry(0.009, 0.036, 6, 8));
-  const thumbGeo = trackGeo(new THREE.CapsuleGeometry(0.0132, 0.04, 6, 10));
-
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.28, 0.486, -0.004);
+    shoulderGroup.position.set(side * 0.28, 0.488, -0.004);
     spineGroup.add(shoulderGroup);
 
-    const sleeve = new THREE.Mesh(sleeveGeo, matTee);
-    sleeve.position.set(side * 0.01, -0.012, 0);
-    sleeve.rotation.z = side * 0.15;
+    const sleeve = new THREE.Mesh(side === 1 ? sleeveGeoL : sleeveGeoR, matTee);
     sleeve.castShadow = true;
     sleeve.receiveShadow = true;
     shoulderGroup.add(sleeve);
 
     const sHem = new THREE.Mesh(sleeveHemGeo, matCoral);
-    sHem.position.set(side * 0.042, -0.214, 0);
-    sHem.rotation.z = side * 0.15;
+    sHem.position.set(side * 0.011, -0.212, 0);
     shoulderGroup.add(sHem);
 
     const upperArm = new THREE.Mesh(upperArmGeo, matSkin);
-    upperArm.position.set(side * 0.056, -0.18, 0);
-    upperArm.rotation.z = side * 0.12;
+    upperArm.position.set(side * 0.012, -0.16, 0);
     upperArm.castShadow = true;
     shoulderGroup.add(upperArm);
 
     const elbowGroup = new THREE.Group();
-    elbowGroup.position.set(side * 0.075, -0.32, 0);
+    elbowGroup.position.set(side * 0.012, -0.32, 0);
     shoulderGroup.add(elbowGroup);
-
-    elbowGroup.add(new THREE.Mesh(elbowCapGeo, matSkin));
 
     const forearm = new THREE.Mesh(forearmGeo, matSkin);
     forearm.castShadow = true;
@@ -1613,7 +1608,7 @@ export function buildSmoothZezenRigParts(opts: SmoothZezenOptions) {
       parent: elbowGroup,
       side,
       posY: -0.24,
-      scale: 0.78,
+      scale: 0.88,
       trackGeo,
       matSkin,
       matSkinDark,

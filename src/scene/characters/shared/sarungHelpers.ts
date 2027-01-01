@@ -99,36 +99,39 @@ export function createSarungInnerGeometry(
   const indices: number[] = [];
   const botZOff = levels[0].zOff;
   const botY = levels[0].y;
-  const innerScale = 0.86;
+  const innerRings = [
+    { yOff: 0.006, scale: 0.982, v: 0 },
+    { yOff: 0.06, scale: 0.948, v: 0.33 },
+    { yOff: 0.12, scale: 0.908, v: 0.67 },
+    { yOff: 0.18, scale: 0.865, v: 1 },
+  ];
 
-  // Row 0: bottom hem rim slightly inset to avoid z-fighting outer cloth
-  for (let s = 0; s <= segs; s++) {
-    const u = s / segs;
-    const pt = evalSarungRingPoint(levels, 0, u * Math.PI * 2, overlapAngle);
-    positions.push(pt.x * 0.982, pt.y + 0.006, (pt.z - botZOff) * 0.982 + botZOff);
-    uvs.push(u, 0);
-  }
-  // Row 1: inner tucked fabric sleeve rising cleanly into shadow cavity
-  for (let s = 0; s <= segs; s++) {
-    const u = s / segs;
-    const pt = evalSarungRingPoint(levels, 0, u * Math.PI * 2, overlapAngle);
-    positions.push(pt.x * innerScale, pt.y + 0.17, (pt.z - botZOff) * innerScale + botZOff);
-    uvs.push(u, 1);
+  for (const ring of innerRings) {
+    for (let s = 0; s <= segs; s++) {
+      const u = s / segs;
+      const pt = evalSarungRingPoint(levels, 0, u * Math.PI * 2, overlapAngle);
+      positions.push(pt.x * ring.scale, pt.y + ring.yOff, (pt.z - botZOff) * ring.scale + botZOff);
+      uvs.push(u, ring.v);
+    }
   }
 
   // Winding points inward/downward so low viewing angles see shadowed cloth interior
-  for (let s = 0; s < segs; s++) {
-    const a = s;
-    const b = s + 1;
-    const c = segs + 1 + s;
-    const d = c + 1;
-    indices.push(a, b, d, a, d, c);
+  for (let r = 0; r < innerRings.length - 1; r++) {
+    const rowA = r * (segs + 1);
+    const rowB = (r + 1) * (segs + 1);
+    for (let s = 0; s < segs; s++) {
+      const a = rowA + s;
+      const b = a + 1;
+      const c = rowB + s;
+      const d = c + 1;
+      indices.push(a, b, d, a, d, c);
+    }
   }
 
   const ceilingIdx = positions.length / 3;
   positions.push(0, botY + 0.21, botZOff);
   uvs.push(0.5, 1);
-  const innerStart = segs + 1;
+  const innerStart = (innerRings.length - 1) * (segs + 1);
   for (let s = 0; s < segs; s++) {
     indices.push(ceilingIdx, innerStart + s, innerStart + s + 1);
   }
@@ -259,7 +262,7 @@ export function createSarungStrideUpdater(
   geometries: THREE.BufferGeometry[],
   topY: number,
   botY: number,
-  waistPinY = 0.02,
+  waistPinY = 0.06,
   legHalfX = 0.155,
   innerGeoIndex = 1,
 ): (
@@ -276,7 +279,7 @@ export function createSarungStrideUpdater(
       geo,
       pos,
       base: Float32Array.from(pos.array as Float32Array),
-      margin: idx === innerGeoIndex ? 0.004 : 0.026,
+      margin: idx === innerGeoIndex ? 0.006 : 0.028,
     };
   });
   let isDeformed = false;
@@ -310,10 +313,11 @@ export function createSarungStrideUpdater(
     const activeWalk = walkWeight < 0.002 ? 0 : walkWeight;
     const absSwing = Math.abs(swing);
     const airWeight = legPose?.airWeight ?? 0;
-    const zExpand = activeWalk * (0.2 + absSwing * 0.14) + Math.abs(lagFwd) * 0.11;
-    const xExpand = activeWalk * 0.03 + Math.abs(turnLag) * 0.075 + Math.abs(lagSide) * 0.07;
-    const inertiaZ = -lagFwd * 0.11;
-    const inertiaX = -lagSide * 0.1 + turnLag * 0.05;
+    const zExpand = activeWalk * (0.18 + absSwing * 0.14) + Math.abs(lagFwd) * 0.1;
+    const xExpand = activeWalk * 0.03 + Math.abs(turnLag) * 0.07 + Math.abs(lagSide) * 0.065;
+    const inertiaZ = -lagFwd * 0.1;
+    const inertiaX = -lagSide * 0.095 + turnLag * 0.05;
+    const walkActivity = THREE.MathUtils.clamp(activeWalk * 1.4, 0, 1);
 
     for (const { geo, pos, base, margin } of snapshots) {
       const arr = pos.array as Float32Array;
@@ -329,34 +333,45 @@ export function createSarungStrideUpdater(
         const ang = Math.atan2(bz, bx);
         const foldRipple =
           Math.sin(ang * 4.0 + elapsed * 2.8) *
-          (0.004 + Math.min(0.011, (Math.abs(lagFwd) + Math.abs(lagSide)) * 0.022));
-        const deformed = legPose
-          ? computeSkirtClothDeform({
-              bx,
-              byHips: by,
-              bz,
-              pose: legPose,
-              waistPinY,
-              legHalfX,
-              extraKneePush: 0.056,
-              depthPadScale: 0.58,
-              capsuleMargin: margin,
-            })
-          : { x: bx, y: by, z: bz, poseBlend: 0 };
-        const walkPushAtten = 1 - deformed.poseBlend;
-        const airFlare = airWeight * 0.08 * drape;
-        const airFlutter = airWeight * Math.sin(ang * 4.0 + elapsed * 6.8) * 0.009 * drape;
-        const liftY =
-          drape * (activeWalk * walkPushAtten * 0.014 + Math.abs(lagFwd) * 0.018 + airWeight * 0.022 - bounce * 0.045);
-        arr[i] =
-          deformed.x * (1 + drape * (xExpand + airFlare * 0.45)) +
+          (0.0035 + Math.min(0.01, (Math.abs(lagFwd) + Math.abs(lagSide)) * 0.02));
+        const airFlare = airWeight * 0.075 * drape;
+        const airFlutter = airWeight * Math.sin(ang * 4.0 + elapsed * 6.8) * 0.008 * drape;
+
+        const swayX =
+          bx * drape * (xExpand + airFlare * 0.45) +
           drape * (inertiaX + Math.cos(ang) * foldRipple) +
           Math.cos(ang) * airFlutter;
-        arr[i + 1] = deformed.y + liftY;
-        arr[i + 2] =
-          deformed.z * (1 + drape * (zExpand * walkPushAtten + airFlare)) +
-          drape * (activeWalk * walkPushAtten * (legPushZ * 0.105) + inertiaZ + Math.sin(ang) * foldRipple) +
+        const swayY =
+          drape *
+          (activeWalk * 0.012 + Math.abs(lagFwd) * 0.016 + airWeight * 0.02 - bounce * 0.04);
+        const swayZ =
+          bz * drape * (zExpand * (1 - walkActivity * 0.35) + airFlare) +
+          drape * (activeWalk * (legPushZ * 0.095) + inertiaZ + Math.sin(ang) * foldRipple) +
           Math.sin(ang) * airFlutter;
+
+        if (legPose) {
+          const deformed = computeSkirtClothDeform({
+            bx,
+            byHips: by,
+            bz,
+            pose: legPose,
+            waistPinY,
+            legHalfX,
+            extraKneePush: 0.058,
+            depthPadScale: 0.58,
+            capsuleMargin: margin,
+            offsetX: swayX,
+            offsetY: swayY,
+            offsetZ: swayZ,
+          });
+          arr[i] = deformed.x;
+          arr[i + 1] = deformed.y;
+          arr[i + 2] = deformed.z;
+        } else {
+          arr[i] = bx + swayX;
+          arr[i + 1] = by + swayY;
+          arr[i + 2] = bz + swayZ;
+        }
       }
       pos.needsUpdate = true;
       geo.computeVertexNormals();

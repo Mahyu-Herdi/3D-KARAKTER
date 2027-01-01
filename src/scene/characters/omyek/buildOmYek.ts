@@ -5,14 +5,14 @@ import {
   buildSmoothEars,
   createConformalTorsoPanelGeometry,
   createContouredLimbGeometry,
-  createDomeSleeveGeometry,
   createDrapedTrouserGeometry,
   createHairCapGeometry,
   createSculptedHairLockGeometry,
   createSculptedHeadGeometry,
+  createSphericalSleeveGeometry,
   createTailoredCollarGeometry,
   createTorsoLoftGeometry,
-  evalTorsoLoftPoint,
+  createTrouserHipBlockGeometry,
   sampleTorsoLoftRing,
   makeHeadEvaluator,
   type SecondarySpringState,
@@ -90,15 +90,16 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   root.add(hipsGroup);
 
   const pelvisGeo = trackGeo(
-    createContouredLimbGeometry(
+    createTrouserHipBlockGeometry(
       [
-        { y: -0.175, rx: 0.19, rz: 0.148, zOff: -0.01 },
-        { y: -0.06, rx: 0.395, rz: 0.23, zOff: -0.018 },
-        { y: 0.06, rx: 0.405, rz: 0.226, zOff: -0.01 },
-        { y: 0.105, rx: 0.394, rz: 0.218, zOff: 0.002 },
-        { y: 0.16, rx: 0.348, rz: 0.192, zOff: 0.004 },
+        { y: -0.175, cx: 0.19, rx: 0.194, rz: 0.2, k: 0.01, zOff: -0.002 },
+        { y: -0.11, cx: 0.188, rx: 0.198, rz: 0.205, k: 0.04, zOff: -0.004 },
+        { y: -0.045, cx: 0.168, rx: 0.21, rz: 0.218, k: 0.16, zOff: -0.006 },
+        { y: 0.025, cx: 0.09, rx: 0.295, rz: 0.218, k: 0.3, zOff: -0.002 },
+        { y: 0.085, cx: 0.024, rx: 0.354, rz: 0.208, k: 0.32, zOff: 0.002 },
+        { y: 0.145, cx: 0.0, rx: 0.336, rz: 0.194, k: 0.0, zOff: 0.004 },
       ],
-      32,
+      64,
     ),
   );
   const pelvisMesh = new THREE.Mesh(pelvisGeo, matCargo);
@@ -106,22 +107,22 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   pelvisMesh.receiveShadow = true;
   hipsGroup.add(pelvisMesh);
 
-  const beltGeo = trackGeo(new THREE.TorusGeometry(0.396, 0.015, 10, 32));
+  const beltGeo = trackGeo(new THREE.TorusGeometry(0.372, 0.014, 10, 32));
   beltGeo.rotateX(Math.PI / 2);
-  beltGeo.scale(1.0, 1.45, 0.565);
+  beltGeo.scale(1.0, 1.45, 0.57);
   const belt = new THREE.Mesh(beltGeo, matOvershirtDark);
-  belt.position.set(0, 0.092, 0.004);
+  belt.position.set(0, 0.092, 0.002);
   hipsGroup.add(belt);
 
   const TORSO: readonly TorsoLevel[] = [
-    [-0.035, 0.356, 0.196, 2.28, 0.004],
-    [0.025, 0.405, 0.225, 2.28, 0.005],
-    [0.16, 0.415, 0.232, 2.24, 0.014],
-    [0.36, 0.445, 0.245, 2.18, 0.008],
-    [0.56, 0.482, 0.258, 2.12, -0.002],
-    [0.72, 0.492, 0.252, 2.04, -0.008],
-    [0.82, 0.445, 0.23, 2.0, -0.012],
-    [0.88, 0.32, 0.192, 1.96, -0.01],
+    [-0.06, 0.422, 0.238, 2.28, 0.003],
+    [0.02, 0.428, 0.242, 2.28, 0.005],
+    [0.16, 0.426, 0.24, 2.24, 0.012],
+    [0.36, 0.45, 0.25, 2.18, 0.008],
+    [0.56, 0.484, 0.26, 2.12, -0.002],
+    [0.72, 0.478, 0.252, 2.04, -0.008],
+    [0.82, 0.398, 0.224, 2.0, -0.012],
+    [0.88, 0.29, 0.188, 1.96, -0.01],
     [0.92, 0.195, 0.158, 1.95, -0.006],
   ];
 
@@ -132,13 +133,13 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
   const torsoGroup = new THREE.Group();
   spineGroup.add(torsoGroup);
 
-  // Cream inner tee tucked cleanly above the belt without intersecting it
+  // Cream inner tee tucked cleanly inside the belt/overshirt hem without clipping
   const innerTeeHemGeo = trackGeo(
     createContouredLimbGeometry(
       [
-        { y: -0.02, rx: 0.358, rz: 0.198, zOff: 0.003 },
-        { y: 0.012, rx: 0.398, rz: 0.221, zOff: 0.004 },
-        { y: 0.04, rx: 0.402, rz: 0.224, zOff: 0.004 },
+        { y: -0.02, rx: 0.365, rz: 0.205, zOff: 0.003 },
+        { y: 0.015, rx: 0.388, rz: 0.218, zOff: 0.004 },
+        { y: 0.05, rx: 0.395, rz: 0.222, zOff: 0.004 },
       ],
       32,
     ),
@@ -151,9 +152,10 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     trackGeo(
       createTorsoLoftGeometry(TORSO, 40, {
         kind: 'shirt',
-        foldAmp: 0.0048,
+        foldAmp: 0.0044,
         collarDip: 0.018,
-        armholeInset: 0.012,
+        armholeInset: 0.0,
+        hemFlare: 0.0025,
       }),
     ),
     matOvershirt,
@@ -409,53 +411,87 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     sharedFaceMats,
   });
 
-  // Drop-shoulder long overshirt sleeves (sleek shoulder cap + hollow cuffs) & wristwatch
-  const sleeveUpperGeo = trackGeo(
-    createDomeSleeveGeometry(0.38, 0.142, 0.15, 0.172, 0.184, 0.088, 28, {
-      cuffFold: false,
-      creaseAmp: 0.004,
+  // Drop-shoulder long overshirt sleeves (centered spherical socket + elbow ball-joint drape) & wristwatch
+  const sleeveUpperGeoL = trackGeo(
+    createSphericalSleeveGeometry({
+      side: 1,
+      length: 0.46,
+      shoulderR: 0.136,
+      midRx: 0.134,
+      midRz: 0.138,
+      endRx: 0.128,
+      endRz: 0.132,
+      bottomDomeR: 0.128,
+      armAxisOffset: 0.022,
+      foldAmp: 0.0022,
+      seed: 2.1,
+    }),
+  );
+  const sleeveUpperGeoR = trackGeo(
+    createSphericalSleeveGeometry({
+      side: -1,
+      length: 0.46,
+      shoulderR: 0.136,
+      midRx: 0.134,
+      midRz: 0.138,
+      endRx: 0.128,
+      endRz: 0.132,
+      bottomDomeR: 0.128,
+      armAxisOffset: 0.022,
+      foldAmp: 0.0022,
+      seed: 2.1,
     }),
   );
   const sleeveForearmGeo = trackGeo(
     createDrapedTrouserGeometry(
       [
-        { y: -0.34, rx: 0.125, rz: 0.13 },
-        { y: -0.18, rx: 0.136, rz: 0.142 },
-        { y: 0.04, rx: 0.14, rz: 0.146 },
+        { y: -0.34, rx: 0.118, rz: 0.122 },
+        { y: -0.17, rx: 0.126, rz: 0.13 },
+        { y: 0.0, rx: 0.128, rz: 0.13 },
+        { y: 0.056, rx: 0.114, rz: 0.116 },
+        { y: 0.095, rx: 0.078, rz: 0.08 },
+        { y: 0.118, rx: 0.032, rz: 0.034 },
       ],
-      24,
-      { creaseAmp: 0.004, cuffFold: true, cuffHeight: 0.026, cuffFlare: 0.004, seed: 2.2 },
+      28,
+      { creaseAmp: 0.0036, cuffFold: true, cuffHeight: 0.026, cuffFlare: 0.004, seed: 2.2 },
     ),
   );
   const cuffRingGeo = trackGeo(
     createDrapedTrouserGeometry(
       [
-        { y: -0.02, rx: 0.128, rz: 0.133 },
-        { y: 0.02, rx: 0.127, rz: 0.132 },
+        { y: -0.02, rx: 0.121, rz: 0.125 },
+        { y: 0.02, rx: 0.12, rz: 0.124 },
       ],
       24,
       { creaseAmp: 0.0022, cuffFold: false },
     ),
   );
-  const wristGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.048, 0.11, 22));
-  wristGeo.scale(0.68, 1.0, 1.04);
-  const watchBandGeo = trackGeo(new THREE.TorusGeometry(0.052, 0.0085, 10, 28));
+  const wristGeo = trackGeo(
+    createContouredLimbGeometry(
+      [
+        { y: -0.435, rx: 0.036, rz: 0.052 },
+        { y: -0.405, rx: 0.043, rz: 0.063 },
+        { y: -0.355, rx: 0.048, rz: 0.063 },
+        { y: -0.295, rx: 0.06, rz: 0.07 },
+      ],
+      24,
+    ),
+  );
+  const watchBandGeo = trackGeo(new THREE.TorusGeometry(0.056, 0.0085, 10, 28));
   watchBandGeo.rotateX(Math.PI / 2);
-  watchBandGeo.scale(0.84, 1.18, 1.12);
+  watchBandGeo.scale(0.92, 1.25, 1.15);
 
   const buildArm = (side: 1 | -1) => {
     const shoulderGroup = new THREE.Group();
-    shoulderGroup.position.set(side * 0.448, 0.715, -0.008);
+    shoulderGroup.position.set(side * 0.432, 0.72, -0.008);
     spineGroup.add(shoulderGroup);
 
-    const sleeve = new THREE.Mesh(sleeveUpperGeo, matOvershirt);
-    sleeve.position.set(side * 0.016, -0.02, 0);
-    sleeve.rotation.z = side * 0.14;
+    const sleeve = new THREE.Mesh(side === 1 ? sleeveUpperGeoL : sleeveUpperGeoR, matOvershirt);
     sleeve.castShadow = true;
     shoulderGroup.add(sleeve);
 
     const elbowGroup = new THREE.Group();
-    elbowGroup.position.set(side * 0.088, -0.45, 0);
+    elbowGroup.position.set(side * 0.022, -0.46, 0);
     shoulderGroup.add(elbowGroup);
 
     const fSleeve = new THREE.Mesh(sleeveForearmGeo, matOvershirt);
@@ -467,7 +503,7 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
     elbowGroup.add(cuff);
 
     const wrist = new THREE.Mesh(wristGeo, matSkin);
-    wrist.position.y = -0.375;
+    wrist.castShadow = true;
     elbowGroup.add(wrist);
 
     if (side === 1) {
@@ -476,11 +512,11 @@ export function buildSmoothOmYekRigParts(opts: SmoothCharOptions) {
       elbowGroup.add(strap);
       const faceDial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.015, 18)), matOvershirtDark);
       faceDial.rotation.z = Math.PI / 2;
-      faceDial.position.set(0.046, -0.365, 0);
+      faceDial.position.set(0.054, -0.365, 0);
       elbowGroup.add(faceDial);
     }
 
-    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.41, scale: 1.06, trackGeo, matSkin, matSkinDark });
+    const hand = buildSculptedHand({ parent: elbowGroup, side, posY: -0.405, scale: 1.28, trackGeo, matSkin, matSkinDark });
     return { shoulderGroup, elbowGroup, hand, shoulderY: 0.72 };
   };
 
