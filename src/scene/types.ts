@@ -239,6 +239,10 @@ export interface CharacterController {
   resetCharacterCustomization?: (
     actorId: ExploreActorId,
   ) => import('./characters/shared/characterCustomizer').CustomizerSnapshot;
+  exportGlb?: (
+    target?: 'active' | 'lokasi' | string,
+    options?: import('../utils/exportGlb').GlbExportOptions,
+  ) => Promise<import('../utils/exportGlb').GlbExportResult>;
   resetCamera: () => void;
   dispose: () => void;
 }

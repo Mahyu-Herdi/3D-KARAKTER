@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Download, Moon, RotateCcw, Sun } from 'lucide-react';
+import { Box, ChevronDown, Download, Moon, RotateCcw, Sun } from 'lucide-react';
 import {
   ARMADA_ITEMS,
   CHARACTERS,
@@ -23,6 +23,8 @@ interface TopNavProps {
   onThemeToggle: () => void;
   onResetCamera: () => void;
   onDownloadCharacterHtml: (target: DownloadableHtmlId) => void;
+  exportingGlb?: boolean;
+  onExportGlb: (target: 'active' | 'lokasi') => void;
 }
 
 const HTML_LABELS: Record<DownloadableHtmlId, string> = {
@@ -115,19 +117,30 @@ export function TopNav({
   onThemeToggle,
   onResetCamera,
   onDownloadCharacterHtml,
+  exportingGlb = false,
+  onExportGlb,
 }: TopNavProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [glbMenuOpen, setGlbMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const glbMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !glbMenuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (menuRef.current && !menuRef.current.contains(target)) {
         setMenuOpen(false);
+      }
+      if (glbMenuRef.current && !glbMenuRef.current.contains(target)) {
+        setGlbMenuOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setGlbMenuOpen(false);
+      }
     };
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -135,7 +148,7 @@ export function TopNav({
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [menuOpen]);
+  }, [menuOpen, glbMenuOpen]);
 
   const isTani = isTaniView(activeCharacter);
   const isLokasi = isLokasiView(activeCharacter);
@@ -260,6 +273,86 @@ export function TopNav({
           >
             <RotateCcw className="h-4 w-4" strokeWidth={1.8} />
           </button>
+
+          <div className="relative" ref={glbMenuRef}>
+            {glbMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-11 flex w-56 flex-col gap-0.5 rounded-xl border border-slate-900/10 bg-white p-1.5 shadow-[0_10px_28px_rgba(15,23,42,0.14)] dark:border-white/10 dark:bg-[#1c222c] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+              >
+                <span className="block px-2.5 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Ekspor Blender (.glb)
+                </span>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={exportingGlb}
+                  onClick={() => {
+                    setGlbMenuOpen(false);
+                    onExportGlb('active');
+                  }}
+                  className="flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:text-slate-100 dark:hover:bg-[#262e3a]"
+                >
+                  <span>Aset / Karakter Aktif</span>
+                  <Box className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.8} />
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={exportingGlb}
+                  onClick={() => {
+                    setGlbMenuOpen(false);
+                    onExportGlb('lokasi');
+                  }}
+                  className="flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:text-slate-100 dark:hover:bg-[#262e3a]"
+                >
+                  <span>Lokasi Studio Desa</span>
+                  <Box className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.8} />
+                </button>
+              </div>
+            )}
+
+            <div className="inline-flex h-9 shrink-0 items-stretch overflow-hidden rounded-xl border border-slate-900/10 bg-slate-50 text-slate-800 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-100">
+              <button
+                type="button"
+                disabled={exportingGlb}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setGlbMenuOpen(false);
+                  onExportGlb(isLokasi ? 'lokasi' : 'active');
+                }}
+                aria-label={isLokasi ? 'Ekspor lokasi ke .glb' : 'Ekspor aset aktif ke .glb'}
+                title={
+                  isLokasi
+                    ? 'Ekspor preset lokasi studio aktif ke .glb'
+                    : 'Ekspor karakter atau aset aktif ke .glb (pose diam)'
+                }
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-semibold transition-colors hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-[#313b4a]"
+              >
+                <Box className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                <span className="hidden sm:inline">
+                  {exportingGlb ? 'Proses...' : isLokasi ? 'GLB Lokasi' : 'GLB'}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={exportingGlb}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setGlbMenuOpen((prev) => !prev);
+                }}
+                aria-label="Pilih target ekspor .glb"
+                aria-expanded={glbMenuOpen}
+                title="Pilih target ekspor .glb"
+                className="inline-flex w-7 items-center justify-center border-l border-slate-900/10 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:hover:bg-[#313b4a]"
+              >
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${glbMenuOpen ? 'rotate-180' : ''}`}
+                  strokeWidth={2}
+                />
+              </button>
+            </div>
+          </div>
 
           {!hideDownload && (
             <div className="relative" ref={menuRef}>

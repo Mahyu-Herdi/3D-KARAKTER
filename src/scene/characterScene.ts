@@ -82,6 +82,11 @@ import { buildLokasiGroup } from './world/lokasiGroup';
 import { createProceduralSurfaceMaps } from './rendering/proceduralMaps';
 import { createSkyAtmosphere } from './rendering/skyAtmosphere';
 import { createColorGradingPipeline } from './rendering/colorGrading';
+import {
+  exportObjectToGlb,
+  type GlbExportOptions,
+  type GlbExportResult,
+} from '../utils/exportGlb';
 import { buildSmoothBayuRigParts } from './characters/bayu/buildBayu';
 import { buildSmoothRismaRigParts } from './characters/risma/buildRisma';
 import { buildSmoothZezenRigParts } from './characters/zezen/buildZezen';
@@ -8491,13 +8496,22 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       customizer.applySkinToAll(customizableActors);
       return next;
     },
+    exportGlb(target: 'active' | 'lokasi' | string = 'active', options?: GlbExportOptions) {
+      return runGlbExport(target, options);
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
-      const captureHost = window as unknown as { __studioCapture?: unknown };
+      const captureHost = window as unknown as {
+        __studioCapture?: unknown;
+        exportGlb?: unknown;
+      };
       if (captureHost.__studioCapture === studioCaptureApi) {
         delete captureHost.__studioCapture;
+      }
+      if (captureHost.exportGlb === windowExportGlb) {
+        delete captureHost.exportGlb;
       }
       window.removeEventListener('resize', handleResize);
       resizeObserver.disconnect();
@@ -8700,6 +8714,202 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       controller.triggerExploreStunt?.(stunt),
   };
   (window as unknown as { __studioCapture?: typeof studioCaptureApi }).__studioCapture = studioCaptureApi;
+
+  const runGlbExport = (
+    target: 'active' | 'lokasi' | string | THREE.Object3D = 'active',
+    options: GlbExportOptions = {},
+  ): Promise<GlbExportResult> => {
+    scene.updateMatrixWorld(true);
+
+    if (target instanceof THREE.Object3D) {
+      return exportObjectToGlb(target, {
+        filename: options.filename || target.name || 'custom_object',
+        resetRootPosition: options.resetRootPosition ?? false,
+        ...options,
+      });
+    }
+
+    const raw = String(target || 'active').trim();
+    const key = raw.toLowerCase();
+
+    const exportSingleId = (id: string): Promise<GlbExportResult> | null => {
+      if (Object.prototype.hasOwnProperty.call(actorRootMap, id)) {
+        const root = actorRootMap[id as ExploreActorId];
+        return exportObjectToGlb(root, {
+          filename: id,
+          rootName: id,
+          resetRootPosition: true,
+          ...options,
+        });
+      }
+      if (id === 'scoopy') {
+        return exportObjectToGlb(scoopy.root, {
+          filename: 'scoopy',
+          rootName: 'scoopy',
+          resetRootPosition: true,
+          ...options,
+        });
+      }
+      if (id === 'sepeda') {
+        return exportObjectToGlb(sepeda.root, {
+          filename: 'sepeda',
+          rootName: 'sepeda',
+          resetRootPosition: true,
+          ...options,
+        });
+      }
+      if (Object.prototype.hasOwnProperty.call(horrorGroup.byId, id)) {
+        const rig = horrorGroup.byId[id as keyof typeof horrorGroup.byId];
+        return exportObjectToGlb(rig.root, {
+          filename: id,
+          rootName: id,
+          resetRootPosition: true,
+          ...options,
+        });
+      }
+      if (Object.prototype.hasOwnProperty.call(armadaGroup.byId, id)) {
+        const rig = armadaGroup.byId[id as keyof typeof armadaGroup.byId];
+        return exportObjectToGlb(rig.root, {
+          filename: id,
+          rootName: id,
+          resetRootPosition: true,
+          ...options,
+        });
+      }
+      if (Object.prototype.hasOwnProperty.call(senjataGroup.byId, id)) {
+        const rig = senjataGroup.byId[id as keyof typeof senjataGroup.byId];
+        return exportObjectToGlb(rig.root, {
+          filename: id,
+          rootName: id,
+          resetRootPosition: true,
+          ...options,
+        });
+      }
+      if (Object.prototype.hasOwnProperty.call(taniGroup.byId, id)) {
+        const rig = taniGroup.byId[id as keyof typeof taniGroup.byId];
+        return exportObjectToGlb(rig.root, {
+          filename: id,
+          rootName: id,
+          resetRootPosition: true,
+          ...options,
+        });
+      }
+      return null;
+    };
+
+    if (key === 'lokasi' || isLokasiId(key as CharacterId)) {
+      const lokasiName =
+        key === 'lokasi'
+          ? isLokasiId(activeCharacter)
+            ? activeCharacter
+            : 'lokasi_studio'
+          : key;
+      return exportObjectToGlb(lokasiGroup.studio.root, {
+        filename: lokasiName,
+        rootName: lokasiName,
+        resetRootPosition: false,
+        ...options,
+      });
+    }
+
+    if (key === 'active') {
+      if (isLokasiView(activeCharacter)) {
+        const lokasiName = isLokasiId(activeCharacter) ? activeCharacter : 'lokasi_studio';
+        return exportObjectToGlb(lokasiGroup.studio.root, {
+          filename: lokasiName,
+          rootName: lokasiName,
+          resetRootPosition: false,
+          ...options,
+        });
+      }
+      const soloPromise = exportSingleId(activeCharacter);
+      if (soloPromise) return soloPromise;
+
+      if (activeCharacter === 'all') {
+        const roots = [
+          ...customizableActors.map((a) => a.root),
+          scoopy.root,
+        ];
+        return exportObjectToGlb(roots, {
+          filename: 'semua_karakter',
+          rootName: 'semua_karakter',
+          resetRootPosition: false,
+          ...options,
+        });
+      }
+      if (activeCharacter === 'seram') {
+        return exportObjectToGlb(
+          horrorGroup.rigs.map((r) => r.root),
+          { filename: 'kelompok_seram', rootName: 'kelompok_seram', ...options },
+        );
+      }
+      if (activeCharacter === 'armada') {
+        return exportObjectToGlb(
+          [...armadaGroup.rigs.map((r) => r.root), scoopy.root],
+          { filename: 'kelompok_armada', rootName: 'kelompok_armada', ...options },
+        );
+      }
+      if (activeCharacter === 'senjata') {
+        return exportObjectToGlb(
+          senjataGroup.rigs.map((r) => r.root),
+          { filename: 'kelompok_senjata', rootName: 'kelompok_senjata', ...options },
+        );
+      }
+      if (activeCharacter === 'tani') {
+        return exportObjectToGlb(
+          taniGroup.rigs.map((r) => r.root),
+          { filename: 'aset_pertanian', rootName: 'aset_pertanian', ...options },
+        );
+      }
+    }
+
+    const byIdPromise = exportSingleId(key);
+    if (byIdPromise) return byIdPromise;
+
+    if (key === 'all') {
+      return exportObjectToGlb(
+        [...customizableActors.map((a) => a.root), scoopy.root],
+        { filename: 'semua_karakter', rootName: 'semua_karakter', ...options },
+      );
+    }
+    if (key === 'seram') {
+      return exportObjectToGlb(
+        horrorGroup.rigs.map((r) => r.root),
+        { filename: 'kelompok_seram', rootName: 'kelompok_seram', ...options },
+      );
+    }
+    if (key === 'armada') {
+      return exportObjectToGlb(
+        [...armadaGroup.rigs.map((r) => r.root), scoopy.root],
+        { filename: 'kelompok_armada', rootName: 'kelompok_armada', ...options },
+      );
+    }
+    if (key === 'senjata') {
+      return exportObjectToGlb(
+        senjataGroup.rigs.map((r) => r.root),
+        { filename: 'kelompok_senjata', rootName: 'kelompok_senjata', ...options },
+      );
+    }
+    if (key === 'tani') {
+      return exportObjectToGlb(
+        taniGroup.rigs.map((r) => r.root),
+        { filename: 'aset_pertanian', rootName: 'aset_pertanian', ...options },
+      );
+    }
+
+    return Promise.reject(
+      new Error(
+        `Target "${raw}" tidak ditemukan. Gunakan 'active', 'lokasi', nama karakter/aset (mis. 'bayu', 'scoopy', 'traktor'), atau preset lokasi (mis. 'pematang').`,
+      ),
+    );
+  };
+
+  const windowExportGlb = (
+    target: 'active' | 'lokasi' | string | THREE.Object3D = 'active',
+    options?: GlbExportOptions,
+  ) => runGlbExport(target, options);
+
+  (window as unknown as { exportGlb?: typeof windowExportGlb }).exportGlb = windowExportGlb;
 
   return controller;
 }

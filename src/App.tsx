@@ -4,6 +4,7 @@ import { ExploreHud } from './components/ExploreHud';
 import { TopNav } from './components/TopNav';
 import { createCharacterScene } from './scene/characterScene';
 import { downloadCharacterHtml } from './scene/export/standaloneHtml';
+import { formatGlbBytes } from './utils/exportGlb';
 import {
   EXPLORE_ACTORS,
   LOKASI_ITEMS,
@@ -75,6 +76,7 @@ export default function App() {
   });
   const [contextLost, setContextLost] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [exportingGlb, setExportingGlb] = useState(false);
   const [customizerSnapshot, setCustomizerSnapshot] = useState<CustomizerSnapshot>(createEmptySnapshot);
   const [availableOptionalAssets, setAvailableOptionalAssets] = useState<OptionalAssetMeta[]>([]);
 
@@ -473,6 +475,35 @@ export default function App() {
     window.setTimeout(() => setDownloadNotice(null), 2800);
   };
 
+  const handleExportGlb = async (target: 'active' | 'lokasi') => {
+    const ctrl = controllerRef.current;
+    if (!ctrl?.exportGlb || exportingGlb) return;
+    setExportingGlb(true);
+    setDownloadNotice(
+      target === 'lokasi'
+        ? 'Menyiapkan ekspor lokasi .glb...'
+        : 'Menyiapkan ekspor aset .glb...',
+    );
+    try {
+      const result = await ctrl.exportGlb(target);
+      const skipNote =
+        result.instancedSkipped > 0
+          ? ` (${result.instancedSkipped} instanced dilewati)`
+          : '';
+      setDownloadNotice(
+        `Ekspor ${result.filename} (${formatGlbBytes(result.byteLength)}) selesai${skipNote}.`,
+      );
+      window.setTimeout(() => setDownloadNotice(null), 4200);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal mengekspor .glb.';
+      console.error('[exportGlb]', err);
+      setDownloadNotice(msg);
+      window.setTimeout(() => setDownloadNotice(null), 4500);
+    } finally {
+      setExportingGlb(false);
+    }
+  };
+
   const handleExploreToggle = () => {
     setExploreMode((prev) => {
       const next = !prev;
@@ -791,6 +822,8 @@ export default function App() {
           onThemeToggle={handleThemeToggle}
           onResetCamera={handleResetCamera}
           onDownloadCharacterHtml={handleDownloadCharacterHtml}
+          exportingGlb={exportingGlb}
+          onExportGlb={handleExportGlb}
         />
       )}
 
