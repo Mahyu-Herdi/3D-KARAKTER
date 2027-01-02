@@ -129,9 +129,9 @@ function THREE_LERP(a: number, b: number, t: number): number {
 export const MAIN_RIVER_ANCHORS: ReadonlyArray<[number, number, number]> = [
   [12.0, -65.5, 2.85],  // Waterfall plunge pool outflow
   [25.0, -61.8, 2.25],  // NE bend behind sawah
-  [41.0, -64.8, 2.45],  // Gentle north S-bend
-  [58.0, -53.5, 2.35],  // Sweeping behind east kebun
-  [71.5, -43.5, 2.2],   // NE outer bend
+  [41.0, -82.0, 2.45],  // Wide north S-bend behind Rumah Bayu estate
+  [66.0, -76.0, 2.35],  // Sweeping behind Studio ERBEA & parking plaza
+  [80.0, -56.0, 2.2],   // NE outer bend
   [75.5, -26.0, 2.4],   // Outer meander east of kebun
   [70.2, -10.5, 2.05],  // Inward meander east of kebun
   [75.8, 7.5, 2.35],    // Outer meander east of Kebun Jagung

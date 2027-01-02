@@ -33,9 +33,9 @@ import {
   type Aabb,
 } from './studioCollision';
 
-export const BAYU_ORIGIN = { x: 45.0, z: -47.2, deckY: 0.62, l2Y: 3.22 };
-export const GIANT_TREE_POS = { x: 50.8, z: -45.2 };
-export const STUDIO_ORIGIN = { x: 55.8, z: -44.2, deckY: 0.42 };
+export const BAYU_ORIGIN = { x: 46.5, z: -64.5, deckY: 0.62, l2Y: 3.22 };
+export const GIANT_TREE_POS = { x: 52.3, z: -62.5 };
+export const STUDIO_ORIGIN = { x: 57.5, z: -61.5, deckY: 0.42 };
 
 export interface BayuAndStudioResult {
   group: THREE.Group;
@@ -310,41 +310,67 @@ export function buildRumahBayuAndStudio(
   };
 
   // =========================================================================
-  // 1. SHARED COURTYARD GRAVEL, PAVERS & LANDSCAPING
+  // 1. SHARED COURTYARD, WIDE PARKING PLAZA (MOBIL/KAPAL/PESAWAT) & LANDSCAPING
   // =========================================================================
-  // Gravel apron beneath Studio ERBEA & flanking tree (hqdefault + download (2))
-  addM(root, trackGeo(new THREE.BoxGeometry(19.6, 0.04, 13.8)), mm.pebbleBedMat, 49.4, -0.015, -45.6, 0, 0, 0, false, true);
+  // Gravel apron beneath Rumah Bayu, giant tree & Studio ERBEA
+  addM(root, trackGeo(new THREE.BoxGeometry(22.4, 0.04, 14.0)), mm.pebbleBedMat, 51.6, -0.015, -62.6, 0, 0, 0, false, true);
 
-  // Round stepping stone walkways linking access path -> Rumah Bayu stairs -> tree -> Studio ERBEA steps
+  // Spacious flat parking plaza between the houses and Kebun Melon/Labu (~28m x 15m)
+  const parkX = 53.0;
+  const parkZ = -47.2;
+  const parkW = 28.0;
+  const parkD = 15.0;
+  addM(root, trackGeo(new THREE.BoxGeometry(parkW, 0.045, parkD)), mm.concreteStone, parkX, -0.008, parkZ, 0, 0, 0, false, true);
+  // Subtle gravel rim shoulders on north, east & south edges (leaving west road entrance wide open!)
+  addM(root, trackGeo(new THREE.BoxGeometry(parkW + 0.6, 0.04, 0.55)), mm.cedarDark, parkX, 0.015, parkZ - parkD * 0.5 - 0.12);
+  addM(root, trackGeo(new THREE.BoxGeometry(0.55, 0.04, parkD + 0.6)), mm.cedarDark, parkX + parkW * 0.5 + 0.12, 0.015, parkZ);
+  addM(root, trackGeo(new THREE.BoxGeometry(parkW + 0.6, 0.04, 0.55)), mm.cedarDark, parkX, 0.015, parkZ + parkD * 0.5 + 0.12);
+
+  // Clean muted warm-white bay divider strips (3 wide car bays + 1 oversized boat/aircraft bay on east)
+  const stripeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xe6e0d4, roughness: 0.78, metalness: 0.0 }),
+  );
+  ([43.6, 48.2, 52.8, 57.4] as const).forEach((bx) => {
+    addM(root, trackGeo(new THREE.BoxGeometry(0.14, 0.01, 6.2)), stripeMat, bx, 0.018, parkZ - 3.6, 0, 0, 0, false, true);
+  });
+  // Extra-wide bay outline on east side for large vehicle / boat / aircraft
+  addM(root, trackGeo(new THREE.BoxGeometry(8.2, 0.01, 0.14)), stripeMat, 61.9, 0.018, parkZ + 3.4, 0, 0, 0, false, true);
+  addM(root, trackGeo(new THREE.BoxGeometry(0.14, 0.01, 9.6)), stripeMat, 66.0, 0.018, parkZ - 1.3, 0, 0, 0, false, true);
+
+  // Round stepping stone walkways linking parking plaza -> Rumah Bayu stairs -> giant tree -> Studio ERBEA steps
   const pavers: Array<[number, number]> = [
-    [38.4, -40.2], [39.8, -40.4], [41.2, -40.5], [42.6, -40.5], [44.0, -40.5], [45.4, -40.5],
-    [46.8, -40.5], [47.5, -40.9], [48.2, -40.2], [49.6, -39.6], [51.0, -39.3],
-    [52.4, -39.2], [53.8, -39.2], [55.2, -39.1], [55.8, -38.8],
-    // Short stepping path straight south toward Kebun Melon signboard!
-    [45.8, -39.3], [45.4, -38.2],
+    [49.0, -55.3], [49.0, -56.6], [49.0, -57.8],
+    [51.2, -56.0], [52.8, -56.0], [54.4, -56.0], [56.0, -55.9], [57.5, -55.7],
+    // Short stepping path straight south from parking plaza to Kebun Melon signboard!
+    [45.6, -39.2], [45.4, -38.1],
   ];
   pavers.forEach(([px, pz], idx) => {
     addM(root, trackGeo(new THREE.CylinderGeometry(0.42, 0.45, 0.055, 14)), mm.concreteStone, px, 0.012, pz, 0, idx * 0.25, 0, false, true);
   });
   registerSteppingStones(pavers.map(([x, z]) => ({ x, z, r: 0.46 })));
 
-  // Accent boulders (hqdefault aesthetic!)
+  // Accent boulders framing house lawn & parking entrance
   const rockGeo = trackGeo(new THREE.DodecahedronGeometry(0.48, 1));
   ([
-    [40.1, 0.14, -41.9, 1.3, 0.62, 1.0],
-    [50.2, 0.18, -42.4, 1.45, 0.72, 1.1],
-    [59.5, 0.16, -41.9, 1.15, 0.58, 0.9],
+    [41.2, 0.14, -58.8, 1.3, 0.62, 1.0],
+    [51.8, 0.18, -59.2, 1.45, 0.72, 1.1],
+    [61.6, 0.16, -59.2, 1.15, 0.58, 0.9],
+    [39.8, 0.15, -40.2, 1.15, 0.55, 0.88],
   ] as const).forEach(([rx, ry, rz, sx, sy, sz], i) => {
     const r = addM(root, rockGeo, m.riverStone, rx, ry, rz, 0.2 * i, i * 1.1, 0.1);
     r.scale.set(sx, sy, sz);
   });
 
-  // Warm outdoor bollard garden lamps
+  // Warm outdoor bollard garden lamps lining house yard & parking corners
   ([
-    [43.4, -40.6],
-    [49.2, -41.2],
-    [53.4, -39.7],
-    [58.1, -39.7],
+    [44.8, -57.2],
+    [51.0, -57.6],
+    [55.0, -56.4],
+    [59.8, -56.4],
+    [39.4, -53.8],
+    [39.4, -40.6],
+    [66.4, -53.8],
+    [66.4, -40.6],
   ] as const).forEach(([lx, lz]) => {
     addM(root, trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 0.62, 10)), mm.blackTrim, lx, 0.31, lz);
     addM(root, trackGeo(new THREE.CylinderGeometry(0.044, 0.044, 0.12, 10)), mm.sconceGlowMat, lx, 0.64, lz);
@@ -619,7 +645,7 @@ export function buildRumahBayuAndStudio(
 
   // Rumah Bayu Yard: Tempat Jemur Baju (south-west lawn!)
   const bayuJemuran = buildJemuranBaju(mm, trackGeo, 0.12);
-  bayuJemuran.position.set(41.4, 0, -40.2);
+  bayuJemuran.position.set(42.6, 0, -57.2);
   root.add(bayuJemuran);
 
   // =========================================================================
@@ -765,7 +791,7 @@ export function buildRumahBayuAndStudio(
 
   // Studio ERBEA Yard: Tempat Jemur Baju
   const studioJemuran = buildJemuranBaju(mm, trackGeo, -0.18);
-  studioJemuran.position.set(59.6, 0, -40.8);
+  studioJemuran.position.set(61.5, 0, -58.0);
   root.add(studioJemuran);
 
   // =========================================================================
@@ -784,7 +810,7 @@ export function buildRumahBayuAndStudio(
   addLocalBox(BAYU_ORIGIN.x, BAYU_ORIGIN.z, 1.15, 1.85, -2.88, -2.22); // washer
   addLocalBox(BAYU_ORIGIN.x, BAYU_ORIGIN.z, -3.75, -2.45, -2.82, -0.88); // Zezen bed
   // Rumah Bayu jemuran
-  colliders.push({ minX: 40.4, maxX: 42.4, minZ: -40.7, maxZ: -39.7 });
+  colliders.push({ minX: 41.6, maxX: 43.6, minZ: -57.7, maxZ: -56.7 });
 
   // Studio ERBEA exterior walls (leaving front sliding door -1.16..1.16 open!)
   addLocalBox(STUDIO_ORIGIN.x, STUDIO_ORIGIN.z, -3.45, 3.45, -2.85, -2.55);
@@ -800,7 +826,7 @@ export function buildRumahBayuAndStudio(
   addLocalBox(STUDIO_ORIGIN.x, STUDIO_ORIGIN.z, -0.7, 0.82, -2.58, -1.9); // kitchen
   addLocalBox(STUDIO_ORIGIN.x, STUDIO_ORIGIN.z, 2.48, 3.15, -1.35, -0.65); // washer
   // Studio ERBEA jemuran
-  colliders.push({ minX: 58.6, maxX: 60.6, minZ: -41.3, maxZ: -40.3 });
+  colliders.push({ minX: 60.5, maxX: 62.5, minZ: -58.5, maxZ: -57.5 });
 
   registerBoxColliders(colliders);
 

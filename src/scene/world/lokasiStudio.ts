@@ -92,7 +92,7 @@ export function buildUnifiedLokasiStudio(
     const dKebun = rectDist(x, z, 34.5, 66.5, -40.0, 29.0);
     const dRoad = rectDist(x, z, 15.8, 26.6, 25.0, 52.0);
     const dPangkalan = rectDist(x, z, -5.5, 47.5, 47.5, 86.0);
-    const dBayuCompound = rectDist(x, z, 36.2, 62.5, -56.5, -39.0);
+    const dBayuCompound = rectDist(x, z, 36.2, 73.0, -76.5, -39.0);
     const dBasin = Math.min(dSawah, dYard, dKebun, dRoad, dPangkalan, dBayuCompound);
 
     let baseY = -0.22;
@@ -606,10 +606,10 @@ export function buildUnifiedLokasiStudio(
     26,
   );
 
-  //    e) East Sawah & Kebun Irrigation Branch: North-East River (35.8, -62.5) -> East Corridor -> Village Ditch
+  //    e) East Sawah & Kebun Irrigation Branch: North-East River (35.8, -75.5) -> East Corridor -> Village Ditch
   buildWaterRibbon(
     [
-      new THREE.Vector3(35.8, 0, -63.0), // Fed from North-East River bend!
+      new THREE.Vector3(35.8, 0, -75.5), // Fed from widened North-East River bend!
       new THREE.Vector3(36.0, 0, -45.0),
       new THREE.Vector3(36.2, 0, -26.0),
       new THREE.Vector3(35.6, 0, -10.4),
@@ -617,7 +617,7 @@ export function buildUnifiedLokasiStudio(
       new THREE.Vector3(3.9, 0, -9.6), // Connects cleanly into Bridge Ditch!
     ],
     0.68,
-    46,
+    52,
   );
 
   // -------------------------------------------------------------------------
@@ -1311,12 +1311,13 @@ export function buildUnifiedLokasiStudio(
       new THREE.Vector3(37.45, 0.025, 2.0),
       new THREE.Vector3(37.55, 0.03, -6.5),
       new THREE.Vector3(37.55, 0.03, -18.0),
-      new THREE.Vector3(37.55, 0.03, -29.5),
-      new THREE.Vector3(37.55, 0.03, -39.6),
-      new THREE.Vector3(38.6, 0.028, -40.2),
+      new THREE.Vector3(37.55, 0.03, -32.0),
+      new THREE.Vector3(37.55, 0.03, -44.0),
+      new THREE.Vector3(38.0, 0.028, -46.8),
+      new THREE.Vector3(39.4, 0.022, -47.2),
     ];
     const brCurve = new THREE.CatmullRomCurve3(bayuRoadPts);
-    const brSegs = 60;
+    const brSegs = 68;
     const brHalfW = 0.64;
     const brVerts: number[] = [];
     const brUvs: number[] = [];
@@ -1328,13 +1329,13 @@ export function buildUnifiedLokasiStudio(
       const nx = -tan.z;
       const nz = tan.x;
       brVerts.push(pt.x - nx * (brHalfW + 0.14), pt.y - 0.02, pt.z - nz * (brHalfW + 0.14));
-      brUvs.push(0.0, t * 22);
+      brUvs.push(0.0, t * 25);
       brVerts.push(pt.x - nx * brHalfW, pt.y, pt.z - nz * brHalfW);
-      brUvs.push(0.18, t * 22);
+      brUvs.push(0.18, t * 25);
       brVerts.push(pt.x + nx * brHalfW, pt.y, pt.z + nz * brHalfW);
-      brUvs.push(0.82, t * 22);
+      brUvs.push(0.82, t * 25);
       brVerts.push(pt.x + nx * (brHalfW + 0.14), pt.y - 0.02, pt.z + nz * (brHalfW + 0.14));
-      brUvs.push(1.0, t * 22);
+      brUvs.push(1.0, t * 25);
     }
     for (let i = 0; i < brSegs; i++) {
       const row = i * 4;
@@ -1356,7 +1357,7 @@ export function buildUnifiedLokasiStudio(
     root.add(brMesh);
     // Walkable curb strip keeping corridor solid and slightly dry above canal rim
     registerSolidSurfaces([
-      { minX: 36.9, maxX: 38.2, minZ: -40.2, maxZ: 2.8, topY: 0.03 },
+      { minX: 36.9, maxX: 38.2, minZ: -47.8, maxZ: 2.8, topY: 0.03 },
       { minX: 25.0, maxX: 38.2, minZ: 1.5, maxZ: 2.9, topY: 0.02 },
     ]);
   }
@@ -1963,8 +1964,8 @@ export function buildUnifiedLokasiStudio(
     if (x >= -4.5 && x <= 46.8 && z >= 48.0 && z <= 85.2 && getRiverSignedDist(x, z) > 1.8) {
       return 0.06;
     }
-    // Rumah Bayu (treehouse), giant tree, Studio ERBEA & shared yard north of Kebun Melon
-    if (x >= 36.2 && x <= 62.5 && z >= -56.5 && z <= -38.8 && getRiverSignedDist(x, z) > 1.4) {
+    // Rumah Bayu (treehouse), giant tree, Studio ERBEA & wide parking plaza north of Kebun Melon
+    if (x >= 36.2 && x <= 73.0 && z >= -76.5 && z <= -38.8 && getRiverSignedDist(x, z) > 1.4) {
       return -0.01;
     }
     return sampleGroundMeshY(x, z);
@@ -2005,7 +2006,7 @@ export function buildUnifiedLokasiStudio(
       // Keep playable village plateau, entire sawah, kebun, kandang, main pematang, Jalan Keluar Desa & Pangkalan clear
       if (x > -61 && x < 36 && z > -60 && z < 26) continue;
       if (x > 35 && x < 67 && z > -41 && z < 30) continue;
-      if (x > 36 && x < 63 && z > -57 && z < -38) continue;
+      if (x > 36 && x < 74 && z > -78 && z < -38) continue;
       if (x > 4 && x < 38 && z > -10 && z < 30) continue;
       if (Math.abs(x) < 3.6 && z > -42 && z < 20) continue;
       if (Math.abs(x - 21.2) < 4.2 && z >= 20 && z <= 68) continue;
@@ -2301,7 +2302,7 @@ export function buildUnifiedLokasiStudio(
   const centerGrill = new THREE.Vector3(12.0, 1.2, 5.05);
   const centerSaung = new THREE.Vector3(-8.4, 2.2, -1.2);
   const centerRumah = new THREE.Vector3(17.8, 3.0, -2.5);
-  const centerBayuStudio = new THREE.Vector3(50.2, 3.2, -45.5);
+  const centerBayuStudio = new THREE.Vector3(52.5, 3.2, -55.0);
   const centerPangkalan = new THREE.Vector3(21.2, 2.5, 65.5);
   const centerWaterfall = new THREE.Vector3(12.0, 8.0, -82.0);
   const centerFireflies = new THREE.Vector3(0.0, 2.0, -8.0);
@@ -2356,7 +2357,7 @@ export function buildUnifiedLokasiStudio(
       rumahActive = isZoneVisible(centerRumah, 16.0, 185.0, 18.0);
       rumahBesar.group.visible = rumahActive;
 
-      bayuStudioActive = isZoneVisible(centerBayuStudio, 18.0, 195.0, 18.0);
+      bayuStudioActive = isZoneVisible(centerBayuStudio, 28.0, 225.0, 22.0);
       bayuStudio.group.visible = bayuStudioActive;
 
       pangkalanActive = isZoneVisible(centerPangkalan, 34.0, 230.0, 22.0);
