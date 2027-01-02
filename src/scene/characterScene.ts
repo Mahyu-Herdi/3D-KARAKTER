@@ -78,7 +78,7 @@ import {
 } from './props/armada/armadaGroup';
 import { buildSenjataGroup, type SenjataRig } from './props/senjata/senjataGroup';
 import { buildTaniGroup, type TaniRig } from './props/tani/taniGroup';
-import { buildLokasiGroup } from './world/lokasiGroup';
+import { buildLokasiGroup, type LokasiGroupController } from './world/lokasiGroup';
 import { createProceduralSurfaceMaps } from './rendering/proceduralMaps';
 import { createSkyAtmosphere } from './rendering/skyAtmosphere';
 import { createColorGradingPipeline } from './rendering/colorGrading';
@@ -502,8 +502,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
+  const maxDesktopDpr = forceHq ? 2 : 1.5;
   renderer.setPixelRatio(
-    isSoftwareGl || lightPreviewMode ? 1 : Math.min(window.devicePixelRatio, 2),
+    isSoftwareGl || lightPreviewMode ? 1 : Math.min(window.devicePixelRatio, maxDesktopDpr),
   );
   renderer.shadowMap.enabled = !isSoftwareGl;
   renderer.shadowMap.type = lightPreviewMode ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -548,6 +549,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     width,
     height,
     isSoftwareGl,
+    maxDesktopDpr,
   );
   colorGrading.setLightPreview(lightPreviewMode);
 
@@ -2399,35 +2401,61 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     });
   };
   hideAllTani();
-  const lokasiGroup = buildLokasiGroup(scene, maxAniso, isSoftwareGl);
-  const hideAllLokasi = () => {
-    lokasiGroup.studio.root.visible = false;
-  };
-  // Collect solid architectural/structural occluders (walls, doors, pillars, roofs, saung, trees, lamp posts)
-  // so Explore Mode camera never clips behind walls or gets blocked by material!
-  lokasiGroup.studio.root.updateMatrixWorld(true);
-  const studioCameraOccluders: THREE.Mesh[] = [];
+  let latestWSiang = initialTimeOfDay === 'siang' ? 1 : 0;
+  let latestWSore = initialTimeOfDay === 'sore' ? 1 : 0;
+  let latestWMalam = initialTimeOfDay === 'malam' ? 1 : 0;
+  let lokasiGroup: LokasiGroupController | null = null;
+  const studioCameraOccluders: Array<{
+    mesh: THREE.Mesh;
+    cx: number;
+    cy: number;
+    cz: number;
+    maxDistSq: number;
+  }> = [];
+  const nearbyCameraOccluders: THREE.Mesh[] = [];
   const _occBox = new THREE.Box3();
   const _occSize = new THREE.Vector3();
-  lokasiGroup.studio.root.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.InstancedMesh) return;
-    const mat = obj.material;
-    const isTransparent = Array.isArray(mat)
-      ? mat.some((mm) => mm.transparent)
-      : Boolean(mat && (mat as THREE.Material).transparent);
-    if (isTransparent) return;
-    _occBox.setFromObject(obj);
-    _occBox.getSize(_occSize);
-    if (
-      _occBox.max.y > 0.42 &&
-      _occBox.min.z > -44 &&
-      _occSize.x < 60 &&
-      _occSize.z < 60 &&
-      (_occSize.x > 0.24 || _occSize.z > 0.24)
-    ) {
-      studioCameraOccluders.push(obj);
-    }
-  });
+  const _occCenter = new THREE.Vector3();
+  const ensureLokasiBuilt = (): LokasiGroupController => {
+    if (lokasiGroup) return lokasiGroup;
+    const built = buildLokasiGroup(scene, maxAniso, isSoftwareGl);
+    lokasiGroup = built;
+    built.studio.root.updateMatrixWorld(true);
+    built.studio.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.InstancedMesh) return;
+      const mat = obj.material;
+      const isTransparent = Array.isArray(mat)
+        ? mat.some((mm) => mm.transparent)
+        : Boolean(mat && (mat as THREE.Material).transparent);
+      if (isTransparent) return;
+      _occBox.setFromObject(obj);
+      _occBox.getSize(_occSize);
+      if (
+        _occBox.max.y > 0.42 &&
+        _occBox.min.z > -85 &&
+        _occSize.x < 60 &&
+        _occSize.z < 60 &&
+        (_occSize.x > 0.24 || _occSize.z > 0.24)
+      ) {
+        _occBox.getCenter(_occCenter);
+        const halfDiag = Math.hypot(_occSize.x, _occSize.y, _occSize.z) * 0.5;
+        const limit = 18.0 + halfDiag;
+        studioCameraOccluders.push({
+          mesh: obj,
+          cx: _occCenter.x,
+          cy: _occCenter.y,
+          cz: _occCenter.z,
+          maxDistSq: limit * limit,
+        });
+      }
+    });
+    built.studio.setAtmosphere(latestWSiang, latestWSore, latestWMalam);
+    lpRescanCountdown = 0;
+    return built;
+  };
+  const hideAllLokasi = () => {
+    if (lokasiGroup) lokasiGroup.studio.root.visible = false;
+  };
   const isMeshHierarchyVisible = (obj: THREE.Object3D): boolean => {
     let cur: THREE.Object3D | null = obj;
     while (cur) {
@@ -2680,7 +2708,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   } else if (isLokasiView(initialCharacter)) {
     setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
     scoopy.root.visible = false;
-    lokasiGroup.studio.root.visible = true;
+    ensureLokasiBuilt().studio.root.visible = true;
     floorMesh.visible = false;
     updateShadowBounds('large');
   } else {
@@ -3801,7 +3829,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     hideAllArmada();
     hideAllSenjata();
     hideAllTani();
-    lokasiGroup.studio.root.visible = true;
+    ensureLokasiBuilt().studio.root.visible = true;
     floorMesh.visible = false;
     rigs.forEach((r) => setRigVisible(r, false));
 
@@ -4113,9 +4141,6 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   const _targetFillColor = new THREE.Color();
   const _targetRimColor = new THREE.Color();
   const _celDir = new THREE.Vector3();
-  let latestWSiang = 1;
-  let latestWSore = 0;
-  let latestWMalam = 0;
 
   const updateThemeColors = (dt: number) => {
     // Dynamic Orbit Arc calculation
@@ -4194,7 +4219,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     latestWSore = wSore;
     latestWMalam = wMalam;
     colorGrading.updateAtmosphere(wSiang, wSore, wMalam);
-    lokasiGroup.studio.setAtmosphere(wSiang, wSore, wMalam);
+    if (lokasiGroup) lokasiGroup.studio.setAtmosphere(wSiang, wSore, wMalam);
 
     const pDay = TIME_PALETTES.siang;
     const pDusk = TIME_PALETTES.sore;
@@ -7097,7 +7122,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     } else if (isLokasiView(id)) {
       setRigVisible(bayu, false); setRigVisible(risma, false); setRigVisible(zezen, false); setRigVisible(dekdun, false); setRigVisible(omyek, false); setRigVisible(budi, false); setRigVisible(nekdin, false); setRigVisible(cekdan, false); setRigVisible(walimah, false);
       scoopy.root.visible = false;
-      lokasiGroup.studio.root.visible = true;
+      ensureLokasiBuilt().studio.root.visible = true;
       updateShadowBounds('large');
     } else {
       setRigVisible(bayu, true); bayu.targetX = -6.5; bayu.targetZ = 1.45; bayu.targetRotY = 0.14;
@@ -7754,7 +7779,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       // Auto-open ONLY the roof / upper deck of the house currently being explored (and close when leaving!)
       if (!isFlying) {
         const insideAny =
-          lokasiGroup.studio.setHouseAutoRoof?.(explorePos.x, explorePos.y, explorePos.z) ??
+          lokasiGroup?.studio.setHouseAutoRoof?.(explorePos.x, explorePos.y, explorePos.z) ??
           (isInsideRumahBesar(explorePos.x, explorePos.z) && explorePos.y < 3.4);
         exploreAutoRoof = insideAny;
       }
@@ -7953,7 +7978,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
             } else if (fishingPhase === 'biting') {
               fishingPhase = 'reeling';
               fishingReelTimer = 0;
-              const fSys = lokasiGroup.studio.fishSystem;
+              const fSys = lokasiGroup?.studio.fishSystem;
               if (fSys) {
                 fishingReelingMesh = fSys.createCaughtFishMesh(fishingCaughtSpeciesIdx);
                 fishingReelingMesh.position.copy(fishingBobberPos);
@@ -8052,7 +8077,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
             }
           }
 
-          if (lokasiGroup.studio.root.visible && lokasiGroup.studio.fishSystem) {
+          if (lokasiGroup && lokasiGroup.studio.root.visible && lokasiGroup.studio.fishSystem) {
             const fishRes = lokasiGroup.studio.fishSystem.update(dt, elapsedTime, activeBait);
             lokasiGroup.studio.root.userData.fishUpdatedExternally = true;
             if (fishingPhase === 'waiting') {
@@ -8413,7 +8438,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
     }
 
-    if (lokasiGroup.studio.root.visible) {
+    if (lokasiGroup && lokasiGroup.studio.root.visible) {
       lokasiGroup.studio.update(dt, elapsedTime);
     }
 
@@ -8440,15 +8465,30 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
 
           let firstBlockingHit: THREE.Intersection | null = null;
           if (desiredDist < 14.0) {
-            exploreRaycaster.set(controls.target, _rayDir);
-            exploreRaycaster.near = 0.08;
-            exploreRaycaster.far = desiredDist + 0.14;
-            const hits = exploreRaycaster.intersectObjects(studioCameraOccluders, false);
+            nearbyCameraOccluders.length = 0;
+            const tx = controls.target.x;
+            const ty = controls.target.y;
+            const tz = controls.target.z;
+            for (let i = 0; i < studioCameraOccluders.length; i++) {
+              const o = studioCameraOccluders[i];
+              const dx = o.cx - tx;
+              const dy = o.cy - ty;
+              const dz = o.cz - tz;
+              if (dx * dx + dy * dy + dz * dz <= o.maxDistSq) {
+                nearbyCameraOccluders.push(o.mesh);
+              }
+            }
+            if (nearbyCameraOccluders.length > 0) {
+              exploreRaycaster.set(controls.target, _rayDir);
+              exploreRaycaster.near = 0.08;
+              exploreRaycaster.far = desiredDist + 0.14;
+              const hits = exploreRaycaster.intersectObjects(nearbyCameraOccluders, false);
 
-            for (let i = 0; i < hits.length; i++) {
-              if (isMeshHierarchyVisible(hits[i].object)) {
-                firstBlockingHit = hits[i];
-                break;
+              for (let i = 0; i < hits.length; i++) {
+                if (isMeshHierarchyVisible(hits[i].object)) {
+                  firstBlockingHit = hits[i];
+                  break;
+                }
               }
             }
           }
@@ -8482,9 +8522,9 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       }
     }
 
-    if (lokasiGroup.studio.root.visible) {
+    if (lokasiGroup && lokasiGroup.studio.root.visible) {
       camera.updateMatrixWorld();
-      lokasiGroup.studio.updateCulling?.(camera);
+      lokasiGroup.studio.updateCulling?.(camera, lightPreviewMode);
     }
 
     // --- Mode Preview Ringan: zero-GC PointLight top-4 culling (keep visible=true so shaders never recompile!) ---
@@ -8577,7 +8617,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     lightPreviewMode = next;
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    renderer.setPixelRatio(isSoftwareGl || next ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(isSoftwareGl || next ? 1 : Math.min(window.devicePixelRatio, maxDesktopDpr));
     renderer.setSize(w, h);
     colorGrading.setLightPreview(next);
 
@@ -8767,13 +8807,13 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       armadaGroup.robotParts?.setShieldActive(enabled);
     },
     setHouseRoofOpen(open: boolean) {
-      lokasiGroup.studio.setRoofOpen(open);
+      ensureLokasiBuilt().studio.setRoofOpen(open);
     },
     setPangkalanStage(stage: 0 | 1 | 2 | 3) {
-      lokasiGroup.studio.setPangkalanStage?.(stage);
+      ensureLokasiBuilt().studio.setPangkalanStage?.(stage);
     },
     setHangarDoorOpen(open: boolean) {
-      lokasiGroup.studio.setHangarDoorOpen?.(open);
+      ensureLokasiBuilt().studio.setHangarDoorOpen?.(open);
     },
     setExploreMode(enabled: boolean, actorId: ExploreActorId) {
       const wasEnabled = exploreMode;
@@ -8816,9 +8856,10 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
           doorOpenState.front = true;
           doorOpenState.bedroom = true;
           doorOpenState.toilet = true;
-          lokasiGroup.studio.setDoorOpen('front', true);
-          lokasiGroup.studio.setDoorOpen('bedroom', true);
-          lokasiGroup.studio.setDoorOpen('toilet', true);
+          const studioLoc = ensureLokasiBuilt().studio;
+          studioLoc.setDoorOpen('front', true);
+          studioLoc.setDoorOpen('bedroom', true);
+          studioLoc.setDoorOpen('toilet', true);
         }
         syncExploreSetup(!wasEnabled);
       } else {
@@ -9194,7 +9235,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       if (!nearest) return;
       const nextOpen = !doorOpenState[nearest.id];
       doorOpenState[nearest.id] = nextOpen;
-      lokasiGroup.studio.setDoorOpen(nearest.id, nextOpen);
+      lokasiGroup?.studio.setDoorOpen(nearest.id, nextOpen);
       emitDoorPrompt({ id: nearest.id, label: nearest.label, open: nextOpen });
     },
     onExploreDoorPrompt(cb: (prompt: ExploreDoorPrompt | null) => void) {
@@ -9315,7 +9356,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       armadaGroup.dispose();
       senjataGroup.dispose();
       taniGroup.dispose();
-      lokasiGroup.dispose();
+      lokasiGroup?.dispose();
       customizer.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
@@ -9363,10 +9404,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
         explorePos: [explorePos.x, explorePos.y, explorePos.z] as [number, number, number],
         exploreYaw,
         doors: { ...doorOpenState },
-        pangkalan: lokasiGroup.studio.getPangkalanState?.() ?? { stage: 3, hangarDoorOpen: false },
+        pangkalan: lokasiGroup?.studio.getPangkalanState?.() ?? { stage: 3, hangarDoorOpen: false },
       };
     },
     getGroundY(x: number, z: number, curY?: number) {
+      ensureLokasiBuilt();
       return getStudioGroundY(x, z, curY);
     },
     setCamera(
@@ -9428,11 +9470,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     setHangarDoorOpen: (open: boolean) => controller.setHangarDoorOpen?.(open),
     setDoorOpen(doorId: DoorId, open: boolean) {
       doorOpenState[doorId] = open;
-      lokasiGroup.studio.setDoorOpen(doorId, open);
+      ensureLokasiBuilt().studio.setDoorOpen(doorId, open);
     },
     setExploreMode: (enabled: boolean, actorId: ExploreActorId) =>
       controller.setExploreMode?.(enabled, actorId),
     setExploreTransform(x: number, z: number, yawRad?: number, y?: number) {
+      ensureLokasiBuilt();
       const isFlying =
         exploreVehicle === 'roket' || exploreVehicle === 'ufo' || exploreVehicle === 'drone';
       const isFarmGround =
@@ -9565,7 +9608,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
             ? activeCharacter
             : 'lokasi_studio'
           : key;
-      return exportObjectToGlb(lokasiGroup.studio.root, {
+      return exportObjectToGlb(ensureLokasiBuilt().studio.root, {
         filename: lokasiName,
         rootName: lokasiName,
         resetRootPosition: false,
@@ -9576,7 +9619,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     if (key === 'active') {
       if (isLokasiView(activeCharacter)) {
         const lokasiName = isLokasiId(activeCharacter) ? activeCharacter : 'lokasi_studio';
-        return exportObjectToGlb(lokasiGroup.studio.root, {
+        return exportObjectToGlb(ensureLokasiBuilt().studio.root, {
           filename: lokasiName,
           rootName: lokasiName,
           resetRootPosition: false,

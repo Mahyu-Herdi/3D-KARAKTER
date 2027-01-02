@@ -27,6 +27,7 @@ import {
   type TrackMat,
   type TrackTex,
 } from './commonAppliances';
+import type { VillagePointLightPool } from './lightPool';
 import {
   registerBoxColliders,
   registerCircleColliders,
@@ -307,6 +308,7 @@ export function buildRumahBayuAndStudio(
   trackGeo: TrackGeo,
   trackMat: TrackMat,
   trackTex: TrackTex,
+  lightPool?: VillagePointLightPool,
 ): BayuAndStudioResult {
   const mm = createModernHomeMaterials(maxAniso, trackMat, trackTex);
   const root = new THREE.Group();
@@ -323,9 +325,14 @@ export function buildRumahBayuAndStudio(
     });
   };
 
-  // Light collection for atmosphere modulation
-  const warmLights: Array<{ light: THREE.PointLight; base: number }> = [];
+  // Light collection for atmosphere modulation (pooled to keep shader light count minimal)
+  const warmLights: Array<{ light: { intensity: number }; base: number }> = [];
   const addWarmLight = (parent: THREE.Object3D, color: number, intensity: number, dist: number, x: number, y: number, z: number) => {
+    if (lightPool) {
+      const vl = lightPool.register(parent, color, intensity, dist, 1.4, x, y, z);
+      warmLights.push({ light: vl, base: intensity });
+      return vl;
+    }
     const l = new THREE.PointLight(color, intensity, dist, 1.4);
     l.position.set(x, y, z);
     parent.add(l);

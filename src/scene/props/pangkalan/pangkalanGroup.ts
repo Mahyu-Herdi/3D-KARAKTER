@@ -7,6 +7,7 @@ import {
 import { createPangkalanMaterials } from './pangkalanMaterials';
 import { buildPangkalanStructures } from './pangkalanStructures';
 import { buildPangkalanSupport } from './pangkalanSupport';
+import type { VillagePointLightPool } from '../../world/lightPool';
 
 export type PangkalanStage = 0 | 1 | 2 | 3;
 
@@ -31,12 +32,13 @@ export function buildPangkalanGroup(
   trackMat: <T extends THREE.Material>(mat: T) => T,
   trackTex: <T extends THREE.Texture>(t: T) => T,
   isSoftwareGl = false,
+  lightPool?: VillagePointLightPool,
 ): PangkalanGroupController {
   const root = new THREE.Group();
   root.name = 'PangkalanERBEA';
 
   const mats = createPangkalanMaterials(maxAniso, trackMat, trackTex);
-  const structures = buildPangkalanStructures(mats, trackGeo, trackMat, isSoftwareGl);
+  const structures = buildPangkalanStructures(mats, trackGeo, trackMat, isSoftwareGl, lightPool);
   const support = buildPangkalanSupport(mats, trackGeo, trackMat);
 
   root.add(

@@ -31,6 +31,7 @@ import {
   isInsideRumahCekDanL2,
   sampleCekDanHouseGroundY,
 } from './rumahCekDan';
+import { VillagePointLightPool } from './lightPool';
 import { buildRiverFishSystem } from './riverFish';
 import { buildIkanJagungBakar } from '../props/tani/taniPropsPart2';
 import { buildPangkalanGroup, type PangkalanStage } from '../props/pangkalan/pangkalanGroup';
@@ -80,6 +81,7 @@ export function buildUnifiedLokasiStudio(
   clearDynamicStudioColliders();
   const root = new THREE.Group();
   root.name = 'LokasiStudioTerpadu';
+  const lightPool = new VillagePointLightPool(root, 6);
 
   // -------------------------------------------------------------------------
   // 1. CONTINUOUS TERRAIN, WET MUD BED & RIPPLED PADDY WATER
@@ -1265,9 +1267,7 @@ export function buildUnifiedLokasiStudio(
   );
   addM(saungLantern, lampShadeGeo, m.rattanShade, 0, -0.44, 0);
   addM(saungLantern, trackGeo(new THREE.SphereGeometry(0.065, 10, 8)), m.lanternGlow, 0, -0.48, 0);
-  const saungLight = new THREE.PointLight(0xffb554, 1.2, 11, 1.4);
-  saungLight.position.set(0, -0.58, 0);
-  saungLantern.add(saungLight);
+  const saungLight = lightPool.register(saungLantern, 0xffb554, 1.2, 11, 1.4, 0, -0.58, 0);
 
   // -------------------------------------------------------------------------
   // 4. RAISED VILLAGE TERRACE PLATEAU (East side sealing out paddy water!)
@@ -1305,16 +1305,16 @@ export function buildUnifiedLokasiStudio(
   // 5. ZONE 3 — GRAND WALK-IN RUMAH DESA BESAR (x = +17.8, z = -2.5)
   //    4 Real Connected Interior Rooms: Ruang Tamu, Ruang Makan, Kamar Tidur, Toilet
   // -------------------------------------------------------------------------
-  const rumahBesar = buildRumahBesar(m, maxAniso, trackGeo, trackMat, trackTex);
+  const rumahBesar = buildRumahBesar(m, maxAniso, trackGeo, trackMat, trackTex, lightPool);
   rumahBesar.group.position.set(17.8, 0, -2.5);
   root.add(rumahBesar.group);
 
   // Modern 2-story Rumah Bayu (treehouse), giant integrated tree & Studio ERBEA north of Kebun Melon
-  const bayuStudio = buildRumahBayuAndStudio(m, maxAniso, trackGeo, trackMat, trackTex);
+  const bayuStudio = buildRumahBayuAndStudio(m, maxAniso, trackGeo, trackMat, trackTex, lightPool);
   root.add(bayuStudio.group);
 
   // Rumah Cek Dan, Dek Dun & Budi west of unripe green rice fields + parked bicycle, NMax, Vario 160 & Fazzio Pink
-  const cekDanHouse = buildRumahCekDan(m, maxAniso, trackGeo, trackMat, trackTex);
+  const cekDanHouse = buildRumahCekDan(m, maxAniso, trackGeo, trackMat, trackTex, lightPool);
   root.add(cekDanHouse.group);
 
   setElevatedStructureSampler((x, z, curY) => {
@@ -1734,7 +1734,7 @@ export function buildUnifiedLokasiStudio(
     ),
   );
 
-  const yardLampLights: THREE.PointLight[] = [];
+  const yardLampLights: Array<{ intensity: number }> = [];
   const yardLampCoords: Array<[number, number, number]> = [
     [13.8, 0.0, 7.1],    // Depan kiri (path & stepping stones)
     [23.8, 0.0, 7.1],    // Depan kanan (front door approach & steps)
@@ -1753,13 +1753,13 @@ export function buildUnifiedLokasiStudio(
     // Stone footing + wrought-iron tapered pole + decorative collars
     addM(post, lampBaseGeo, m.plasterPlinth, 0, 0.14, 0, 0, 0, 0, true, true);
     addM(post, lampPoleGeo, lampPostIronMat, 0, 1.56, 0, 0, 0, 0, true, true);
-    addM(post, lampCollarGeo, lampPostCapMat, 0, 0.34, 0, Math.PI / 2, 0, 0);
-    addM(post, lampCollarGeo, lampPostCapMat, 0, 2.74, 0, Math.PI / 2, 0, 0);
+    addM(post, lampCollarGeo, lampPostCapMat, 0, 0.34, 0, Math.PI / 2, 0, 0, false, false);
+    addM(post, lampCollarGeo, lampPostCapMat, 0, 2.74, 0, Math.PI / 2, 0, 0, false, false);
 
     // Warm frosted globe + protective rim + pagoda cap
-    addM(post, lampRimGeo, lampPostCapMat, 0, 2.94, 0, Math.PI / 2, 0, 0);
+    addM(post, lampRimGeo, lampPostCapMat, 0, 2.94, 0, Math.PI / 2, 0, 0, false, false);
     addM(post, lampGlobeGeo, m.lanternGlow, 0, 3.06, 0, 0, 0, 0, false, false);
-    addM(post, lampCapGeo, lampPostCapMat, 0, 3.24, 0, 0, 0, 0, true, false);
+    addM(post, lampCapGeo, lampPostCapMat, 0, 3.24, 0, 0, 0, 0, false, false);
 
     // Soft additive halo bloom visible at Sore & Malam
     const halo = new THREE.Sprite(lampHaloMat);
@@ -1767,10 +1767,8 @@ export function buildUnifiedLokasiStudio(
     halo.position.set(0, 3.06, 0);
     post.add(halo);
 
-    // Warm downward-outward yard pool illumination (no shadow cost)
-    const pLight = new THREE.PointLight(0xffcb7a, 0.0, 18.0, 1.32);
-    pLight.position.set(0, 2.96, 0);
-    post.add(pLight);
+    // Warm downward-outward yard pool illumination (pooled to avoid shader bloat)
+    const pLight = lightPool.register(post, 0xffcb7a, 0.0, 18.0, 1.32, 0, 2.96, 0);
     yardLampLights.push(pLight);
   });
 
@@ -2161,7 +2159,7 @@ export function buildUnifiedLokasiStudio(
   const kebunTanaman = buildKebunTanaman(root, m, trackGeo, trackMat, trackTex);
 
   // Pangkalan Pesawat Angkasa ERBEA on flat southern clearing past Jembatan Sungai Desa
-  const pangkalan = buildPangkalanGroup(maxAniso, trackGeo, trackMat, trackTex, isSoftwareGl);
+  const pangkalan = buildPangkalanGroup(maxAniso, trackGeo, trackMat, trackTex, isSoftwareGl, lightPool);
   root.add(pangkalan.root);
 
   // Live kampung Ikan & Jagung Bakar station on open front-left yard of Rumah Desa Besar
@@ -2418,45 +2416,49 @@ export function buildUnifiedLokasiStudio(
     return cullFrustum.intersectsSphere(cullSphere);
   };
 
+  root.updateMatrixWorld(true);
+
   return {
     root,
     fishSystem,
-    updateCulling: (camera: THREE.Camera) => {
+    updateCulling: (camera: THREE.Camera, lightPreviewMode = false) => {
       if (!camera.projectionMatrix.elements[0] || !Number.isFinite(camera.matrixWorldInverse.elements[0])) return;
       camera.getWorldPosition(cullCamPos);
       cullProjScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       cullFrustum.setFromProjectionMatrix(cullProjScreen);
 
-      kebunActive = isZoneVisible(centerKebun, 30.0, 175.0, 16.0);
+      kebunActive = isZoneVisible(centerKebun, 30.0, 145.0, 16.0);
       kebunTanaman.root.visible = kebunActive;
 
-      grillActive = isZoneVisible(centerGrill, 5.5, 98.0, 10.0);
+      grillActive = isZoneVisible(centerGrill, 5.5, 82.0, 10.0);
       grillStation.root.visible = grillActive;
 
-      saungActive = isZoneVisible(centerSaung, 9.5, 155.0, 14.0);
+      saungActive = isZoneVisible(centerSaung, 9.5, 130.0, 14.0);
       saungZone.visible = saungActive;
 
-      rumahActive = isZoneVisible(centerRumah, 16.0, 185.0, 18.0);
+      rumahActive = isZoneVisible(centerRumah, 16.0, 155.0, 18.0);
       rumahBesar.group.visible = rumahActive;
 
-      bayuStudioActive = isZoneVisible(centerBayuStudio, 28.0, 225.0, 22.0);
+      bayuStudioActive = isZoneVisible(centerBayuStudio, 28.0, 170.0, 22.0);
       bayuStudio.group.visible = bayuStudioActive;
 
-      cekDanActive = isZoneVisible(centerCekDan, 22.0, 225.0, 22.0);
+      cekDanActive = isZoneVisible(centerCekDan, 22.0, 170.0, 22.0);
       cekDanHouse.group.visible = cekDanActive;
 
-      pangkalanActive = isZoneVisible(centerPangkalan, 34.0, 230.0, 22.0);
+      pangkalanActive = isZoneVisible(centerPangkalan, 34.0, 175.0, 22.0);
       pangkalan.root.visible = pangkalanActive;
 
-      wfActive = isZoneVisible(centerWaterfall, 38.0, 260.0, 24.0);
+      wfActive = isZoneVisible(centerWaterfall, 38.0, 210.0, 24.0);
       wfGroup.visible = wfActive;
 
-      firefliesActive = fireflyMat.opacity > 0.01 && isZoneVisible(centerFireflies, 48.0, 125.0, 16.0);
+      firefliesActive = fireflyMat.opacity > 0.01 && isZoneVisible(centerFireflies, 48.0, 115.0, 16.0);
       fireflyPoints.visible = firefliesActive;
 
-      motesActive = isZoneVisible(centerMotes, 30.0, 115.0, 12.0);
-      ducksActive = cullCamPos.distanceToSquared(centerDucks) <= 98.0 * 98.0;
-      fishActive = cullCamPos.distanceToSquared(centerFish) <= 105.0 * 105.0;
+      motesActive = isZoneVisible(centerMotes, 30.0, 105.0, 12.0);
+      ducksActive = cullCamPos.distanceToSquared(centerDucks) <= 88.0 * 88.0;
+      fishActive = cullCamPos.distanceToSquared(centerFish) <= 95.0 * 95.0;
+
+      lightPool.update(camera, lightPreviewMode ? 4 : 6);
     },
     setRoofOpen: (open) => {
       rumahBesar.setRoofOpen(open);

@@ -1390,7 +1390,7 @@ export function buildKebunTanaman(
   });
   finalizeInstanced(imCornStalk, root, true);
   finalizeInstanced(imCornLeaves, root, false);
-  finalizeInstanced(imCornCob, root, true);
+  finalizeInstanced(imCornCob, root, false);
   finalizeInstanced(imCornTassel, root, false);
 
   // -----------------------------------------------------------------------
@@ -1513,7 +1513,7 @@ export function buildKebunTanaman(
     _obj.updateMatrix();
     imCFlowers.setMatrixAt(i, _obj.matrix);
   });
-  finalizeInstanced(imCucumbers, root, true);
+  finalizeInstanced(imCucumbers, root, false);
   finalizeInstanced(imCFlowers, root, false);
 
   // -----------------------------------------------------------------------
@@ -1567,7 +1567,7 @@ export function buildKebunTanaman(
     imMelonVines.setColorAt(i, _color);
   });
   finalizeInstanced(imStraw, root, false);
-  finalizeInstanced(imMelons, root, true);
+  finalizeInstanced(imMelons, root, false);
   finalizeInstanced(imMelonVines, root, false);
 
   // -----------------------------------------------------------------------
@@ -1611,7 +1611,7 @@ export function buildKebunTanaman(
     imUbiTubers.setMatrixAt(i, _obj.matrix);
   });
   finalizeInstanced(imUbiFoliage, root, false);
-  finalizeInstanced(imUbiTubers, root, true);
+  finalizeInstanced(imUbiTubers, root, false);
 
   // -----------------------------------------------------------------------
   // 6. KEBUN LABU (Ribbed Orange & Green Pumpkins + Curved Stems + Vine Leaves)
@@ -1662,7 +1662,7 @@ export function buildKebunTanaman(
     _color.setHex(i % 2 === 0 ? 0x3e762a : 0x4e8633);
     imPumpkinVines.setColorAt(i, _color);
   });
-  finalizeInstanced(imPumpkins, root, true);
+  finalizeInstanced(imPumpkins, root, false);
   finalizeInstanced(imPumpkinStems, root, false);
   finalizeInstanced(imPumpkinVines, root, false);
 

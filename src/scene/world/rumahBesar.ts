@@ -10,6 +10,7 @@ import {
   createModernHomeMaterials,
   createNekDinWaLimahPortraitTexture,
 } from './commonAppliances';
+import type { VillagePointLightPool } from './lightPool';
 
 export interface RumahBesarResult {
   group: THREE.Group;
@@ -198,9 +199,27 @@ export function buildRumahBesar(
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   trackMat: <T extends THREE.Material>(mat: T) => T,
   trackTex: <T extends THREE.Texture>(t: T) => T,
+  lightPool?: VillagePointLightPool,
 ): RumahBesarResult {
   const group = new THREE.Group();
   group.name = 'RumahDesaBesar';
+  const makeHouseLight = (
+    color: number,
+    intensity: number,
+    dist: number,
+    decay: number,
+    x: number,
+    y: number,
+    z: number,
+  ): { intensity: number } => {
+    if (lightPool) {
+      return lightPool.register(group, color, intensity, dist, decay, x, y, z);
+    }
+    const pl = new THREE.PointLight(color, intensity, dist, decay);
+    pl.position.set(x, y, z);
+    group.add(pl);
+    return pl;
+  };
 
   const W = 14.0; // x: -7.0 .. +7.0
   const D = 10.6; // z: -5.3 .. +5.3
@@ -454,9 +473,7 @@ export function buildRumahBesar(
   addM(porchLantern, trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.35, 8)), m.woodDark, 0, -0.18, 0);
   addM(porchLantern, trackGeo(new THREE.SphereGeometry(0.13, 12, 10)), m.lanternGlow, 0, -0.42, 0);
   addM(porchLantern, trackGeo(new THREE.ConeGeometry(0.24, 0.12, 14)), m.woodDark, 0, -0.32, 0);
-  const porchLight = new THREE.PointLight(0xffbe66, 2.6, 12, 1.5);
-  porchLight.position.set(3.5, floorY + 2.75, 6.45);
-  group.add(porchLight);
+  const porchLight = makeHouseLight(0xffbe66, 2.6, 12, 1.5, 3.5, floorY + 2.75, 6.45);
 
   // Wooden owner nameplate on front porch beam: Rumah Utama Desa (Nek Din & Wa Limah)
   const rumahUtamaMm = createModernHomeMaterials(maxAniso, trackMat, trackTex);
@@ -639,9 +656,7 @@ export function buildRumahBesar(
   }
 
   // Warm ambient living-room lighting (bright crisp view of TV, Sound, Clock & Portrait!)
-  const livingLight = new THREE.PointLight(0xffe1a8, 5.6, 15, 1.3);
-  livingLight.position.set(livingCenter + 0.8, floorY + 2.95, 1.9);
-  group.add(livingLight);
+  const livingLight = makeHouseLight(0xffe1a8, 5.6, 15, 1.3, livingCenter + 0.8, floorY + 2.95, 1.9);
 
   // -------------------------------------------------------------------------
   // 6. ROOM 2 — RUANG MAKAN (INSIDE the house! x = +1.4..+7.0, z = -5.3..-0.5)
@@ -742,9 +757,7 @@ export function buildRumahBesar(
   ];
   addM(dinPendant, trackGeo(new THREE.LatheGeometry(shadePts, 18)), m.rattanShade, 0, -1.1, 0);
   addM(dinPendant, trackGeo(new THREE.SphereGeometry(0.085, 10, 8)), m.lanternGlow, 0, -1.16, 0);
-  const dinLight = new THREE.PointLight(0xffcb78, 4.4, 11, 1.4);
-  dinLight.position.set(dinX, floorY + 2.35, dinZ);
-  group.add(dinLight);
+  const dinLight = makeHouseLight(0xffcb78, 4.4, 11, 1.4, dinX, floorY + 2.35, dinZ);
 
   // -------------------------------------------------------------------------
   // 7. ROOM 3 — KAMAR TIDUR (x = -3.6..+1.4, z = -5.3..-0.5)
@@ -780,9 +793,7 @@ export function buildRumahBesar(
   addM(stand, createBevelShape(buildRoundedRectShape(0.56, 0.48, 0.04), 0.52, 0.02, trackGeo), m.woodFurniture, 0, 0.28, 0, Math.PI / 2, 0, 0);
   addM(stand, trackGeo(new THREE.CylinderGeometry(0.06, 0.09, 0.16, 12)), m.ceramicCream, 0, 0.62, 0);
   addM(stand, trackGeo(new THREE.CylinderGeometry(0.11, 0.17, 0.22, 14)), m.lanternGlow, 0, 0.82, 0);
-  const bedLight = new THREE.PointLight(0xffcf88, 3.0, 9, 1.4);
-  bedLight.position.set(-2.65, floorY + 1.4, -4.1);
-  group.add(bedLight);
+  const bedLight = makeHouseLight(0xffcf88, 3.0, 9, 1.4, -2.65, floorY + 1.4, -4.1);
 
   // Tall wooden wardrobe (lemari pakaian) against east bedroom wall
   const ward = new THREE.Group();
@@ -836,9 +847,7 @@ export function buildRumahBesar(
   // Floor drain grate
   addM(group, trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 12)), matDarkMetal, -5.05, floorY + 0.025, -4.45);
   // Bright clean bathroom light
-  const bathLight = new THREE.PointLight(0xeef6ff, 2.8, 7.5, 1.5);
-  bathLight.position.set(-5.3, floorY + 2.85, -3.0);
-  group.add(bathLight);
+  const bathLight = makeHouseLight(0xeef6ff, 2.8, 7.5, 1.5, -5.3, floorY + 2.85, -3.0);
 
   // Shared modern appliances completing Rumah Desa Besar (TV already exists in Ruang Tamu!)
   const rumahApplianceMats = createModernHomeMaterials(maxAniso, trackMat, trackTex);

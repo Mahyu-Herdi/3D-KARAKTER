@@ -13,7 +13,7 @@ export interface BuiltLokasiScene {
   setHangarDoorOpen?: (open: boolean) => void;
   getPangkalanState?: () => { stage: 0 | 1 | 2 | 3; hangarDoorOpen: boolean };
   setAtmosphere?: (wSiang: number, wSore: number, wMalam: number) => void;
-  updateCulling?: (camera: THREE.Camera) => void;
+  updateCulling?: (camera: THREE.Camera, lightPreviewMode?: boolean) => void;
   fishSystem?: RiverFishSystem;
   dispose?: () => void;
 }

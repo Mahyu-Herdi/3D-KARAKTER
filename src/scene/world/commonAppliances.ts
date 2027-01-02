@@ -1,5 +1,19 @@
 import * as THREE from 'three';
-import { addM, createBevelShape } from './lokasiPart1';
+import { addM as _addM, createBevelShape } from './lokasiPart1';
+
+const addM = (
+  parent: THREE.Object3D,
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+  castShadow = false,
+  receiveShadow = true,
+): THREE.Mesh => _addM(parent, geo, mat, x, y, z, rx, ry, rz, castShadow, receiveShadow);
 
 export type TrackGeo = <T extends THREE.BufferGeometry>(g: T) => T;
 export type TrackMat = <T extends THREE.Material>(m: T) => T;

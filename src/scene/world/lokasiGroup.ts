@@ -14,7 +14,7 @@ export interface LokasiRig {
   setHangarDoorOpen?: (open: boolean) => void;
   getPangkalanState?: () => { stage: 0 | 1 | 2 | 3; hangarDoorOpen: boolean };
   setAtmosphere: (wSiang: number, wSore: number, wMalam: number) => void;
-  updateCulling?: (camera: THREE.Camera) => void;
+  updateCulling?: (camera: THREE.Camera, lightPreviewMode?: boolean) => void;
   fishSystem?: RiverFishSystem;
 }
 
@@ -82,8 +82,8 @@ export function buildLokasiGroup(
     setAtmosphere: (wSiang: number, wSore: number, wMalam: number) => {
       built.setAtmosphere?.(wSiang, wSore, wMalam);
     },
-    updateCulling: (camera: THREE.Camera) => {
-      built.updateCulling?.(camera);
+    updateCulling: (camera: THREE.Camera, lightPreviewMode?: boolean) => {
+      built.updateCulling?.(camera, lightPreviewMode);
     },
   };
 

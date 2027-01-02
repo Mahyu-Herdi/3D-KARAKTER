@@ -139,6 +139,7 @@ export function createColorGradingPipeline(
   width: number,
   height: number,
   isSoftwareGl: boolean,
+  maxPixelRatio = 1.5,
 ): ColorGradingPipeline {
   if (isSoftwareGl) {
     return {
@@ -164,7 +165,7 @@ export function createColorGradingPipeline(
   let lastWidth = width;
   let lastHeight = height;
 
-  const dpr = Math.min(window.devicePixelRatio, 2);
+  const dpr = Math.min(window.devicePixelRatio, maxPixelRatio);
   const composer = new EffectComposer(renderer);
   composer.setPixelRatio(dpr);
   composer.setSize(width, height);
@@ -227,7 +228,7 @@ export function createColorGradingPipeline(
   const applySizing = (w: number, h: number) => {
     lastWidth = w;
     lastHeight = h;
-    const ratio = lightPreview ? 1 : Math.min(window.devicePixelRatio, 2);
+    const ratio = lightPreview ? 1 : Math.min(window.devicePixelRatio, maxPixelRatio);
     composer.setPixelRatio(ratio);
     composer.setSize(w, h);
     gradingPass.uniforms.uTexelSize.value.set(1 / Math.max(1, w * ratio), 1 / Math.max(1, h * ratio));

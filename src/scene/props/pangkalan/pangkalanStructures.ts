@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Aabb } from '../../world/studioCollision';
 import type { PangkalanMaterialSet } from './pangkalanMaterials';
+import type { VillagePointLightPool } from '../../world/lightPool';
 
 export interface PangkalanStructuresResult {
   tanahLapangGroup: THREE.Group;
@@ -20,9 +21,9 @@ export interface PangkalanStructuresResult {
   radarDish: THREE.Group;
   beaconBulb: THREE.Mesh;
   beaconHalo: THREE.Sprite;
-  hangarWorkLight: THREE.PointLight | null;
-  repairWorkLight: THREE.PointLight | null;
-  towerDeskLight: THREE.PointLight | null;
+  hangarWorkLight: { intensity: number } | null;
+  repairWorkLight: { intensity: number } | null;
+  towerDeskLight: { intensity: number } | null;
   staticColliders: Aabb[];
   hangarDoorCollider: Aabb;
 }
@@ -84,6 +85,7 @@ export function buildPangkalanStructures(
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   trackMat: <T extends THREE.Material>(mat: T) => T,
   isSoftwareGl: boolean,
+  lightPool?: VillagePointLightPool,
 ): PangkalanStructuresResult {
   const unitBox = trackGeo(new THREE.BoxGeometry(1, 1, 1));
   const unitCyl = trackGeo(new THREE.CylinderGeometry(0.5, 0.5, 1, 10));
@@ -698,21 +700,30 @@ export function buildPangkalanStructures(
   // -------------------------------------------------------------------------
   // POINT LIGHTS (Clean budget: <= 3 local point lights, disabled in SoftwareGL)
   // -------------------------------------------------------------------------
-  let hangarWorkLight: THREE.PointLight | null = null;
-  let repairWorkLight: THREE.PointLight | null = null;
-  let towerDeskLight: THREE.PointLight | null = null;
+  let hangarWorkLight: { intensity: number } | null = null;
+  let repairWorkLight: { intensity: number } | null = null;
+  let towerDeskLight: { intensity: number } | null = null;
   if (!isSoftwareGl) {
-    hangarWorkLight = new THREE.PointLight(0xe0f2fe, 0.4, 24, 1.6);
-    hangarWorkLight.position.set(hCX, 4.35, 70.0);
-    hanggarFrameGroup.add(hangarWorkLight);
+    if (lightPool) {
+      hangarWorkLight = lightPool.register(hanggarFrameGroup, 0xe0f2fe, 0.4, 24, 1.6, hCX, 4.35, 70.0);
+      repairWorkLight = lightPool.register(repairEquipGroup, 0xfef3c7, 0.3, 14, 1.8, 0, 3.3, 0);
+      towerDeskLight = lightPool.register(towerDeckGroup, 0x7dd3fc, 0.25, 10, 1.8, 0, cabFloorY + 1.65, -0.2);
+    } else {
+      const hwl = new THREE.PointLight(0xe0f2fe, 0.4, 24, 1.6);
+      hwl.position.set(hCX, 4.35, 70.0);
+      hanggarFrameGroup.add(hwl);
+      hangarWorkLight = hwl;
 
-    repairWorkLight = new THREE.PointLight(0xfef3c7, 0.3, 14, 1.8);
-    repairWorkLight.position.set(0, 3.3, 0);
-    repairEquipGroup.add(repairWorkLight);
+      const rwl = new THREE.PointLight(0xfef3c7, 0.3, 14, 1.8);
+      rwl.position.set(0, 3.3, 0);
+      repairEquipGroup.add(rwl);
+      repairWorkLight = rwl;
 
-    towerDeskLight = new THREE.PointLight(0x7dd3fc, 0.25, 10, 1.8);
-    towerDeskLight.position.set(0, cabFloorY + 1.65, -0.2);
-    towerDeckGroup.add(towerDeskLight);
+      const tdl = new THREE.PointLight(0x7dd3fc, 0.25, 10, 1.8);
+      tdl.position.set(0, cabFloorY + 1.65, -0.2);
+      towerDeckGroup.add(tdl);
+      towerDeskLight = tdl;
+    }
   }
 
   // -------------------------------------------------------------------------

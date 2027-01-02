@@ -23,6 +23,7 @@ import {
   type TrackMat,
   type TrackTex,
 } from './commonAppliances';
+import type { VillagePointLightPool } from './lightPool';
 import {
   buildParkedBicycle,
   buildParkedFazzioPink,
@@ -186,13 +187,19 @@ export function buildRumahCekDan(
   trackGeo: TrackGeo,
   trackMat: TrackMat,
   trackTex: TrackTex,
+  lightPool?: VillagePointLightPool,
 ): CekDanHouseResult {
   const mm = createModernHomeMaterials(maxAniso, trackMat, trackTex);
   const root = new THREE.Group();
   root.name = 'RumahCekDanKompleks';
 
-  const warmLights: Array<{ light: THREE.PointLight; base: number }> = [];
+  const warmLights: Array<{ light: { intensity: number }; base: number }> = [];
   const addWarmLight = (parent: THREE.Object3D, hex: number, base: number, dist: number, x: number, y: number, z: number) => {
+    if (lightPool) {
+      const vl = lightPool.register(parent, hex, base, dist, 1.45, x, y, z);
+      warmLights.push({ light: vl, base });
+      return;
+    }
     const l = new THREE.PointLight(hex, base, dist, 1.45);
     l.position.set(x, y, z);
     parent.add(l);
