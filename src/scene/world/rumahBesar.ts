@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import type { LokasiMaterialSet } from './lokasiMaterials';
 import { addM, createBevelShape, createRiceBladeGeo } from './lokasiPart1';
 import type { DoorId } from './studioCollision';
+import {
+  buildJemuranBaju,
+  buildKulkas,
+  buildMesinCuci,
+  createModernHomeMaterials,
+} from './commonAppliances';
 
 export interface RumahBesarResult {
   group: THREE.Group;
@@ -1076,6 +1082,21 @@ export function buildRumahBesar(
   const bathLight = new THREE.PointLight(0xeef6ff, 2.8, 7.5, 1.5);
   bathLight.position.set(-5.3, floorY + 2.85, -3.0);
   group.add(bathLight);
+
+  // Shared modern appliances completing Rumah Desa Besar (TV already exists in Ruang Tamu!)
+  const rumahApplianceMats = createModernHomeMaterials(maxAniso, trackMat, trackTex);
+  const desaKulkas = buildKulkas(rumahApplianceMats, trackGeo, 0.96);
+  desaKulkas.position.set(6.32, floorY, -4.68);
+  group.add(desaKulkas);
+
+  const desaWasher = buildMesinCuci(rumahApplianceMats, trackGeo, 0.96);
+  desaWasher.position.set(-4.18, floorY, -1.32);
+  desaWasher.rotation.y = -Math.PI / 2;
+  group.add(desaWasher);
+
+  const desaJemuran = buildJemuranBaju(rumahApplianceMats, trackGeo, 0.08);
+  desaJemuran.position.set(9.8, 0.0, -3.8);
+  group.add(desaJemuran);
 
   // -------------------------------------------------------------------------
   // 9. REMOVABLE / TOGGLEABLE TERRACOTTA GENTENG ROOF (`roofGroup`)

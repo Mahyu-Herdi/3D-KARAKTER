@@ -46,6 +46,9 @@ function isClearForFlora(x: number, z: number, allowYardEdge = false): boolean {
   if (Math.abs(x - 21.2) < 3.2 && z >= 6.0 && z <= 68.0) return false;
   // Keep Pangkalan Pesawat Angkasa ERBEA south clearing completely unobstructed
   if (x > -6.5 && x < 48.5 && z > 46.5 && z < 86.5) return false;
+  // Keep Rumah Bayu (treehouse), giant tree, Studio ERBEA compound & connecting road clear
+  if (x > 36.2 && x < 62.8 && z > -56.8 && z < -38.5) return false;
+  if (x > 36.4 && x < 38.8 && z > -41.0 && z < 4.0) return false;
   // Keep meandering river, waterfall plunge pool & gorge cliff unobstructed
   if (isNearRiverOrWaterfall(x, z, 1.35)) return false;
   return true;
@@ -58,6 +61,8 @@ function isTallTreeAllowed(x: number, z: number): boolean {
   if (x > -61 && x < 36 && z > -60 && z < 26) return false;
   // Keep all 6 kebun pertanian & animal kandang zones open
   if (x > 35 && x < 67 && z > -41 && z < 30) return false;
+  // Keep Rumah Bayu & Studio ERBEA zone open for curated landscaping
+  if (x > 36 && x < 63 && z > -57 && z < -38) return false;
   return true;
 }
 

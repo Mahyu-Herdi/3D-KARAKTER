@@ -100,6 +100,11 @@ const STATIC_COLLIDERS: Aabb[] = [
   { minX: 26.65, maxX: 27.15, minZ: -0.65, maxZ: -0.15 },
   { minX: 13.95, maxX: 14.45, minZ: -8.4, maxZ: -7.9 },
   { minX: 22.35, maxX: 22.85, minZ: -8.4, maxZ: -7.9 },
+
+  // --- Rumah Desa Besar Added Appliances (Kulkas, Mesin Cuci, Tempat Jemur Baju) ---
+  wallBox(5.92, 6.72, -5.06, -4.3), // Kulkas (Ruang Makan NE corner)
+  wallBox(-4.52, -3.84, -1.68, -0.96), // Mesin Cuci (Toilet east wall)
+  wallBox(8.8, 10.8, -4.3, -3.3), // Tempat Jemur Baju (east-back yard)
 ];
 
 /** Center X of main winding Pematang footpath as a function of Z */
@@ -582,10 +587,18 @@ export function resolveCharacterPairOverlaps(
 }
 
 let terrainSampler: ((x: number, z: number) => number) | null = null;
+let elevatedStructureSampler: ((x: number, z: number, curY: number) => number | null) | null = null;
 
 /** Registers unified world ground/hill elevation sampler so free-roam feet follow slopes seamlessly */
 export function setStudioTerrainSampler(fn: ((x: number, z: number) => number) | null): void {
   terrainSampler = fn;
+}
+
+/** Registers elevated multi-story deck/stair floor sampler (e.g. Rumah Bayu L1/L2, Studio ERBEA deck) */
+export function setElevatedStructureSampler(
+  fn: ((x: number, z: number, curY: number) => number | null) | null,
+): void {
+  elevatedStructureSampler = fn;
 }
 
 /** Allow free-roam exploration across the full 420×420m world (walls, doors & furniture remain solid) */
@@ -804,6 +817,14 @@ export function getStudioGroundY(x: number, z: number, curY = -999): number {
   const elevatedY = sampleElevatedRoofOrCanopyY(x, z, curY);
   if (elevatedY !== null) {
     return elevatedY;
+  }
+
+  // 0. Elevated decks & stairs of Rumah Bayu (2-story) & Studio ERBEA
+  if (elevatedStructureSampler) {
+    const structY = elevatedStructureSampler(x, z, curY);
+    if (structY !== null) {
+      return structY;
+    }
   }
 
   // 1. Rumah Desa Besar raised dry floor (local x ∈ [-7.4, 7.4], z ∈ [-5.7, 7.4])

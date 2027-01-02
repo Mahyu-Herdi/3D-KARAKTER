@@ -18,6 +18,10 @@ import { buildDuckFlock, buildFlyingBirdFlock } from './lokasiWildlife';
 import { buildDiverseFauna, buildMixedFlora } from './lokasiFloraFauna';
 import { buildKebunTanaman } from './kebunTanaman';
 import { buildRumahBesar } from './rumahBesar';
+import {
+  buildRumahBayuAndStudio,
+  sampleBayuAndStudioGroundY,
+} from './rumahBayuAndStudio';
 import { buildRiverFishSystem } from './riverFish';
 import { buildIkanJagungBakar } from '../props/tani/taniPropsPart2';
 import { buildPangkalanGroup, type PangkalanStage } from '../props/pangkalan/pangkalanGroup';
@@ -36,6 +40,7 @@ import {
   registerSolidSurfaces,
   registerSteppingStones,
   registerWaterRibbon,
+  setElevatedStructureSampler,
   setStudioTerrainSampler,
   type CircleCollider,
   type RockSurfaceSpec,
@@ -87,7 +92,8 @@ export function buildUnifiedLokasiStudio(
     const dKebun = rectDist(x, z, 34.5, 66.5, -40.0, 29.0);
     const dRoad = rectDist(x, z, 15.8, 26.6, 25.0, 52.0);
     const dPangkalan = rectDist(x, z, -5.5, 47.5, 47.5, 86.0);
-    const dBasin = Math.min(dSawah, dYard, dKebun, dRoad, dPangkalan);
+    const dBayuCompound = rectDist(x, z, 36.2, 62.5, -56.5, -39.0);
+    const dBasin = Math.min(dSawah, dYard, dKebun, dRoad, dPangkalan, dBayuCompound);
 
     let baseY = -0.22;
     if (dBasin > 0.0) {
@@ -1292,6 +1298,69 @@ export function buildUnifiedLokasiStudio(
   rumahBesar.group.position.set(17.8, 0, -2.5);
   root.add(rumahBesar.group);
 
+  // Modern 2-story Rumah Bayu (treehouse), giant integrated tree & Studio ERBEA north of Kebun Melon
+  const bayuStudio = buildRumahBayuAndStudio(m, maxAniso, trackGeo, trackMat, trackTex);
+  root.add(bayuStudio.group);
+  setElevatedStructureSampler(sampleBayuAndStudioGroundY);
+
+  // Connecting village road: Rumah Desa front yard -> east edge -> north past canal/kebun -> Rumah Bayu & Studio ERBEA
+  {
+    const bayuRoadPts: THREE.Vector3[] = [
+      new THREE.Vector3(25.4, 0.02, 2.2),
+      new THREE.Vector3(31.8, 0.02, 2.2),
+      new THREE.Vector3(37.45, 0.025, 2.0),
+      new THREE.Vector3(37.55, 0.03, -6.5),
+      new THREE.Vector3(37.55, 0.03, -18.0),
+      new THREE.Vector3(37.55, 0.03, -29.5),
+      new THREE.Vector3(37.55, 0.03, -39.6),
+      new THREE.Vector3(38.6, 0.028, -40.2),
+    ];
+    const brCurve = new THREE.CatmullRomCurve3(bayuRoadPts);
+    const brSegs = 60;
+    const brHalfW = 0.64;
+    const brVerts: number[] = [];
+    const brUvs: number[] = [];
+    const brIdx: number[] = [];
+    for (let i = 0; i <= brSegs; i++) {
+      const t = i / brSegs;
+      const pt = brCurve.getPoint(t);
+      const tan = brCurve.getTangent(t);
+      const nx = -tan.z;
+      const nz = tan.x;
+      brVerts.push(pt.x - nx * (brHalfW + 0.14), pt.y - 0.02, pt.z - nz * (brHalfW + 0.14));
+      brUvs.push(0.0, t * 22);
+      brVerts.push(pt.x - nx * brHalfW, pt.y, pt.z - nz * brHalfW);
+      brUvs.push(0.18, t * 22);
+      brVerts.push(pt.x + nx * brHalfW, pt.y, pt.z + nz * brHalfW);
+      brUvs.push(0.82, t * 22);
+      brVerts.push(pt.x + nx * (brHalfW + 0.14), pt.y - 0.02, pt.z + nz * (brHalfW + 0.14));
+      brUvs.push(1.0, t * 22);
+    }
+    for (let i = 0; i < brSegs; i++) {
+      const row = i * 4;
+      for (let c = 0; c < 3; c++) {
+        const a = row + c;
+        const b = a + 1;
+        const d = row + 4 + c;
+        const e = d + 1;
+        brIdx.push(a, b, d, b, e, d);
+      }
+    }
+    const brGeo = trackGeo(new THREE.BufferGeometry());
+    brGeo.setAttribute('position', new THREE.Float32BufferAttribute(brVerts, 3));
+    brGeo.setAttribute('uv', new THREE.Float32BufferAttribute(brUvs, 2));
+    brGeo.setIndex(brIdx);
+    brGeo.computeVertexNormals();
+    const brMesh = new THREE.Mesh(brGeo, m.cobblePath);
+    brMesh.receiveShadow = true;
+    root.add(brMesh);
+    // Walkable curb strip keeping corridor solid and slightly dry above canal rim
+    registerSolidSurfaces([
+      { minX: 36.9, maxX: 38.2, minZ: -40.2, maxZ: 2.8, topY: 0.03 },
+      { minX: 25.0, maxX: 38.2, minZ: 1.5, maxZ: 2.9, topY: 0.02 },
+    ]);
+  }
+
   registerClimbableTargets([
     {
       id: 'roof_rumah_besar',
@@ -1894,6 +1963,10 @@ export function buildUnifiedLokasiStudio(
     if (x >= -4.5 && x <= 46.8 && z >= 48.0 && z <= 85.2 && getRiverSignedDist(x, z) > 1.8) {
       return 0.06;
     }
+    // Rumah Bayu (treehouse), giant tree, Studio ERBEA & shared yard north of Kebun Melon
+    if (x >= 36.2 && x <= 62.5 && z >= -56.5 && z <= -38.8 && getRiverSignedDist(x, z) > 1.4) {
+      return -0.01;
+    }
     return sampleGroundMeshY(x, z);
   };
   setStudioTerrainSampler(getTerrainOrHillY);
@@ -1932,6 +2005,7 @@ export function buildUnifiedLokasiStudio(
       // Keep playable village plateau, entire sawah, kebun, kandang, main pematang, Jalan Keluar Desa & Pangkalan clear
       if (x > -61 && x < 36 && z > -60 && z < 26) continue;
       if (x > 35 && x < 67 && z > -41 && z < 30) continue;
+      if (x > 36 && x < 63 && z > -57 && z < -38) continue;
       if (x > 4 && x < 38 && z > -10 && z < 30) continue;
       if (Math.abs(x) < 3.6 && z > -42 && z < 20) continue;
       if (Math.abs(x - 21.2) < 4.2 && z >= 20 && z <= 68) continue;
@@ -2227,6 +2301,7 @@ export function buildUnifiedLokasiStudio(
   const centerGrill = new THREE.Vector3(12.0, 1.2, 5.05);
   const centerSaung = new THREE.Vector3(-8.4, 2.2, -1.2);
   const centerRumah = new THREE.Vector3(17.8, 3.0, -2.5);
+  const centerBayuStudio = new THREE.Vector3(50.2, 3.2, -45.5);
   const centerPangkalan = new THREE.Vector3(21.2, 2.5, 65.5);
   const centerWaterfall = new THREE.Vector3(12.0, 8.0, -82.0);
   const centerFireflies = new THREE.Vector3(0.0, 2.0, -8.0);
@@ -2238,6 +2313,7 @@ export function buildUnifiedLokasiStudio(
   let grillActive = true;
   let saungActive = true;
   let rumahActive = true;
+  let bayuStudioActive = true;
   let pangkalanActive = true;
   let wfActive = true;
   let firefliesActive = true;
@@ -2280,6 +2356,9 @@ export function buildUnifiedLokasiStudio(
       rumahActive = isZoneVisible(centerRumah, 16.0, 185.0, 18.0);
       rumahBesar.group.visible = rumahActive;
 
+      bayuStudioActive = isZoneVisible(centerBayuStudio, 18.0, 195.0, 18.0);
+      bayuStudio.group.visible = bayuStudioActive;
+
       pangkalanActive = isZoneVisible(centerPangkalan, 34.0, 230.0, 22.0);
       pangkalan.root.visible = pangkalanActive;
 
@@ -2295,6 +2374,7 @@ export function buildUnifiedLokasiStudio(
     },
     setRoofOpen: (open) => {
       rumahBesar.setRoofOpen(open);
+      bayuStudio.setRoofOpen(open);
     },
     setDoorOpen: (doorId, open) => {
       rumahBesar.setDoorOpen(doorId, open);
@@ -2335,6 +2415,7 @@ export function buildUnifiedLokasiStudio(
       // Delicate night/dusk fireflies without glare
       fireflyMat.opacity = wSiang * 0.0 + wSore * 0.28 + wMalam * 0.72;
       rumahBesar.setAtmosphere(wSiang, wSore, wMalam);
+      bayuStudio.setAtmosphere(wSiang, wSore, wMalam);
       pangkalan.setAtmosphere(wSiang, wSore, wMalam);
     },
     animate: (dt, elapsed) => {
@@ -2359,6 +2440,9 @@ export function buildUnifiedLokasiStudio(
       }
       if (rumahActive) {
         rumahBesar.animate(dt, elapsed);
+      }
+      if (bayuStudioActive) {
+        bayuStudio.animate(dt, elapsed);
       }
       if (pangkalanActive) {
         pangkalan.animate(dt, elapsed);
@@ -2419,6 +2503,7 @@ export function buildUnifiedLokasiStudio(
     },
     dispose: () => {
       setStudioTerrainSampler(null);
+      setElevatedStructureSampler(null);
       clearDynamicStudioColliders();
       diverseFauna.dispose?.();
       fishSystem.dispose();
