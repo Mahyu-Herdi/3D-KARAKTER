@@ -49,8 +49,8 @@ function isClearForFlora(x: number, z: number, allowYardEdge = false): boolean {
   // Keep Rumah Bayu (treehouse), giant tree, Studio ERBEA compound, parking plaza & connecting road clear
   if (x > 36.2 && x < 74.0 && z > -78.0 && z < -38.5) return false;
   if (x > 36.4 && x < 38.8 && z > -48.5 && z < 4.0) return false;
-  // Keep Rumah Cek Dan, Dek Dun & Budi compound, front parking pad & south connecting path clear
-  if (x > -77.5 && x < -54.5 && z > -1.0 && z < 23.0) return false;
+  // Keep Rumah Om Yek, Cek Dan, Dek Dun & Budi compound, front parking pad & south connecting path clear
+  if (x > -77.5 && x < -54.5 && z > -2.5 && z < 23.0) return false;
   if (x > -70.0 && x < 10.0 && z > 23.8 && z < 26.8) return false;
   // Keep meandering river, waterfall plunge pool & gorge cliff unobstructed
   if (isNearRiverOrWaterfall(x, z, 1.35)) return false;

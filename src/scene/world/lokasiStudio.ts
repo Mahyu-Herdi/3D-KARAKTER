@@ -27,7 +27,8 @@ import {
 } from './rumahBayuAndStudio';
 import {
   buildRumahCekDan,
-  isInsideRumahCekDan,
+  isInsideRumahCekDanL1,
+  isInsideRumahCekDanL2,
   sampleCekDanHouseGroundY,
 } from './rumahCekDan';
 import { buildRiverFishSystem } from './riverFish';
@@ -2382,7 +2383,7 @@ export function buildUnifiedLokasiStudio(
   const centerSaung = new THREE.Vector3(-8.4, 2.2, -1.2);
   const centerRumah = new THREE.Vector3(17.8, 3.0, -2.5);
   const centerBayuStudio = new THREE.Vector3(52.5, 3.2, -55.0);
-  const centerCekDan = new THREE.Vector3(-66.0, 2.2, 10.5);
+  const centerCekDan = new THREE.Vector3(-66.0, 3.2, 10.5);
   const centerPangkalan = new THREE.Vector3(21.2, 2.5, 65.5);
   const centerWaterfall = new THREE.Vector3(12.0, 8.0, -82.0);
   const centerFireflies = new THREE.Vector3(0.0, 2.0, -8.0);
@@ -2441,7 +2442,7 @@ export function buildUnifiedLokasiStudio(
       bayuStudioActive = isZoneVisible(centerBayuStudio, 28.0, 225.0, 22.0);
       bayuStudio.group.visible = bayuStudioActive;
 
-      cekDanActive = isZoneVisible(centerCekDan, 20.0, 225.0, 20.0);
+      cekDanActive = isZoneVisible(centerCekDan, 22.0, 225.0, 22.0);
       cekDanHouse.group.visible = cekDanActive;
 
       pangkalanActive = isZoneVisible(centerPangkalan, 34.0, 230.0, 22.0);
@@ -2467,14 +2468,15 @@ export function buildUnifiedLokasiStudio(
       const inBayuL1 = isInsideRumahBayuL1(x, z) && y < 2.2;
       const inBayuL2 = isInsideRumahBayuL2(x, z) && y >= 2.2 && y < 5.2;
       const inStudio = isInsideStudioErbea(x, z) && y < 3.2;
-      const inCekDan = isInsideRumahCekDan(x, z) && y < 3.6;
+      const inCekDanL1 = isInsideRumahCekDanL1(x, z) && y < 2.4;
+      const inCekDanL2 = isInsideRumahCekDanL2(x, z) && y >= 2.4 && y < 6.4;
 
       rumahBesar.setRoofOpen(inMain);
       bayuStudio.setBayuCutaway(inBayuL1 ? 'l1_open' : inBayuL2 ? 'l2_roof' : 'none');
       bayuStudio.setStudioRoofOpen(inStudio);
-      cekDanHouse.setRoofOpen(inCekDan);
+      cekDanHouse.setCutaway(inCekDanL1 ? 'l1_open' : inCekDanL2 ? 'l2_roof' : 'none');
 
-      return inMain || inBayuL1 || inBayuL2 || inStudio || inCekDan;
+      return inMain || inBayuL1 || inBayuL2 || inStudio || inCekDanL1 || inCekDanL2;
     },
     setDoorOpen: (doorId, open) => {
       rumahBesar.setDoorOpen(doorId, open);

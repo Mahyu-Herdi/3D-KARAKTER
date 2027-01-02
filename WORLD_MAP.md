@@ -35,7 +35,7 @@ Gunakan `window.__studioCapture.getGroundY(x, z, curY)` (atau `getStudioGroundY(
 | **Percabangan Utara / Bendungan** | `(12, -65.5)` -> `(-3.2, -62.0)` -> `(-54.0, -62.5)` | `NORTH_FORK_ANCHORS` |
 | **Rumah Bayu, Zezen & Risma (2 Lantai)** | `(46.5, -64.5)` | L1: ruang tamu (foto bertiga), dapur, WC, kamar Zezen; L2: kamar Risma + balkon; terhubung jalan timur ke desa |
 | **Studio ERBEA (Milik Bayu)** | `(57.5, -61.5)` | Sebelah pohon besar `(52.3, -62.5)`; PC, kamera tripod, sofa, TV, kasur, dapur, WC, kulkas, mesin cuci, jemuran |
-| **Rumah Cek Dan, Dek Dun & Budi** | `(-66.0, 7.5)` | Ujung barat sawah hijau; 3 kamar, ruang tamu (TV, sound, PS), meja makan, dapur, kulkas, WC, mesin cuci, jemuran; parkir depan: Sepeda, NMax, Vario 160cc, Fazzio Pink; terhubung jalan selatan (`z ≈ 25.2`) |
+| **Rumah Om Yek, Cek Dan, Dek Dun & Budi (2 Lantai — Keluarga Adik Bayu)** | `(-66.0, 7.5)` | Ujung barat sawah hijau; L1: 3 kamar (Cek Dan, Dek Dun, Budi), ruang tamu (TV, sound, PS, foto berempat), meja makan, dapur, kulkas, WC, mesin cuci, jemuran; L2: Kamar Om Yek + balkon keliling + tangga luar barat; parkir depan: Sepeda, NMax, Vario 160cc, Fazzio Pink; terhubung jalan selatan (`z ≈ 25.2`) |
 | **Pangkalan ERBEA (Lahan Datar Selatan)** | Pusat `(21.2, 65.5)`, `x: -3.8..46.2`, `z: 48.5..84.5` | Tanah lapang datar (`y = 0.06`) di selatan Jembatan Sungai Desa |
 | **Landasan Beton & Marka Parkir** | `x: 2.2..40.2`, `z: 50.5..79.5`, `ERBEA PAD-01` di `(13.2, 59.5)` | Lantai beton (`y = 0.115`), rambu landasan & lampu tepi |
 | **Hanggar Pesawat Besar & Pintu Otomatis** | Pusat `(29.2, 70.0)`, gerbang hadap Utara di `z = 62.54` | Lebar dalam `14.2m × 14.4m`, lantai `y = 0.13`, pintu buka `10.6m × 4.6m` via `setHangarDoorOpen(true)` |
@@ -57,7 +57,7 @@ Di Studio Desa gunakan **`EXPLORE_HUMAN_SCALE = 0.52`** (`EXPLORE_SCOOPY_SCALE =
 
 | Karakter (`ExploreActorId`) | `baseHipY` (Rig Lokal) | Estimasi Tinggi Dunia (`×0.52`) | Catatan Peran |
 | --- | --- | --- | --- |
-| **Om Yek** (`omyek`) | `1.88` | Tinggi & lebar (dewasa) | Paman Zezen, overshirt + tote bag |
+| **Om Yek** (`omyek`) | `1.88` | Tinggi & lebar (dewasa) | Adik Bayu & paman Zezen, tinggal di L2 bersama Cek Dan, Dek Dun & Budi |
 | **Bayu** (`bayu`) | `1.76` | Dewasa muda proporsional | Kaos ERBEA gelap + celana chino |
 | **Cek Dan** (`cekdan`) | `1.76` | Dewasa muda sporty | Jersey merah + cargo hitam + fade hair |
 | **Budi** (`budi`) | `1.72` | Dewasa ramah | Kopiah, baju koko, sarung songket Aceh |

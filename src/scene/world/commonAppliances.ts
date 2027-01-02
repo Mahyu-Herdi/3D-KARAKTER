@@ -1299,6 +1299,110 @@ export function createBayuFamilyPortraitTexture(trackTex: TrackTex): THREE.Canva
   return tex;
 }
 
+/** Framed portrait of Om Yek, Cek Dan, Dek Dun & Budi (Keluarga Adik Bayu) */
+export function createOmYekFamilyPortraitTexture(trackTex: TrackTex): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(768, 540);
+  paintPortraitBackdrop(ctx);
+
+  // 1. OM YEK (Far Left — warm olive/khaki overshirt, beard hint)
+  ctx.fillStyle = '#4c5f4e';
+  ctx.beginPath();
+  ctx.ellipse(148, 434, 88, 122, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(236, 540);
+  ctx.lineTo(60, 540);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#e8dfd0';
+  ctx.fillRect(130, 340, 36, 200);
+  ctx.fillStyle = '#d39770';
+  ctx.fillRect(128, 250, 40, 54);
+  ctx.fillStyle = '#dfaa83';
+  ctx.beginPath();
+  ctx.ellipse(148, 210, 54, 62, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#201a17';
+  ctx.beginPath();
+  ctx.ellipse(148, 162, 56, 30, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+  drawStylizedFace(ctx, 148, 212, 0.88, false);
+
+  // 2. CEK DAN (Mid-Left — sporty crimson jersey, fade hair)
+  ctx.fillStyle = '#b93832';
+  ctx.beginPath();
+  ctx.ellipse(310, 438, 84, 118, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(394, 540);
+  ctx.lineTo(226, 540);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#22262e';
+  ctx.fillRect(292, 346, 36, 24);
+  ctx.fillStyle = '#d89d76';
+  ctx.fillRect(290, 260, 40, 50);
+  ctx.fillStyle = '#e4ae88';
+  ctx.beginPath();
+  ctx.ellipse(310, 220, 52, 58, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1b1716';
+  ctx.beginPath();
+  ctx.ellipse(310, 174, 50, 26, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+  drawStylizedFace(ctx, 310, 222, 0.84, false);
+
+  // 3. BUDI (Far Right — white koko shirt + dark kopiah)
+  ctx.fillStyle = '#f2ede3';
+  ctx.beginPath();
+  ctx.ellipse(618, 438, 84, 118, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(702, 540);
+  ctx.lineTo(534, 540);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#334d68';
+  ctx.fillRect(606, 350, 24, 190);
+  ctx.fillStyle = '#d99e78';
+  ctx.fillRect(598, 260, 40, 50);
+  ctx.fillStyle = '#e6b18b';
+  ctx.beginPath();
+  ctx.ellipse(618, 220, 52, 58, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Black kopiah cap
+  ctx.fillStyle = '#1d1f24';
+  ctx.fillRect(574, 148, 88, 36);
+  drawStylizedFace(ctx, 618, 224, 0.84, false);
+
+  // 4. DEK DUN (Center-Right foreground — green striped tee)
+  ctx.fillStyle = '#3b8c58';
+  ctx.beginPath();
+  ctx.ellipse(466, 470, 74, 86, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(540, 540);
+  ctx.lineTo(392, 540);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f3efe6';
+  ctx.fillRect(410, 428, 112, 11);
+  ctx.fillRect(402, 462, 128, 11);
+  ctx.fillStyle = '#eab993';
+  ctx.beginPath();
+  ctx.ellipse(466, 314, 48, 52, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#201a17';
+  ctx.beginPath();
+  ctx.ellipse(466, 274, 48, 22, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+  drawStylizedFace(ctx, 466, 316, 0.8, false);
+
+  ctx.fillStyle = 'rgba(34, 24, 18, 0.58)';
+  ctx.fillRect(140, 486, 488, 36);
+  ctx.fillStyle = '#fff3d6';
+  ctx.font = '600 17px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('OM YEK  ·  CEK DAN  ·  DEK DUN  ·  BUDI', 384, 504);
+
+  const tex = trackTex(new THREE.CanvasTexture(c));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /** Architectural cedar/charcoal wooden house nameplate sign (wall-mounted or freestanding on posts) */
 export function buildHouseNameplate(
   title: string,
@@ -1324,15 +1428,16 @@ export function buildHouseNameplate(
   ctx.strokeRect(26, 26, 716, 168);
 
   ctx.fillStyle = darkBg ? '#f4e7cf' : '#261e18';
-  ctx.font = '700 44px system-ui, -apple-system, sans-serif';
+  const titleFontSize = title.length > 30 ? 31 : title.length > 24 ? 36 : 44;
+  ctx.font = `700 ${titleFontSize}px system-ui, -apple-system, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(title, 384, subtitle ? 92 : 112);
+  ctx.fillText(title, 384, subtitle ? 92 : 112, 690);
 
   if (subtitle) {
     ctx.fillStyle = darkBg ? '#d6b07a' : '#6c4f37';
     ctx.font = '600 28px system-ui, -apple-system, sans-serif';
-    ctx.fillText(subtitle, 384, 148);
+    ctx.fillText(subtitle, 384, 148, 690);
   }
 
   const tex = trackTex(new THREE.CanvasTexture(c));
