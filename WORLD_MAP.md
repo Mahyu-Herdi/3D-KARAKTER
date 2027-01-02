@@ -12,7 +12,7 @@ Gunakan `window.__studioCapture.getGroundY(x, z, curY)` (atau `getStudioGroundY(
 
 | Landmark / Area | Koordinat `(x, z)` | Catatan / Batas Aman |
 | --- | --- | --- |
-| **Pusat Rumah Desa Besar (`HX, HZ`)** | `(17.8, -2.5)` | Lebar X: `10.65 .. 24.95`, Z: `-7.95 .. 2.95` |
+| **Rumah Utama Desa — Nek Din & Wa Limah (`HX, HZ`)** | `(17.8, -2.5)` | Lebar X: `10.65 .. 24.95`, Z: `-7.95 .. 2.95` (foto ruang tamu Nek Din & Wa Limah + papan nama teras) |
 | **Pintu Utama Rumah Besar** | `(21.3, 2.8)` | Buka pintu via `setDoorOpen('front', true)` atau `setHouseRoofOpen(true)` untuk top-down |
 | **Pintu Kamar Tidur** | `(18.5, -3.0)` | Buka via `setDoorOpen('bedroom', true)` |
 | **Pintu Toilet** | `(11.8, -3.0)` | Buka via `setDoorOpen('toilet', true)` |
@@ -31,8 +31,11 @@ Gunakan `window.__studioCapture.getGroundY(x, z, curY)` (atau `getStudioGroundY(
 | **Kebun Melon** | Sekitar papan `(38.5, -29.2)` | Hamparan jerami & melon |
 | **Kebun Ubi** | Sekitar papan `(53.5, -19.2)` | Sulur rendah & umbi |
 | **Kebun Labu** | Sekitar papan `(53.5, -29.2)` | Labu oranye & hijau |
-| **Sungai Utama & Air Terjun** | Utara `(12, -65.5)` -> Timur `(75.8, 7.5)` -> Selatan `(21.2, 40.5)` -> Barat `(-66.8, 5.5)` | Cek jarak air via `getRiverSignedDist(x, z)` (`< 0` = air) |
+| **Sungai Utama & Air Terjun** | Utara `(12, -65.5)` -> Timur `(75.8, 7.5)` -> Selatan `(21.2, 40.5)` -> Barat `(-85.0, 7.0)` | Cek jarak air via `getRiverSignedDist(x, z)` (`< 0` = air) |
 | **Percabangan Utara / Bendungan** | `(12, -65.5)` -> `(-3.2, -62.0)` -> `(-54.0, -62.5)` | `NORTH_FORK_ANCHORS` |
+| **Rumah Bayu, Zezen & Risma (2 Lantai)** | `(46.5, -64.5)` | L1: ruang tamu (foto bertiga), dapur, WC, kamar Zezen; L2: kamar Risma + balkon; terhubung jalan timur ke desa |
+| **Studio ERBEA (Milik Bayu)** | `(57.5, -61.5)` | Sebelah pohon besar `(52.3, -62.5)`; PC, kamera tripod, sofa, TV, kasur, dapur, WC, kulkas, mesin cuci, jemuran |
+| **Rumah Cek Dan, Dek Dun & Budi** | `(-66.0, 7.5)` | Ujung barat sawah hijau; 3 kamar, ruang tamu (TV, sound, PS), meja makan, dapur, kulkas, WC, mesin cuci, jemuran; parkir depan: Sepeda, NMax, Vario 160cc, Fazzio Pink; terhubung jalan selatan (`z ≈ 25.2`) |
 | **Pangkalan ERBEA (Lahan Datar Selatan)** | Pusat `(21.2, 65.5)`, `x: -3.8..46.2`, `z: 48.5..84.5` | Tanah lapang datar (`y = 0.06`) di selatan Jembatan Sungai Desa |
 | **Landasan Beton & Marka Parkir** | `x: 2.2..40.2`, `z: 50.5..79.5`, `ERBEA PAD-01` di `(13.2, 59.5)` | Lantai beton (`y = 0.115`), rambu landasan & lampu tepi |
 | **Hanggar Pesawat Besar & Pintu Otomatis** | Pusat `(29.2, 70.0)`, gerbang hadap Utara di `z = 62.54` | Lebar dalam `14.2m × 14.4m`, lantai `y = 0.13`, pintu buka `10.6m × 4.6m` via `setHangarDoorOpen(true)` |
@@ -40,7 +43,7 @@ Gunakan `window.__studioCapture.getGroundY(x, z, curY)` (atau `getStudioGroundY(
 | **Ruang Perbaikan Pesawat** | `(36.0, 56.8)` | Kanopi servis, crane hoist, meja kerja & layar diagnostik |
 | **Papan Nama `PANGKALAN ERBEA`** | `(14.2, 49.4)` | Monumen pintu masuk menghadap jalan jembatan (`rotY = 0.28`) |
 
-### Area Interior Rumah Besar (Koordinat Dunia)
+### Area Interior Rumah Utama Desa — Nek Din & Wa Limah (Koordinat Dunia)
 - **Ruang Tamu (Sofa / TV / Meja):** `x ≈ 12.3 .. 17.6`, `z ≈ -2.0 .. 1.5`
 - **Ruang Makan (Meja Makan):** `x ≈ 21.0 .. 23.0`, `z ≈ -5.9 .. -4.9` (bukaan lengkung lebar di `z ≈ -3.0`)
 - **Kamar Tidur (Kasur / Lemari):** `x ≈ 14.8 .. 19.1`, `z ≈ -7.2 .. -5.0`

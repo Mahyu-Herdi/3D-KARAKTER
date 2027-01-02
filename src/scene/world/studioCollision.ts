@@ -144,9 +144,9 @@ export const MAIN_RIVER_ANCHORS: ReadonlyArray<[number, number, number]> = [
   [-7.5, 31.4, 2.15],   // South of sawah hijau
   [-27.5, 35.5, 2.55],  // Wide SW meander
   [-48.5, 30.2, 2.35],  // SW bend
-  [-63.0, 22.4, 2.2],   // Turning north past far-west sawah
-  [-66.8, 5.5, 2.4],    // West meander
-  [-62.4, -14.0, 2.1],  // Inward west bend & Telaga drain confluence
+  [-81.5, 25.0, 2.3],   // Wide west bend behind Rumah Cek Dan parking plaza
+  [-85.0, 7.0, 2.4],    // West meander clear of Rumah Cek Dan, Dek Dun & Budi
+  [-80.0, -14.0, 2.2],  // Inward west bend & Telaga drain confluence
   [-67.2, -33.0, 2.45], // Outer west bend
   [-62.5, -51.5, 2.25], // Approaching NW confluence
   [-54.0, -62.5, 2.55], // NW confluence with north fork

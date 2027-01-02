@@ -8,6 +8,7 @@ export interface LokasiRig {
   root: THREE.Group;
   update: (dt: number, elapsed: number) => void;
   setRoofOpen: (open: boolean) => void;
+  setHouseAutoRoof?: (x: number, y: number, z: number) => boolean;
   setDoorOpen: (doorId: DoorId, open: boolean) => void;
   setPangkalanStage?: (stage: 0 | 1 | 2 | 3) => void;
   setHangarDoorOpen?: (open: boolean) => void;
@@ -63,6 +64,9 @@ export function buildLokasiGroup(
     },
     setRoofOpen: (open: boolean) => {
       built.setRoofOpen?.(open);
+    },
+    setHouseAutoRoof: (x: number, y: number, z: number) => {
+      return built.setHouseAutoRoof?.(x, y, z) ?? false;
     },
     setDoorOpen: (doorId: DoorId, open: boolean) => {
       built.setDoorOpen?.(doorId, open);

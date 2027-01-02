@@ -1038,3 +1038,421 @@ export function buildRoundDeckChair(
   addM(g, trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), mm.linenOat, 0, 0.68, -0.12).scale.set(1.2, 0.85, 0.45);
   return g;
 }
+
+// =============================================================================
+// SHARED FAMILY PORTRAITS, HOUSE NAMEPLATES & ENTERTAINMENT / DINING PROPS
+// =============================================================================
+
+function drawStylizedFace(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  isFemale = false,
+  withGlasses = false,
+) {
+  ctx.fillStyle = 'rgba(220, 118, 96, 0.25)';
+  ctx.beginPath();
+  ctx.ellipse(cx - 28 * scale, cy + 12 * scale, 12 * scale, 7 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + 28 * scale, cy + 12 * scale, 12 * scale, 7 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  [-19, 19].forEach((ox) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(cx + ox * scale, cy - 2 * scale, 9.5 * scale, 10.5 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#231915';
+    ctx.beginPath();
+    ctx.ellipse(cx + ox * scale, cy - 1 * scale, 5.8 * scale, 7.2 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx + (ox - 2.2) * scale, cy - 4 * scale, 2.3 * scale, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = withGlasses ? '#5e554f' : '#2b1b14';
+    ctx.lineWidth = (isFemale ? 3.0 : 3.6) * scale;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx + (ox - 10) * scale, cy - 17 * scale);
+    ctx.quadraticCurveTo(cx + ox * scale, cy - 21 * scale, cx + (ox + 10) * scale, cy - 17 * scale);
+    ctx.stroke();
+  });
+
+  if (withGlasses) {
+    ctx.strokeStyle = '#332924';
+    ctx.lineWidth = 3.2 * scale;
+    ctx.strokeRect(cx - 33 * scale, cy - 13 * scale, 27 * scale, 20 * scale);
+    ctx.strokeRect(cx + 6 * scale, cy - 13 * scale, 27 * scale, 20 * scale);
+    ctx.beginPath();
+    ctx.moveTo(cx - 6 * scale, cy - 4 * scale);
+    ctx.lineTo(cx + 6 * scale, cy - 4 * scale);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#b45c4c';
+  ctx.lineWidth = 3.4 * scale;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - 16 * scale, cy + 20 * scale);
+  ctx.quadraticCurveTo(cx, cy + 31 * scale, cx + 16 * scale, cy + 20 * scale);
+  ctx.stroke();
+}
+
+function paintPortraitBackdrop(ctx: CanvasRenderingContext2D) {
+  const sky = ctx.createLinearGradient(0, 0, 0, 340);
+  sky.addColorStop(0, '#6aa0c8');
+  sky.addColorStop(0.58, '#f0cfa0');
+  sky.addColorStop(1, '#f8e1a6');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 768, 540);
+
+  const sunG = ctx.createRadialGradient(384, 195, 16, 384, 195, 180);
+  sunG.addColorStop(0, 'rgba(255, 248, 210, 0.95)');
+  sunG.addColorStop(0.45, 'rgba(255, 216, 130, 0.45)');
+  sunG.addColorStop(1, 'rgba(255, 195, 100, 0)');
+  ctx.fillStyle = sunG;
+  ctx.fillRect(0, 0, 768, 380);
+
+  ctx.fillStyle = '#5c7c72';
+  ctx.beginPath();
+  ctx.moveTo(0, 290);
+  ctx.quadraticCurveTo(160, 175, 310, 255);
+  ctx.quadraticCurveTo(490, 160, 650, 248);
+  ctx.quadraticCurveTo(720, 215, 768, 252);
+  ctx.lineTo(768, 540);
+  ctx.lineTo(0, 540);
+  ctx.closePath();
+  ctx.fill();
+
+  const fieldG = ctx.createLinearGradient(0, 275, 0, 540);
+  fieldG.addColorStop(0, '#96aa44');
+  fieldG.addColorStop(0.5, '#c9a63c');
+  fieldG.addColorStop(1, '#8c722c');
+  ctx.fillStyle = fieldG;
+  ctx.fillRect(0, 278, 768, 262);
+
+  ctx.strokeStyle = 'rgba(255, 248, 232, 0.85)';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, 754, 526);
+}
+
+/** Framed portrait of Nek Din & Wa Limah for Rumah Utama Desa */
+export function createNekDinWaLimahPortraitTexture(trackTex: TrackTex): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(768, 540);
+  paintPortraitBackdrop(ctx);
+
+  // NEK DIN (Left — cream singlet/koko vest, glasses, checkered sarung shoulder drape)
+  ctx.fillStyle = '#e7dfd0';
+  ctx.beginPath();
+  ctx.ellipse(278, 438, 108, 118, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(386, 540);
+  ctx.lineTo(170, 540);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#3b4a43';
+  ctx.fillRect(245, 360, 66, 180);
+  ctx.fillStyle = '#e7dfd0';
+  ctx.fillRect(262, 360, 32, 180);
+  ctx.fillStyle = '#d89d76';
+  ctx.fillRect(256, 268, 44, 54);
+  ctx.fillStyle = '#e2aa84';
+  ctx.beginPath();
+  ctx.ellipse(278, 224, 62, 68, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Silver short hair & warm smile
+  ctx.fillStyle = '#cbc6be';
+  ctx.beginPath();
+  ctx.ellipse(278, 182, 60, 28, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+  drawStylizedFace(ctx, 278, 226, 0.98, false, true);
+
+  // WA LIMAH (Right — maroon kebaya, sanggul konde, gold brooch)
+  ctx.fillStyle = '#732933';
+  ctx.beginPath();
+  ctx.ellipse(498, 442, 106, 112, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(604, 540);
+  ctx.lineTo(392, 540);
+  ctx.closePath();
+  ctx.fill();
+  // Gold selendang accent
+  ctx.fillStyle = '#c8a35a';
+  ctx.beginPath();
+  ctx.moveTo(468, 344);
+  ctx.lineTo(526, 344);
+  ctx.lineTo(506, 428);
+  ctx.lineTo(486, 428);
+  ctx.closePath();
+  ctx.fill();
+  // Hair bun (sanggul) behind head
+  ctx.fillStyle = '#3b3735';
+  ctx.beginPath();
+  ctx.arc(544, 212, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#dfb08c';
+  ctx.fillRect(478, 276, 40, 48);
+  ctx.fillStyle = '#e6b793';
+  ctx.beginPath();
+  ctx.ellipse(498, 232, 58, 64, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#534f4b';
+  ctx.beginPath();
+  ctx.ellipse(498, 190, 56, 26, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+  drawStylizedFace(ctx, 498, 236, 0.94, true, false);
+
+  ctx.fillStyle = 'rgba(34, 24, 18, 0.58)';
+  ctx.fillRect(190, 486, 388, 36);
+  ctx.fillStyle = '#fff3d6';
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('NEK DIN  ·  WA LIMAH', 384, 504);
+
+  const tex = trackTex(new THREE.CanvasTexture(c));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Framed portrait of Bayu, Zezen & Risma for Rumah Bayu living room */
+export function createBayuFamilyPortraitTexture(trackTex: TrackTex): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(768, 540);
+  paintPortraitBackdrop(ctx);
+
+  // BAYU (Left)
+  ctx.fillStyle = '#d4cab8';
+  ctx.beginPath();
+  ctx.ellipse(230, 430, 108, 128, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(338, 540);
+  ctx.lineTo(122, 540);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#d69972';
+  ctx.fillRect(208, 248, 44, 58);
+  ctx.fillStyle = '#e5b08a';
+  ctx.beginPath();
+  ctx.ellipse(230, 206, 62, 70, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1e1917';
+  ctx.beginPath();
+  ctx.ellipse(230, 152, 64, 34, 0, Math.PI, Math.PI * 2);
+  ctx.closePath();
+  ctx.fill();
+  drawStylizedFace(ctx, 230, 208, 1.0, false);
+
+  // RISMA (Right)
+  ctx.fillStyle = '#b97866';
+  ctx.beginPath();
+  ctx.ellipse(542, 438, 108, 118, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(650, 540);
+  ctx.lineTo(434, 540);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#cfbca6';
+  ctx.beginPath();
+  ctx.ellipse(542, 238, 86, 98, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f0c7a5';
+  ctx.beginPath();
+  ctx.ellipse(542, 236, 58, 64, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawStylizedFace(ctx, 542, 238, 0.94, true);
+
+  // ZEZEN (Center foreground)
+  ctx.fillStyle = '#d99e26';
+  ctx.beginPath();
+  ctx.ellipse(384, 466, 86, 88, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(470, 540);
+  ctx.lineTo(298, 540);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#324d73';
+  ctx.fillRect(322, 444, 124, 96);
+  ctx.fillStyle = '#ecc09a';
+  ctx.beginPath();
+  ctx.ellipse(384, 322, 54, 56, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e3624a';
+  ctx.beginPath();
+  ctx.ellipse(438, 286, 26, 9, 0.14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#284361';
+  ctx.beginPath();
+  ctx.ellipse(384, 280, 56, 36, 0, Math.PI, Math.PI * 2);
+  ctx.closePath();
+  ctx.fill();
+  drawStylizedFace(ctx, 384, 324, 0.9, false);
+
+  ctx.fillStyle = 'rgba(34, 24, 18, 0.56)';
+  ctx.fillRect(198, 488, 372, 34);
+  ctx.fillStyle = '#fff3d6';
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('BAYU  ·  ZEZEN  ·  RISMA', 384, 506);
+
+  const tex = trackTex(new THREE.CanvasTexture(c));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Architectural cedar/charcoal wooden house nameplate sign (wall-mounted or freestanding on posts) */
+export function buildHouseNameplate(
+  title: string,
+  subtitle: string,
+  mm: ModernHomeMaterials,
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  trackTex: TrackTex,
+  opts?: { width?: number; height?: number; freestanding?: boolean; postHeight?: number; darkBg?: boolean },
+): THREE.Group {
+  const width = opts?.width ?? 1.85;
+  const height = opts?.height ?? 0.52;
+  const darkBg = opts?.darkBg ?? true;
+  const [c, ctx] = makeCanvas(768, 220);
+
+  ctx.fillStyle = darkBg ? '#1e2228' : '#efe3cc';
+  ctx.fillRect(0, 0, 768, 220);
+  ctx.strokeStyle = darkBg ? '#c89b63' : '#5e432d';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(14, 14, 740, 192);
+  ctx.strokeStyle = darkBg ? 'rgba(200,155,99,0.45)' : 'rgba(94,67,45,0.35)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(26, 26, 716, 168);
+
+  ctx.fillStyle = darkBg ? '#f4e7cf' : '#261e18';
+  ctx.font = '700 44px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 384, subtitle ? 92 : 112);
+
+  if (subtitle) {
+    ctx.fillStyle = darkBg ? '#d6b07a' : '#6c4f37';
+    ctx.font = '600 28px system-ui, -apple-system, sans-serif';
+    ctx.fillText(subtitle, 384, 148);
+  }
+
+  const tex = trackTex(new THREE.CanvasTexture(c));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const g = new THREE.Group();
+  const boardY = opts?.freestanding ? (opts.postHeight ?? 1.25) : 0;
+
+  if (opts?.freestanding) {
+    const postH = boardY + height * 0.42;
+    ([-width * 0.38, width * 0.38] as const).forEach((px) => {
+      addM(g, trackGeo(new THREE.BoxGeometry(0.085, postH, 0.085)), mm.blackTrim, px, postH * 0.5, 0);
+      addM(g, trackGeo(new THREE.BoxGeometry(0.14, 0.08, 0.14)), mm.cedarDark, px, 0.04, 0);
+    });
+  }
+
+  addM(g, trackGeo(new THREE.BoxGeometry(width + 0.08, height + 0.08, 0.06)), mm.cedarDark, 0, boardY, 0);
+  const faceMat = trackMat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.08 }));
+  addM(g, trackGeo(new THREE.PlaneGeometry(width, height)), faceMat, 0, boardY, 0.033);
+  if (opts?.freestanding) {
+    addM(g, trackGeo(new THREE.PlaneGeometry(width, height)), faceMat, 0, boardY, -0.033, 0, Math.PI, 0);
+  }
+  return g;
+}
+
+/** PlayStation 5 style vertical console + dual wireless controllers, rooted at y = 0 */
+export function buildPlayStationSetup(
+  mm: ModernHomeMaterials,
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+): THREE.Group {
+  const g = new THREE.Group();
+  const matPsWhite = trackMat(new THREE.MeshStandardMaterial({ color: 0xf1f3f7, roughness: 0.35, metalness: 0.08 }));
+  const matPsGlow = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x2563eb, emissiveIntensity: 1.35, roughness: 0.25 }),
+  );
+  // Vertical stand & sleek black core
+  addM(g, trackGeo(new THREE.CylinderGeometry(0.075, 0.082, 0.02, 16)), mm.blackTrim, 0, 0.01, 0);
+  addM(g, trackGeo(new THREE.BoxGeometry(0.068, 0.36, 0.22)), mm.blackTrim, 0, 0.19, 0);
+  // Dual white sculpted side shells
+  addM(g, trackGeo(new THREE.BoxGeometry(0.018, 0.38, 0.245)), matPsWhite, -0.042, 0.2, 0.005, 0, 0, 0.04);
+  addM(g, trackGeo(new THREE.BoxGeometry(0.018, 0.38, 0.245)), matPsWhite, 0.042, 0.2, 0.005, 0, 0, -0.04);
+  // Signature subtle blue power accent strips
+  addM(g, trackGeo(new THREE.BoxGeometry(0.008, 0.2, 0.012)), matPsGlow, -0.032, 0.24, 0.112);
+  addM(g, trackGeo(new THREE.BoxGeometry(0.008, 0.2, 0.012)), matPsGlow, 0.032, 0.24, 0.112);
+
+  // Dual wireless controllers resting beside console
+  ([0.16, 0.31] as const).forEach((cx, idx) => {
+    const pad = new THREE.Group();
+    pad.position.set(cx, 0.024, 0.05 + idx * 0.03);
+    pad.rotation.y = idx === 0 ? -0.25 : 0.32;
+    addM(pad, trackGeo(new THREE.BoxGeometry(0.115, 0.028, 0.065)), matPsWhite, 0, 0, 0);
+    addM(pad, trackGeo(new THREE.BoxGeometry(0.036, 0.028, 0.052)), mm.blackTrim, 0, 0.004, 0.006);
+    addM(pad, trackGeo(new THREE.BoxGeometry(0.028, 0.026, 0.068)), matPsWhite, -0.052, -0.002, 0.028, 0, 0.22, 0);
+    addM(pad, trackGeo(new THREE.BoxGeometry(0.028, 0.026, 0.068)), matPsWhite, 0.052, -0.002, 0.028, 0, -0.22, 0);
+    g.add(pad);
+  });
+  return g;
+}
+
+/** Matte-black floorstanding sound tower speaker, rooted at y = 0, facing +Z */
+export function buildSoundTower(
+  mm: ModernHomeMaterials,
+  trackGeo: TrackGeo,
+  trackMat: TrackMat,
+  height = 1.02,
+): THREE.Group {
+  const g = new THREE.Group();
+  const matRing = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.42, metalness: 0.65 }));
+  addM(g, trackGeo(new THREE.BoxGeometry(0.32, 0.035, 0.3)), mm.blackTrim, 0, 0.0175, 0);
+  addM(g, trackGeo(new THREE.BoxGeometry(0.25, height, 0.24)), mm.fridgeCharcoal, 0, 0.035 + height * 0.5, 0, 0, 0, 0, true, true);
+  // 3 stacked driver cones (tweeter + mid + woofer)
+  [
+    { y: height * 0.82, r: 0.042 },
+    { y: height * 0.56, r: 0.072 },
+    { y: height * 0.27, r: 0.085 },
+  ].forEach(({ y, r }) => {
+    addM(g, trackGeo(new THREE.TorusGeometry(r, 0.011, 8, 18)), matRing, 0, 0.035 + y, 0.124);
+    addM(g, trackGeo(new THREE.CylinderGeometry(r * 0.88, r * 0.5, 0.026, 16)), mm.blackTrim, 0, 0.035 + y, 0.116, Math.PI / 2, 0, 0);
+  });
+  return g;
+}
+
+/** Modern cedar dining table + chairs (4 or 6 seats), rooted at y = 0 */
+export function buildDiningSet(
+  mm: ModernHomeMaterials,
+  trackGeo: TrackGeo,
+  length = 1.85,
+  depth = 0.92,
+  seatsPerSide = 2,
+): THREE.Group {
+  const g = new THREE.Group();
+  const topY = 0.75;
+  addM(g, createBevelShape(roundedRectShape(length, depth, 0.06), 0.055, 0.015, trackGeo), mm.cedarPlank, 0, topY, 0, Math.PI / 2, 0, 0, true, true);
+  const lx = length * 0.5 - 0.14;
+  const lz = depth * 0.5 - 0.12;
+  ([[-lx, -lz], [lx, -lz], [-lx, lz], [lx, lz]] as const).forEach(([x, z]) => {
+    addM(g, trackGeo(new THREE.BoxGeometry(0.055, topY, 0.055)), mm.blackTrim, x, topY * 0.5, z);
+  });
+  // Subtle ceramic centerpiece bowl
+  addM(g, trackGeo(new THREE.CylinderGeometry(0.14, 0.09, 0.06, 14)), mm.porcelain, 0, topY + 0.055, 0);
+
+  const buildChair = (x: number, z: number, ry: number) => {
+    const ch = new THREE.Group();
+    ch.position.set(x, 0, z);
+    ch.rotation.y = ry;
+    addM(ch, createBevelShape(roundedRectShape(0.42, 0.42, 0.04), 0.045, 0.01, trackGeo), mm.cedarDark, 0, 0.45, 0, Math.PI / 2, 0, 0);
+    addM(ch, createBevelShape(roundedRectShape(0.42, 0.38, 0.04), 0.04, 0.01, trackGeo), mm.cedarPlank, 0, 0.74, -0.19);
+    ([[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]] as const).forEach(([cx, cz]) => {
+      addM(ch, trackGeo(new THREE.CylinderGeometry(0.02, 0.016, 0.44, 8)), mm.blackTrim, cx, 0.22, cz);
+    });
+    g.add(ch);
+  };
+
+  for (let i = 0; i < seatsPerSide; i++) {
+    const ox = seatsPerSide === 1 ? 0 : -((seatsPerSide - 1) * 0.58) / 2 + i * 0.58;
+    buildChair(ox, depth * 0.5 + 0.28, Math.PI);
+    buildChair(ox, -depth * 0.5 - 0.28, 0);
+  }
+  return g;
+}
+

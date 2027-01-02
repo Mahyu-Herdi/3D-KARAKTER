@@ -20,8 +20,16 @@ import { buildKebunTanaman } from './kebunTanaman';
 import { buildRumahBesar } from './rumahBesar';
 import {
   buildRumahBayuAndStudio,
+  isInsideRumahBayuL1,
+  isInsideRumahBayuL2,
+  isInsideStudioErbea,
   sampleBayuAndStudioGroundY,
 } from './rumahBayuAndStudio';
+import {
+  buildRumahCekDan,
+  isInsideRumahCekDan,
+  sampleCekDanHouseGroundY,
+} from './rumahCekDan';
 import { buildRiverFishSystem } from './riverFish';
 import { buildIkanJagungBakar } from '../props/tani/taniPropsPart2';
 import { buildPangkalanGroup, type PangkalanStage } from '../props/pangkalan/pangkalanGroup';
@@ -30,6 +38,7 @@ import {
   NORTH_FORK_ANCHORS,
   clearDynamicStudioColliders,
   getRiverSignedDist,
+  isInsideRumahBesar,
   isNearRiverOrWaterfall,
   registerBoxColliders,
   registerBundBar,
@@ -93,7 +102,8 @@ export function buildUnifiedLokasiStudio(
     const dRoad = rectDist(x, z, 15.8, 26.6, 25.0, 52.0);
     const dPangkalan = rectDist(x, z, -5.5, 47.5, 47.5, 86.0);
     const dBayuCompound = rectDist(x, z, 36.2, 73.0, -76.5, -39.0);
-    const dBasin = Math.min(dSawah, dYard, dKebun, dRoad, dPangkalan, dBayuCompound);
+    const dCekDanCompound = rectDist(x, z, -79.0, -54.5, -4.0, 27.5);
+    const dBasin = Math.min(dSawah, dYard, dKebun, dRoad, dPangkalan, dBayuCompound, dCekDanCompound);
 
     let baseY = -0.22;
     if (dBasin > 0.0) {
@@ -599,8 +609,8 @@ export function buildUnifiedLokasiStudio(
     [
       new THREE.Vector3(-31.8, 0, -8.2),
       new THREE.Vector3(-44.0, 0, -9.0),
-      new THREE.Vector3(-56.5, 0, -9.5),
-      new THREE.Vector3(-63.4, 0, -11.5), // Drains directly back into West River meander!
+      new THREE.Vector3(-60.5, 0, -10.5),
+      new THREE.Vector3(-79.6, 0, -13.8), // Drains directly back into widened West River meander!
     ],
     0.74,
     26,
@@ -1301,7 +1311,16 @@ export function buildUnifiedLokasiStudio(
   // Modern 2-story Rumah Bayu (treehouse), giant integrated tree & Studio ERBEA north of Kebun Melon
   const bayuStudio = buildRumahBayuAndStudio(m, maxAniso, trackGeo, trackMat, trackTex);
   root.add(bayuStudio.group);
-  setElevatedStructureSampler(sampleBayuAndStudioGroundY);
+
+  // Rumah Cek Dan, Dek Dun & Budi west of unripe green rice fields + parked bicycle, NMax, Vario 160 & Fazzio Pink
+  const cekDanHouse = buildRumahCekDan(m, maxAniso, trackGeo, trackMat, trackTex);
+  root.add(cekDanHouse.group);
+
+  setElevatedStructureSampler((x, z, curY) => {
+    const bayuY = sampleBayuAndStudioGroundY(x, z, curY);
+    if (bayuY !== null) return bayuY;
+    return sampleCekDanHouseGroundY(x, z, curY);
+  });
 
   // Connecting village road: Rumah Desa front yard -> east edge -> north past canal/kebun -> Rumah Bayu & Studio ERBEA
   {
@@ -1359,6 +1378,62 @@ export function buildUnifiedLokasiStudio(
     registerSolidSurfaces([
       { minX: 36.9, maxX: 38.2, minZ: -47.8, maxZ: 2.8, topY: 0.03 },
       { minX: 25.0, maxX: 38.2, minZ: 1.5, maxZ: 2.9, topY: 0.02 },
+    ]);
+  }
+
+  // Connecting village road: Rumah Cek Dan front parking plaza -> south edge of sawah hijau -> main village road
+  {
+    const westRoadPts: THREE.Vector3[] = [
+      new THREE.Vector3(-66.0, 0.022, 20.3),
+      new THREE.Vector3(-66.0, 0.022, 24.4),
+      new THREE.Vector3(-56.0, 0.024, 25.2),
+      new THREE.Vector3(-34.0, 0.024, 25.2),
+      new THREE.Vector3(-12.0, 0.024, 25.2),
+      new THREE.Vector3(6.5, 0.022, 25.0),
+      new THREE.Vector3(18.5, 0.022, 26.8),
+    ];
+    const wrCurve = new THREE.CatmullRomCurve3(westRoadPts);
+    const wrSegs = 68;
+    const wrHalfW = 0.72;
+    const wrVerts: number[] = [];
+    const wrUvs: number[] = [];
+    const wrIdx: number[] = [];
+    for (let i = 0; i <= wrSegs; i++) {
+      const t = i / wrSegs;
+      const pt = wrCurve.getPoint(t);
+      const tan = wrCurve.getTangent(t);
+      const nx = -tan.z;
+      const nz = tan.x;
+      wrVerts.push(pt.x - nx * (wrHalfW + 0.16), pt.y - 0.02, pt.z - nz * (wrHalfW + 0.16));
+      wrUvs.push(0.0, t * 28);
+      wrVerts.push(pt.x - nx * wrHalfW, pt.y, pt.z - nz * wrHalfW);
+      wrUvs.push(0.18, t * 28);
+      wrVerts.push(pt.x + nx * wrHalfW, pt.y, pt.z + nz * wrHalfW);
+      wrUvs.push(0.82, t * 28);
+      wrVerts.push(pt.x + nx * (wrHalfW + 0.16), pt.y - 0.02, pt.z + nz * (wrHalfW + 0.16));
+      wrUvs.push(1.0, t * 28);
+    }
+    for (let i = 0; i < wrSegs; i++) {
+      const row = i * 4;
+      for (let c = 0; c < 3; c++) {
+        const a = row + c;
+        const b = a + 1;
+        const d = row + 4 + c;
+        const e = d + 1;
+        wrIdx.push(a, b, d, b, e, d);
+      }
+    }
+    const wrGeo = trackGeo(new THREE.BufferGeometry());
+    wrGeo.setAttribute('position', new THREE.Float32BufferAttribute(wrVerts, 3));
+    wrGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wrUvs, 2));
+    wrGeo.setIndex(wrIdx);
+    wrGeo.computeVertexNormals();
+    const wrMesh = new THREE.Mesh(wrGeo, m.cobblePath);
+    wrMesh.receiveShadow = true;
+    root.add(wrMesh);
+    registerSolidSurfaces([
+      { minX: -67.0, maxX: 19.0, minZ: 24.4, maxZ: 26.0, topY: 0.024 },
+      { minX: -67.0, maxX: -65.0, minZ: 19.8, maxZ: 25.4, topY: 0.024 },
     ]);
   }
 
@@ -1968,6 +2043,10 @@ export function buildUnifiedLokasiStudio(
     if (x >= 36.2 && x <= 73.0 && z >= -76.5 && z <= -38.8 && getRiverSignedDist(x, z) > 1.4) {
       return -0.01;
     }
+    // Rumah Cek Dan, Dek Dun & Budi west clearing + parking pad & south connecting road
+    if (x >= -79.0 && x <= -54.5 && z >= -4.0 && z <= 27.0 && getRiverSignedDist(x, z) > 1.4) {
+      return -0.01;
+    }
     return sampleGroundMeshY(x, z);
   };
   setStudioTerrainSampler(getTerrainOrHillY);
@@ -2303,6 +2382,7 @@ export function buildUnifiedLokasiStudio(
   const centerSaung = new THREE.Vector3(-8.4, 2.2, -1.2);
   const centerRumah = new THREE.Vector3(17.8, 3.0, -2.5);
   const centerBayuStudio = new THREE.Vector3(52.5, 3.2, -55.0);
+  const centerCekDan = new THREE.Vector3(-66.0, 2.2, 10.5);
   const centerPangkalan = new THREE.Vector3(21.2, 2.5, 65.5);
   const centerWaterfall = new THREE.Vector3(12.0, 8.0, -82.0);
   const centerFireflies = new THREE.Vector3(0.0, 2.0, -8.0);
@@ -2315,6 +2395,7 @@ export function buildUnifiedLokasiStudio(
   let saungActive = true;
   let rumahActive = true;
   let bayuStudioActive = true;
+  let cekDanActive = true;
   let pangkalanActive = true;
   let wfActive = true;
   let firefliesActive = true;
@@ -2360,6 +2441,9 @@ export function buildUnifiedLokasiStudio(
       bayuStudioActive = isZoneVisible(centerBayuStudio, 28.0, 225.0, 22.0);
       bayuStudio.group.visible = bayuStudioActive;
 
+      cekDanActive = isZoneVisible(centerCekDan, 20.0, 225.0, 20.0);
+      cekDanHouse.group.visible = cekDanActive;
+
       pangkalanActive = isZoneVisible(centerPangkalan, 34.0, 230.0, 22.0);
       pangkalan.root.visible = pangkalanActive;
 
@@ -2376,6 +2460,21 @@ export function buildUnifiedLokasiStudio(
     setRoofOpen: (open) => {
       rumahBesar.setRoofOpen(open);
       bayuStudio.setRoofOpen(open);
+      cekDanHouse.setRoofOpen(open);
+    },
+    setHouseAutoRoof: (x, y, z) => {
+      const inMain = isInsideRumahBesar(x, z) && y < 3.4;
+      const inBayuL1 = isInsideRumahBayuL1(x, z) && y < 2.2;
+      const inBayuL2 = isInsideRumahBayuL2(x, z) && y >= 2.2 && y < 5.2;
+      const inStudio = isInsideStudioErbea(x, z) && y < 3.2;
+      const inCekDan = isInsideRumahCekDan(x, z) && y < 3.6;
+
+      rumahBesar.setRoofOpen(inMain);
+      bayuStudio.setBayuCutaway(inBayuL1 ? 'l1_open' : inBayuL2 ? 'l2_roof' : 'none');
+      bayuStudio.setStudioRoofOpen(inStudio);
+      cekDanHouse.setRoofOpen(inCekDan);
+
+      return inMain || inBayuL1 || inBayuL2 || inStudio || inCekDan;
     },
     setDoorOpen: (doorId, open) => {
       rumahBesar.setDoorOpen(doorId, open);
@@ -2417,6 +2516,7 @@ export function buildUnifiedLokasiStudio(
       fireflyMat.opacity = wSiang * 0.0 + wSore * 0.28 + wMalam * 0.72;
       rumahBesar.setAtmosphere(wSiang, wSore, wMalam);
       bayuStudio.setAtmosphere(wSiang, wSore, wMalam);
+      cekDanHouse.setAtmosphere(wSiang, wSore, wMalam);
       pangkalan.setAtmosphere(wSiang, wSore, wMalam);
     },
     animate: (dt, elapsed) => {

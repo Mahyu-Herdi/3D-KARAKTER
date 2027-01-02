@@ -8,6 +8,7 @@ import {
 } from './lokasiPart1';
 import {
   buildCameraTripodAndSoftbox,
+  buildHouseNameplate,
   buildJemuranBaju,
   buildKulkas,
   buildMesinCuci,
@@ -19,6 +20,7 @@ import {
   buildRoundDeckChair,
   buildTvConsole,
   buildWallSconce,
+  createBayuFamilyPortraitTexture,
   createModernHomeMaterials,
   type ModernHomeMaterials,
   type TrackGeo,
@@ -37,13 +39,35 @@ export const BAYU_ORIGIN = { x: 46.5, z: -64.5, deckY: 0.62, l2Y: 3.22 };
 export const GIANT_TREE_POS = { x: 52.3, z: -62.5 };
 export const STUDIO_ORIGIN = { x: 57.5, z: -61.5, deckY: 0.42 };
 
+export type BayuCutawayMode = 'none' | 'l2_roof' | 'l1_open';
+
 export interface BayuAndStudioResult {
   group: THREE.Group;
   bayuRoofGroup: THREE.Group;
   studioRoofGroup: THREE.Group;
   setRoofOpen: (open: boolean) => void;
+  setBayuCutaway: (mode: BayuCutawayMode) => void;
+  setStudioRoofOpen: (open: boolean) => void;
   setAtmosphere: (wSiang: number, wSore: number, wMalam: number) => void;
   animate: (dt: number, elapsed: number) => void;
+}
+
+export function isInsideRumahBayuL1(x: number, z: number): boolean {
+  const bx = x - BAYU_ORIGIN.x;
+  const bz = z - BAYU_ORIGIN.z;
+  return bx >= -4.15 && bx <= 4.15 && bz >= -2.95 && bz <= 2.35;
+}
+
+export function isInsideRumahBayuL2(x: number, z: number): boolean {
+  const bx = x - BAYU_ORIGIN.x;
+  const bz = z - BAYU_ORIGIN.z;
+  return bx >= -3.1 && bx <= 3.1 && bz >= -2.5 && bz <= 1.55;
+}
+
+export function isInsideStudioErbea(x: number, z: number): boolean {
+  const sx = x - STUDIO_ORIGIN.x;
+  const sz = z - STUDIO_ORIGIN.z;
+  return sx >= -3.25 && sx <= 3.25 && sz >= -2.65 && sz <= 2.65;
 }
 
 /** Elevated floor sampler hook called by studioCollision.getStudioGroundY(x, z, curY) */
@@ -477,9 +501,9 @@ export function buildRumahBayuAndStudio(
 
   // L1 Interior floor accents (bathroom tile patch in WC north-east corner)
   addM(bayu, trackGeo(new THREE.PlaneGeometry(3.1, 2.5)), mm.tileFloor, 2.55, dY + 0.015, -1.7, -Math.PI / 2, 0, 0, false, true);
-  // L1 Interior partition walls (leaving doorways wide & open for visibility!)
-  addM(bayu, trackGeo(new THREE.BoxGeometry(4.6, wallH1 - 0.1, 0.12)), mm.plasterWarm, -1.8, dY + wallH1 * 0.5, -0.35); // behind living TV (gap at x:0.5..1.1)
-  addM(bayu, trackGeo(new THREE.BoxGeometry(2.1, wallH1 - 0.1, 0.12)), mm.plasterWarm, 3.05, dY + wallH1 * 0.5, -0.35); // WC front wall (door gap x:1.1..2.0)
+  // L1 Interior partition walls (leaving wide walkable doorways into Zezen room & WC!)
+  addM(bayu, trackGeo(new THREE.BoxGeometry(4.35, wallH1 - 0.1, 0.12)), mm.plasterWarm, -1.92, dY + wallH1 * 0.5, -0.35); // behind living TV (wide gap x:0.25..1.15)
+  addM(bayu, trackGeo(new THREE.BoxGeometry(2.0, wallH1 - 0.1, 0.12)), mm.plasterWarm, 3.1, dY + wallH1 * 0.5, -0.35); // WC front wall (door gap x:1.1..2.1)
   addM(bayu, trackGeo(new THREE.BoxGeometry(0.12, wallH1 - 0.1, 2.55)), mm.plasterWarm, 1.0, dY + wallH1 * 0.5, -1.65); // Zezen | WC divider
 
   // --- Lantai 1 Rooms & Mandatory Furniture ---
@@ -493,6 +517,23 @@ export function buildRumahBayuAndStudio(
   const bayuTv = buildTvConsole(mm, trackGeo, 1.48);
   bayuTv.position.set(-2.35, dY, -0.02);
   bayu.add(bayuTv);
+  // Hero family portrait: BAYU · ZEZEN · RISMA hanging above TV in Rumah Bayu!
+  const bayuPortraitTex = createBayuFamilyPortraitTexture(trackTex);
+  const bayuPortraitMat = trackMat(new THREE.MeshStandardMaterial({ map: bayuPortraitTex, roughness: 0.56 }));
+  addM(bayu, trackGeo(new THREE.BoxGeometry(1.16, 0.82, 0.05)), mm.cedarDark, -2.35, dY + 1.68, -0.24);
+  addM(bayu, trackGeo(new THREE.PlaneGeometry(1.06, 0.72)), bayuPortraitMat, -2.35, dY + 1.68, -0.212);
+  // Rumah Bayu front nameplate
+  const bayuSign = buildHouseNameplate(
+    'RUMAH BAYU',
+    'BAYU · ZEZEN · RISMA',
+    mm,
+    trackGeo,
+    trackMat,
+    trackTex,
+    { width: 2.05, height: 0.5, freestanding: true, postHeight: 1.12, darkBg: true },
+  );
+  bayuSign.position.set(-3.1, 0, 5.85);
+  bayu.add(bayuSign);
   addWarmLight(bayu, 0xffdca2, 4.0, 10, -2.1, dY + 2.25, 1.2);
 
   // 2) Dapur & Makan (front-east)
@@ -568,29 +609,32 @@ export function buildRumahBayuAndStudio(
   addM(bayu, trackGeo(new THREE.BoxGeometry(1.15, 0.16, 1.48)), mm.cedarDeck, -4.95, l2Y - 0.08, -2.2, 0, 0, 0, true, true);
 
   // --- Lantai 2: Kamar Risma + Wrap-Around Treehouse Balcony (y = 3.22) ---
-  addM(bayu, trackGeo(new THREE.BoxGeometry(10.35, 0.18, 6.75)), mm.cedarDeck, 0.72, l2Y - 0.09, 0.45, 0, 0, 0, true, true);
+  const bayuL2Group = new THREE.Group();
+  bayuL2Group.name = 'Lantai2RumahBayu';
+  bayu.add(bayuL2Group);
+  addM(bayuL2Group, trackGeo(new THREE.BoxGeometry(10.35, 0.18, 6.75)), mm.cedarDeck, 0.72, l2Y - 0.09, 0.45, 0, 0, 0, true, true);
   // Dark steel edge fascia framing L2 cantilevered balcony
-  addM(bayu, trackGeo(new THREE.BoxGeometry(10.42, 0.12, 0.09)), mm.blackTrim, 0.72, l2Y - 0.11, 3.84);
+  addM(bayuL2Group, trackGeo(new THREE.BoxGeometry(10.42, 0.12, 0.09)), mm.blackTrim, 0.72, l2Y - 0.11, 3.84);
   // Support columns under east cantilevered balcony reaching down toward the lawn
   ([5.55, 4.4] as const).forEach((cx) => {
     addM(bayu, trackGeo(new THREE.BoxGeometry(0.16, l2Y, 0.16)), mm.cedarDark, cx, l2Y * 0.5 - 0.05, 3.55);
   });
   // L2 Glass Balustrade with cedar handrail wrapping front, east, & west balcony!
-  addGlassRailingSpan(bayu, mm, trackGeo, -4.42, 3.76, 5.82, 3.76, l2Y, 0.96);
-  addGlassRailingSpan(bayu, mm, trackGeo, 5.82, -2.85, 5.82, 3.76, l2Y, 0.96);
-  addGlassRailingSpan(bayu, mm, trackGeo, -4.42, -1.35, -4.42, 3.76, l2Y, 0.96);
-  addGlassRailingSpan(bayu, mm, trackGeo, 3.2, -2.85, 5.82, -2.85, l2Y, 0.96);
+  addGlassRailingSpan(bayuL2Group, mm, trackGeo, -4.42, 3.76, 5.82, 3.76, l2Y, 0.96);
+  addGlassRailingSpan(bayuL2Group, mm, trackGeo, 5.82, -2.85, 5.82, 3.76, l2Y, 0.96);
+  addGlassRailingSpan(bayuL2Group, mm, trackGeo, -4.42, -1.35, -4.42, 3.76, l2Y, 0.96);
+  addGlassRailingSpan(bayuL2Group, mm, trackGeo, 3.2, -2.85, 5.82, -2.85, l2Y, 0.96);
 
   // Balcony lounge chair, small table & plants beside giant tree!
   const bChair = buildRoundDeckChair(mm, trackGeo);
   bChair.position.set(4.15, l2Y, 2.35);
   bChair.rotation.y = -0.65;
-  bayu.add(bChair);
-  addM(bayu, trackGeo(new THREE.CylinderGeometry(0.28, 0.24, 0.44, 12)), mm.cedarDark, 4.95, l2Y + 0.22, 1.55);
-  addPottedPlant(bayu, m, mm, trackGeo, leafGeo, -3.55, l2Y, 3.1, 0.95);
-  addPottedPlant(bayu, m, mm, trackGeo, leafGeo, 1.9, l2Y, 3.2, 0.85);
+  bayuL2Group.add(bChair);
+  addM(bayuL2Group, trackGeo(new THREE.CylinderGeometry(0.28, 0.24, 0.44, 12)), mm.cedarDark, 4.95, l2Y + 0.22, 1.55);
+  addPottedPlant(bayuL2Group, m, mm, trackGeo, leafGeo, -3.55, l2Y, 3.1, 0.95);
+  addPottedPlant(bayuL2Group, m, mm, trackGeo, leafGeo, 1.9, l2Y, 3.2, 0.85);
   // Subtle wooden collar framing giant tree trunk edge on east balcony
-  addM(bayu, trackGeo(new THREE.TorusGeometry(0.76, 0.055, 8, 20)), mm.cedarDark, GIANT_TREE_POS.x - BAYU_ORIGIN.x, l2Y + 0.04, GIANT_TREE_POS.z - BAYU_ORIGIN.z, Math.PI / 2, 0, 0);
+  addM(bayuL2Group, trackGeo(new THREE.TorusGeometry(0.76, 0.055, 8, 20)), mm.cedarDark, GIANT_TREE_POS.x - BAYU_ORIGIN.x, l2Y + 0.04, GIANT_TREE_POS.z - BAYU_ORIGIN.z, Math.PI / 2, 0, 0);
 
   // L2 Enclosed Kamar Risma Walls (vertical charcoal siding + warm cedar front accent!)
   const wallH2 = 2.45;
@@ -598,45 +642,45 @@ export function buildRumahBayuAndStudio(
   const rD = 4.2;
   const rZ = -0.5;
   // Back north wall
-  addM(bayu, trackGeo(new THREE.BoxGeometry(rW, wallH2, 0.18)), mm.charcoalSiding, 0, l2Y + wallH2 * 0.5, rZ - rD * 0.5);
+  addM(bayuL2Group, trackGeo(new THREE.BoxGeometry(rW, wallH2, 0.18)), mm.charcoalSiding, 0, l2Y + wallH2 * 0.5, rZ - rD * 0.5);
   // West & east side walls (leaving clerestory top lift sloped front->back!)
-  addM(bayu, trackGeo(new THREE.BoxGeometry(0.18, wallH2 + 0.35, rD)), mm.charcoalSiding, -rW * 0.5, l2Y + (wallH2 + 0.35) * 0.5, rZ);
-  addM(bayu, trackGeo(new THREE.BoxGeometry(0.18, wallH2 + 0.35, rD)), mm.charcoalSiding, rW * 0.5, l2Y + (wallH2 + 0.35) * 0.5, rZ);
+  addM(bayuL2Group, trackGeo(new THREE.BoxGeometry(0.18, wallH2 + 0.35, rD)), mm.charcoalSiding, -rW * 0.5, l2Y + (wallH2 + 0.35) * 0.5, rZ);
+  addM(bayuL2Group, trackGeo(new THREE.BoxGeometry(0.18, wallH2 + 0.35, rD)), mm.charcoalSiding, rW * 0.5, l2Y + (wallH2 + 0.35) * 0.5, rZ);
   // Front cedar facade flanks + wide glass sliding door opening onto balcony
-  addM(bayu, trackGeo(new THREE.BoxGeometry(1.75, wallH2, 0.18)), mm.cedarPlank, -2.35, l2Y + wallH2 * 0.5, rZ + rD * 0.5);
-  addM(bayu, trackGeo(new THREE.BoxGeometry(1.75, wallH2, 0.18)), mm.cedarPlank, 2.35, l2Y + wallH2 * 0.5, rZ + rD * 0.5);
-  addFramedWindow(bayu, mm, trackGeo, 2.95, 2.15, 0, l2Y + 1.1, rZ + rD * 0.5, 0, true, false);
+  addM(bayuL2Group, trackGeo(new THREE.BoxGeometry(1.75, wallH2, 0.18)), mm.cedarPlank, -2.35, l2Y + wallH2 * 0.5, rZ + rD * 0.5);
+  addM(bayuL2Group, trackGeo(new THREE.BoxGeometry(1.75, wallH2, 0.18)), mm.cedarPlank, 2.35, l2Y + wallH2 * 0.5, rZ + rD * 0.5);
+  addFramedWindow(bayuL2Group, mm, trackGeo, 2.95, 2.15, 0, l2Y + 1.1, rZ + rD * 0.5, 0, true, false);
   // Signature clerestory transom window band right under high front shed eaves (images (10)!)
-  addFramedWindow(bayu, mm, trackGeo, 5.9, 0.48, 0, l2Y + wallH2 + 0.25, rZ + rD * 0.5, 0, true, true);
+  addFramedWindow(bayuL2Group, mm, trackGeo, 5.9, 0.48, 0, l2Y + wallH2 + 0.25, rZ + rD * 0.5, 0, true, true);
   // East panoramic tree-view window
-  addFramedWindow(bayu, mm, trackGeo, 2.0, 1.35, rW * 0.5 + 0.09, l2Y + 1.32, rZ + 0.2, Math.PI / 2, true, true);
+  addFramedWindow(bayuL2Group, mm, trackGeo, 2.0, 1.35, rW * 0.5 + 0.09, l2Y + 1.32, rZ + 0.2, Math.PI / 2, true, true);
   // Front sconces on Kamar Risma
   ([-2.1, 2.1] as const).forEach((sx) => {
     const sc = buildWallSconce(mm, trackGeo);
     sc.position.set(sx, l2Y + 1.62, rZ + rD * 0.5 + 0.14);
-    bayu.add(sc);
+    bayuL2Group.add(sc);
   });
 
   // Kamar Risma Furniture (queen bed, wardrobe, vanity + mirror, soft rug, warm lamp)
-  addM(bayu, trackGeo(new THREE.PlaneGeometry(2.6, 1.9)), mm.rugMat, 0, l2Y + 0.018, -0.55, -Math.PI / 2, 0, 0, false, true);
+  addM(bayuL2Group, trackGeo(new THREE.PlaneGeometry(2.6, 1.9)), mm.rugMat, 0, l2Y + 0.018, -0.55, -Math.PI / 2, 0, 0, false, true);
   const rismaBed = buildModernBed(mm, trackGeo, 1.64, 2.02, mm.blanketTerracotta);
   rismaBed.position.set(0, l2Y, -1.25);
-  bayu.add(rismaBed);
+  bayuL2Group.add(rismaBed);
   // Wardrobe west wall
-  addM(bayu, trackGeo(new THREE.BoxGeometry(0.54, 1.95, 1.32)), mm.cedarDark, -2.72, l2Y + 0.98, -0.85);
+  addM(bayuL2Group, trackGeo(new THREE.BoxGeometry(0.54, 1.95, 1.32)), mm.cedarDark, -2.72, l2Y + 0.98, -0.85);
   // Vanity desk & round mirror east wall
-  addM(bayu, trackGeo(new THREE.BoxGeometry(0.46, 0.05, 0.98)), mm.cedarPlank, 2.7, l2Y + 0.72, -1.35);
-  addM(bayu, trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.028, 18)), mm.blackTrim, 2.9, l2Y + 1.32, -1.35, 0, Math.PI / 2, Math.PI / 2);
-  addM(bayu, trackGeo(new THREE.CircleGeometry(0.25, 18)), mm.mirror, 2.88, l2Y + 1.32, -1.35, 0, -Math.PI / 2, 0);
+  addM(bayuL2Group, trackGeo(new THREE.BoxGeometry(0.46, 0.05, 0.98)), mm.cedarPlank, 2.7, l2Y + 0.72, -1.35);
+  addM(bayuL2Group, trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.028, 18)), mm.blackTrim, 2.9, l2Y + 1.32, -1.35, 0, Math.PI / 2, Math.PI / 2);
+  addM(bayuL2Group, trackGeo(new THREE.CircleGeometry(0.25, 18)), mm.mirror, 2.88, l2Y + 1.32, -1.35, 0, -Math.PI / 2, 0);
   // Bedside lamp & warm room glow
-  addM(bayu, trackGeo(new THREE.BoxGeometry(0.42, 0.48, 0.38)), mm.cedarPlank, -1.25, l2Y + 0.24, -1.98);
-  addM(bayu, trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 0.2, 12)), mm.lampGlowMat, -1.25, l2Y + 0.58, -1.98);
-  addWarmLight(bayu, 0xffd79e, 4.4, 11, 0, l2Y + 2.1, -0.2);
+  addM(bayuL2Group, trackGeo(new THREE.BoxGeometry(0.42, 0.48, 0.38)), mm.cedarPlank, -1.25, l2Y + 0.24, -1.98);
+  addM(bayuL2Group, trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 0.2, 12)), mm.lampGlowMat, -1.25, l2Y + 0.58, -1.98);
+  addWarmLight(bayuL2Group, 0xffd79e, 4.4, 11, 0, l2Y + 2.1, -0.2);
 
   // Removable Sloped Standing-Seam Shed Roof over Kamar Risma + Balcony (images (10) signature!)
   const bayuRoofGroup = new THREE.Group();
   bayuRoofGroup.name = 'AtapRumahBayu';
-  bayu.add(bayuRoofGroup);
+  bayuL2Group.add(bayuRoofGroup);
   const roofSlab = addM(bayuRoofGroup, trackGeo(new THREE.BoxGeometry(7.6, 0.18, 6.2)), mm.charcoalRoof, 0, l2Y + wallH2 + 0.46, rZ + 0.45, -0.14, 0, 0, true, true);
   roofSlab.receiveShadow = true;
   // Crisp thick matte-black fascia edge
@@ -789,6 +833,19 @@ export function buildRumahBayuAndStudio(
   // Triangular/sloped clerestory glass strip under high front roof edge
   addFramedWindow(studioRoofGroup, mm, trackGeo, 5.2, 0.42, 0, sdY + sWallH + 0.22, 2.7, 0, true, true);
 
+  // Studio ERBEA owner nameplate: Studio ERBEA · Milik Bayu
+  const studioSign = buildHouseNameplate(
+    'STUDIO ERBEA',
+    'MILIK BAYU',
+    mm,
+    trackGeo,
+    trackMat,
+    trackTex,
+    { width: 1.95, height: 0.48, freestanding: true, postHeight: 1.12, darkBg: true },
+  );
+  studioSign.position.set(2.9, 0, 5.15);
+  studio.add(studioSign);
+
   // Studio ERBEA Yard: Tempat Jemur Baju
   const studioJemuran = buildJemuranBaju(mm, trackGeo, -0.18);
   studioJemuran.position.set(61.5, 0, -58.0);
@@ -835,7 +892,23 @@ export function buildRumahBayuAndStudio(
     bayuRoofGroup,
     studioRoofGroup,
     setRoofOpen(open: boolean) {
+      bayuL2Group.visible = true;
       bayuRoofGroup.visible = !open;
+      studioRoofGroup.visible = !open;
+    },
+    setBayuCutaway(mode: BayuCutawayMode) {
+      if (mode === 'l1_open') {
+        bayuL2Group.visible = false;
+        bayuRoofGroup.visible = false;
+      } else if (mode === 'l2_roof') {
+        bayuL2Group.visible = true;
+        bayuRoofGroup.visible = false;
+      } else {
+        bayuL2Group.visible = true;
+        bayuRoofGroup.visible = true;
+      }
+    },
+    setStudioRoofOpen(open: boolean) {
       studioRoofGroup.visible = !open;
     },
     setAtmosphere(wSiang: number, wSore: number, wMalam: number) {

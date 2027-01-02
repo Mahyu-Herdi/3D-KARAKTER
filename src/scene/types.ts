@@ -486,8 +486,8 @@ export interface LokasiItemMeta {
 export const LOKASI_ITEMS: LokasiItemMeta[] = [
   { id: 'pematang', label: 'Pematang Sawah', subtitle: 'Transisi / Hook', defaultTime: 'siang' },
   { id: 'saung_eksterior', label: 'Saung Sawah', subtitle: 'Teras & Sawah', defaultTime: 'siang' },
-  { id: 'rumah_desa', label: 'Rumah Desa', subtitle: 'Rumah Besar (Eksterior)', defaultTime: 'sore' },
-  { id: 'ruang_tamu', label: 'Ruang Tamu', subtitle: 'TV, Sound, Jam & Foto Ber-3', defaultTime: 'sore' },
+  { id: 'rumah_desa', label: 'Rumah Nek Din & Wa Limah', subtitle: 'Rumah Utama Desa (Eksterior)', defaultTime: 'sore' },
+  { id: 'ruang_tamu', label: 'Ruang Tamu', subtitle: 'TV, Sound, Jam & Foto Nek Din - Wa Limah', defaultTime: 'sore' },
   { id: 'ruang_makan', label: 'Ruang Makan', subtitle: 'Dalam Rumah · View Sawah', defaultTime: 'sore' },
   { id: 'kamar_tidur', label: 'Kamar Tidur', subtitle: 'Kasur, Lampu & Lemari', defaultTime: 'sore' },
   { id: 'toilet', label: 'Toilet', subtitle: 'Kloset, Wastafel & Shower', defaultTime: 'siang' },

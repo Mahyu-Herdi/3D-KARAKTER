@@ -7751,15 +7751,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       emitVehiclePrompt();
       emitLadderStatus(nearestClimb);
 
-      // Auto-open roof only when inside Rumah Desa Besar on the ground floor (not walking on top of roof!)
+      // Auto-open ONLY the roof / upper deck of the house currently being explored (and close when leaving!)
       if (!isFlying) {
-        const insideHouse = isInsideRumahBesar(explorePos.x, explorePos.z) && explorePos.y < 3.4;
-        if (insideHouse && !exploreAutoRoof) {
-          exploreAutoRoof = true;
-          lokasiGroup.studio.setRoofOpen(true);
-        } else if (!insideHouse && exploreAutoRoof) {
-          exploreAutoRoof = false;
-        }
+        const insideAny =
+          lokasiGroup.studio.setHouseAutoRoof?.(explorePos.x, explorePos.y, explorePos.z) ??
+          (isInsideRumahBesar(explorePos.x, explorePos.z) && explorePos.y < 3.4);
+        exploreAutoRoof = insideAny;
       }
 
       // Lock GTA target onto character center & smoothly track vertical elevation

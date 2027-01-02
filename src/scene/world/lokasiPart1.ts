@@ -7,6 +7,7 @@ export interface BuiltLokasiScene {
   root: THREE.Group;
   animate: (dt: number, elapsed: number) => void;
   setRoofOpen?: (open: boolean) => void;
+  setHouseAutoRoof?: (x: number, y: number, z: number) => boolean;
   setDoorOpen?: (doorId: 'front' | 'bedroom' | 'toilet', open: boolean) => void;
   setPangkalanStage?: (stage: 0 | 1 | 2 | 3) => void;
   setHangarDoorOpen?: (open: boolean) => void;

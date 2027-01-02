@@ -3,10 +3,12 @@ import type { LokasiMaterialSet } from './lokasiMaterials';
 import { addM, createBevelShape, createRiceBladeGeo } from './lokasiPart1';
 import type { DoorId } from './studioCollision';
 import {
+  buildHouseNameplate,
   buildJemuranBaju,
   buildKulkas,
   buildMesinCuci,
   createModernHomeMaterials,
+  createNekDinWaLimahPortraitTexture,
 } from './commonAppliances';
 
 export interface RumahBesarResult {
@@ -39,265 +41,6 @@ function buildRoundedRectShape(w: number, h: number, r: number): THREE.Shape {
     .quadraticCurveTo(-hw, hh, -hw, hh - rad)
     .lineTo(-hw, -hh + rad)
     .quadraticCurveTo(-hw, -hh, -hw + rad, -hh);
-}
-
-/**
- * Custom illustrated family portrait of Bayu, Zezen, and Risma together
- * using their authentic character palettes (cream shirt, backwards navy/coral cap
- * + mustard/denim overalls, sandstone hijab + dusty terracotta gamis).
- */
-function createFamilyPortraitTexture(
-  trackTex: <T extends THREE.Texture>(t: T) => T,
-): THREE.CanvasTexture {
-  const [c, ctx] = makeCanvas(768, 540);
-
-  // Warm golden-hour rice-field background
-  const sky = ctx.createLinearGradient(0, 0, 0, 340);
-  sky.addColorStop(0, '#6aa0c8');
-  sky.addColorStop(0.58, '#f0cfa0');
-  sky.addColorStop(1, '#f8e1a6');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 768, 540);
-
-  // Soft glowing sunset sun
-  const sunG = ctx.createRadialGradient(384, 195, 16, 384, 195, 180);
-  sunG.addColorStop(0, 'rgba(255, 248, 210, 0.95)');
-  sunG.addColorStop(0.45, 'rgba(255, 216, 130, 0.45)');
-  sunG.addColorStop(1, 'rgba(255, 195, 100, 0)');
-  ctx.fillStyle = sunG;
-  ctx.fillRect(0, 0, 768, 380);
-
-  // Layered distant mountains & warm paddy horizon
-  ctx.fillStyle = '#5c7c72';
-  ctx.beginPath();
-  ctx.moveTo(0, 290);
-  ctx.quadraticCurveTo(160, 175, 310, 255);
-  ctx.quadraticCurveTo(490, 160, 650, 248);
-  ctx.quadraticCurveTo(720, 215, 768, 252);
-  ctx.lineTo(768, 540);
-  ctx.lineTo(0, 540);
-  ctx.closePath();
-  ctx.fill();
-
-  const fieldG = ctx.createLinearGradient(0, 275, 0, 540);
-  fieldG.addColorStop(0, '#96aa44');
-  fieldG.addColorStop(0.5, '#c9a63c');
-  fieldG.addColorStop(1, '#8c722c');
-  ctx.fillStyle = fieldG;
-  ctx.fillRect(0, 278, 768, 262);
-
-  // Cream photo inner mat border
-  ctx.strokeStyle = 'rgba(255, 248, 232, 0.85)';
-  ctx.lineWidth = 14;
-  ctx.strokeRect(7, 7, 754, 526);
-
-  // Helper for friendly stylized eyes & warm smile
-  const drawFaceFeatures = (cx: number, cy: number, scale: number, isGirl = false) => {
-    // Soft blush cheeks
-    ctx.fillStyle = 'rgba(220, 118, 96, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(cx - 28 * scale, cy + 12 * scale, 12 * scale, 7 * scale, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx + 28 * scale, cy + 12 * scale, 12 * scale, 7 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Eyes with crisp white catchlights
-    [-19, 19].forEach((ox) => {
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.ellipse(cx + ox * scale, cy - 2 * scale, 10 * scale, 11 * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#231915';
-      ctx.beginPath();
-      ctx.ellipse(cx + ox * scale, cy - 1 * scale, 6.2 * scale, 7.6 * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(cx + (ox - 2.3) * scale, cy - 4.2 * scale, 2.5 * scale, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx + (ox + 2.4) * scale, cy + 1.5 * scale, 1.3 * scale, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Eyebrows / eyelashes
-      ctx.strokeStyle = '#2b1b14';
-      ctx.lineWidth = (isGirl ? 3.2 : 3.8) * scale;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx + (ox - 10) * scale, cy - 17 * scale);
-      ctx.quadraticCurveTo(cx + ox * scale, cy - 22 * scale, cx + (ox + 10) * scale, cy - 17 * scale);
-      ctx.stroke();
-    });
-
-    // Cute rounded nose
-    ctx.fillStyle = 'rgba(182, 118, 82, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 9 * scale, 5 * scale, 4 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Happy bright smile
-    ctx.fillStyle = '#a3443e';
-    ctx.beginPath();
-    ctx.arc(cx, cy + 20 * scale, 15 * scale, 0.1 * Math.PI, 0.9 * Math.PI, false);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fff9f2';
-    ctx.beginPath();
-    ctx.arc(cx, cy + 20 * scale, 12.5 * scale, 0.14 * Math.PI, 0.86 * Math.PI, false);
-    ctx.lineTo(cx - 10 * scale, cy + 21 * scale);
-    ctx.closePath();
-    ctx.fill();
-  };
-
-  // --- 1. BAYU (Left) ---
-  // Shoulders & cream shirt with dark emerald jacket trim
-  ctx.fillStyle = '#1d5c40';
-  ctx.beginPath();
-  ctx.roundRect(102, 314, 178, 226, [68, 68, 0, 0]);
-  ctx.fill();
-  ctx.fillStyle = '#d9c9ad';
-  ctx.beginPath();
-  ctx.roundRect(140, 318, 102, 222, [34, 34, 0, 0]);
-  ctx.fill();
-  ctx.fillStyle = '#144f36';
-  ctx.fillRect(184, 318, 14, 222);
-  // Neck & head
-  ctx.fillStyle = '#c98e68';
-  ctx.fillRect(172, 282, 38, 48);
-  const bayuSkin = ctx.createRadialGradient(182, 210, 14, 191, 226, 72);
-  bayuSkin.addColorStop(0, '#eac09d');
-  bayuSkin.addColorStop(1, '#d39870');
-  ctx.fillStyle = bayuSkin;
-  ctx.beginPath();
-  ctx.ellipse(191, 226, 62, 69, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Ears
-  ctx.fillStyle = '#d59a72';
-  ctx.beginPath();
-  ctx.arc(129, 230, 13, 0, Math.PI * 2);
-  ctx.arc(253, 230, 13, 0, Math.PI * 2);
-  ctx.fill();
-  // Dark thick stylized hair
-  ctx.fillStyle = '#1a110d';
-  ctx.beginPath();
-  ctx.ellipse(191, 180, 68, 42, -0.05, Math.PI, Math.PI * 2);
-  ctx.lineTo(256, 208);
-  ctx.quadraticCurveTo(222, 162, 185, 184);
-  ctx.quadraticCurveTo(152, 166, 126, 208);
-  ctx.closePath();
-  ctx.fill();
-  drawFaceFeatures(191, 228, 1.02, false);
-
-  // --- 2. RISMA (Right) ---
-  // Dusty terracotta gamis shoulders
-  ctx.fillStyle = '#9b5b53';
-  ctx.beginPath();
-  ctx.roundRect(486, 326, 176, 214, [72, 72, 0, 0]);
-  ctx.fill();
-  // Sandstone draped hijab outer frame
-  const hijabG = ctx.createLinearGradient(500, 140, 650, 410);
-  hijabG.addColorStop(0, '#e8dccb');
-  hijabG.addColorStop(0.55, '#d8c7b2');
-  hijabG.addColorStop(1, '#bda68d');
-  ctx.fillStyle = hijabG;
-  ctx.beginPath();
-  ctx.ellipse(574, 240, 79, 86, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(498, 250);
-  ctx.quadraticCurveTo(486, 358, 535, 420);
-  ctx.quadraticCurveTo(574, 444, 613, 420);
-  ctx.quadraticCurveTo(662, 358, 650, 250);
-  ctx.closePath();
-  ctx.fill();
-  // Soft inner fold shadow + gold brooch
-  ctx.strokeStyle = 'rgba(138, 114, 90, 0.35)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(516, 328);
-  ctx.quadraticCurveTo(574, 372, 632, 328);
-  ctx.stroke();
-  ctx.fillStyle = '#e6b65c';
-  ctx.beginPath();
-  ctx.arc(574, 326, 8, 0, Math.PI * 2);
-  ctx.fill();
-  // Risma face
-  const rismaSkin = ctx.createRadialGradient(566, 224, 12, 574, 238, 64);
-  rismaSkin.addColorStop(0, '#f3cfb6');
-  rismaSkin.addColorStop(1, '#dca98a');
-  ctx.fillStyle = rismaSkin;
-  ctx.beginPath();
-  ctx.ellipse(574, 240, 56, 62, 0, 0, Math.PI * 2);
-  ctx.fill();
-  drawFaceFeatures(574, 242, 0.96, true);
-
-  // --- 3. ZEZEN (Center front — cheerful 5yo kid!) ---
-  // Mustard striped tee
-  ctx.fillStyle = '#eab040';
-  ctx.beginPath();
-  ctx.roundRect(306, 378, 156, 162, [54, 54, 0, 0]);
-  ctx.fill();
-  ctx.fillStyle = '#f8f3ea';
-  [404, 434, 464].forEach((sy) => ctx.fillRect(318, sy, 132, 10));
-  // Blue denim overalls + straps + gold buttons
-  ctx.fillStyle = '#3c6696';
-  ctx.beginPath();
-  ctx.roundRect(334, 412, 100, 128, [16, 16, 0, 0]);
-  ctx.fill();
-  ctx.fillRect(336, 378, 19, 44);
-  ctx.fillRect(413, 378, 19, 44);
-  ctx.fillStyle = '#e6b65c';
-  ctx.beginPath();
-  ctx.arc(345, 420, 6.5, 0, Math.PI * 2);
-  ctx.arc(423, 420, 6.5, 0, Math.PI * 2);
-  ctx.fill();
-  // Head
-  const zezenSkin = ctx.createRadialGradient(374, 304, 10, 384, 318, 60);
-  zezenSkin.addColorStop(0, '#f2cba8');
-  zezenSkin.addColorStop(1, '#dc9f76');
-  ctx.fillStyle = zezenSkin;
-  ctx.beginPath();
-  ctx.ellipse(384, 322, 54, 56, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Ears & peeking dark hair
-  ctx.fillStyle = '#dca279';
-  ctx.beginPath();
-  ctx.arc(330, 324, 11, 0, Math.PI * 2);
-  ctx.arc(438, 324, 11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#1e1917';
-  ctx.beginPath();
-  ctx.ellipse(384, 286, 54, 20, 0, Math.PI, Math.PI * 2);
-  ctx.fill();
-  // Backwards navy cap with coral-red visor peaking right!
-  ctx.fillStyle = '#e3624a';
-  ctx.beginPath();
-  ctx.ellipse(438, 286, 26, 9, 0.14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#284361';
-  ctx.beginPath();
-  ctx.ellipse(384, 280, 56, 36, 0, Math.PI, Math.PI * 2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#e3624a';
-  ctx.beginPath();
-  ctx.arc(384, 245, 5, 0, Math.PI * 2);
-  ctx.fill();
-  drawFaceFeatures(384, 324, 0.9, false);
-
-  // Elegant subtle caption ribbon at bottom
-  ctx.fillStyle = 'rgba(34, 24, 18, 0.56)';
-  ctx.fillRect(198, 488, 372, 34);
-  ctx.fillStyle = '#fff3d6';
-  ctx.font = '600 18px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('BAYU  ·  ZEZEN  ·  RISMA', 384, 506);
-
-  const tex = trackTex(new THREE.CanvasTexture(c));
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 /** Crisp cream analog wall clock dial texture */
@@ -527,7 +270,7 @@ export function buildRumahBesar(
   const matClockHand = trackMat(new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.35, metalness: 0.4 }));
   const matClockSec = trackMat(new THREE.MeshStandardMaterial({ color: 0xc83728, roughness: 0.38 }));
 
-  const portraitTex = createFamilyPortraitTexture(trackTex);
+  const portraitTex = createNekDinWaLimahPortraitTexture(trackTex);
   const matPortrait = trackMat(new THREE.MeshStandardMaterial({ map: portraitTex, roughness: 0.58 }));
   const clockTex = createWallClockTexture(trackTex);
   const matClockFace = trackMat(new THREE.MeshStandardMaterial({ map: clockTex, roughness: 0.48 }));
@@ -714,6 +457,20 @@ export function buildRumahBesar(
   const porchLight = new THREE.PointLight(0xffbe66, 2.6, 12, 1.5);
   porchLight.position.set(3.5, floorY + 2.75, 6.45);
   group.add(porchLight);
+
+  // Wooden owner nameplate on front porch beam: Rumah Utama Desa (Nek Din & Wa Limah)
+  const rumahUtamaMm = createModernHomeMaterials(maxAniso, trackMat, trackTex);
+  const rumahUtamaSign = buildHouseNameplate(
+    'RUMAH NEK DIN & WA LIMAH',
+    'RUMAH UTAMA DESA',
+    rumahUtamaMm,
+    trackGeo,
+    trackMat,
+    trackTex,
+    { width: 2.3, height: 0.52, darkBg: false },
+  );
+  rumahUtamaSign.position.set(0, floorY + 3.22, 7.06);
+  group.add(rumahUtamaSign);
 
   // Cozy wooden porch bench on left side of teras
   const bench = new THREE.Group();
