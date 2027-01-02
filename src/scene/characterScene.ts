@@ -471,6 +471,7 @@ export interface CreateCharacterSceneOptions {
   initialTheme: ThemeMode;
   initialTimeOfDay?: TimeOfDay;
   initialCharacter?: CharacterId;
+  initialLightPreview?: boolean;
   onContextLost?: () => void;
   onContextRestored?: () => void;
 }
@@ -481,14 +482,18 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     initialTheme,
     initialTimeOfDay = 'siang',
     initialCharacter = 'bayu',
+    initialLightPreview = false,
     onContextLost,
     onContextRestored,
   } = options;
   const rawSoftwareGl = detectSoftwareGl();
-  const forceHq =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('hq') === '1';
+  const urlParams =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const forceHq = urlParams?.get('hq') === '1';
+  const isCleanUrl = urlParams?.get('clean') === '1';
+  const forceFullQuality = forceHq || isCleanUrl;
   const isSoftwareGl = rawSoftwareGl && !forceHq;
+  let lightPreviewMode = !forceFullQuality && initialLightPreview;
 
   const renderer = new THREE.WebGLRenderer({
     antialias: !isSoftwareGl,
@@ -497,9 +502,11 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
-  renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(
+    isSoftwareGl || lightPreviewMode ? 1 : Math.min(window.devicePixelRatio, 2),
+  );
   renderer.shadowMap.enabled = !isSoftwareGl;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = lightPreviewMode ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.domElement.style.display = 'block';
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
@@ -542,6 +549,7 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     height,
     isSoftwareGl,
   );
+  colorGrading.setLightPreview(lightPreviewMode);
 
   const soloCamPos = new THREE.Vector3(3.15, 2.38, 6.35);
   const soloTarget = new THREE.Vector3(0, 1.48, 0);
@@ -8482,6 +8490,67 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
       lokasiGroup.studio.updateCulling?.(camera);
     }
 
+    // --- Mode Preview Ringan: zero-GC PointLight top-4 culling (keep visible=true so shaders never recompile!) ---
+    if (lightPreviewMode || lpHadApplied) {
+      if (lpRescanCountdown <= 0 || cachedPointLights.length === 0) {
+        cachedPointLights.length = 0;
+        scene.traverse((obj) => {
+          if ((obj as THREE.PointLight).isPointLight) {
+            cachedPointLights.push(obj as THREE.PointLight);
+          }
+        });
+        lpRescanCountdown = 120;
+      } else {
+        lpRescanCountdown -= 1;
+      }
+
+      if (lightPreviewMode) {
+        lpTopIdx[0] = lpTopIdx[1] = lpTopIdx[2] = lpTopIdx[3] = -1;
+        lpTopDist[0] = lpTopDist[1] = lpTopDist[2] = lpTopDist[3] = Infinity;
+
+        for (let i = 0; i < cachedPointLights.length; i++) {
+          const pl = cachedPointLights[i];
+          const prevApplied = pl.userData.__lpApplied as number | undefined;
+          if (prevApplied === undefined || Math.abs(pl.intensity - prevApplied) > 1e-6) {
+            pl.userData.__lpOrig = pl.intensity;
+          }
+          const orig = (pl.userData.__lpOrig as number) ?? 0;
+          if (orig <= 0.001) continue;
+          pl.getWorldPosition(_lpWorldPos);
+          const dSq = _lpWorldPos.distanceToSquared(camera.position);
+          if (dSq < lpTopDist[3]) {
+            let slot = 3;
+            while (slot > 0 && dSq < lpTopDist[slot - 1]) {
+              lpTopDist[slot] = lpTopDist[slot - 1];
+              lpTopIdx[slot] = lpTopIdx[slot - 1];
+              slot -= 1;
+            }
+            lpTopDist[slot] = dSq;
+            lpTopIdx[slot] = i;
+          }
+        }
+
+        for (let i = 0; i < cachedPointLights.length; i++) {
+          const pl = cachedPointLights[i];
+          const isKeep =
+            i === lpTopIdx[0] || i === lpTopIdx[1] || i === lpTopIdx[2] || i === lpTopIdx[3];
+          const targetI = isKeep ? ((pl.userData.__lpOrig as number) ?? 0) : 0;
+          pl.intensity = targetI;
+          pl.userData.__lpApplied = targetI;
+        }
+        lpHadApplied = true;
+      } else if (lpHadApplied) {
+        for (let i = 0; i < cachedPointLights.length; i++) {
+          const pl = cachedPointLights[i];
+          if (pl.userData.__lpApplied !== undefined) {
+            pl.intensity = (pl.userData.__lpOrig as number) ?? pl.intensity;
+            pl.userData.__lpApplied = undefined;
+          }
+        }
+        lpHadApplied = false;
+      }
+    }
+
     colorGrading.render();
 
     if (scheduleNext && !capturePaused) {
@@ -8493,12 +8562,78 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     }
   };
 
+  const cachedPointLights: THREE.PointLight[] = [];
+  const lpTopIdx: [number, number, number, number] = [-1, -1, -1, -1];
+  const lpTopDist: [number, number, number, number] = [Infinity, Infinity, Infinity, Infinity];
+  const _lpWorldPos = new THREE.Vector3();
+  let lpRescanCountdown = 0;
+  let lpHadApplied = false;
+
+  const LIGHT_PREVIEW_FRAME_MS = 1000 / 30;
+  let lastRenderTs = performance.now();
+  let fpsWindowStart = performance.now();
+  let fpsFrames = 0;
+  let fpsUpdateCb: ((fps: number) => void) | null = null;
+
+  const applyLightPreviewSettings = (enabled: boolean) => {
+    const next = !forceFullQuality && enabled;
+    lightPreviewMode = next;
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    renderer.setPixelRatio(isSoftwareGl || next ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(w, h);
+    colorGrading.setLightPreview(next);
+
+    const targetShadowSize = next ? 1024 : 2048;
+    const targetShadowType = next ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    if (
+      renderer.shadowMap.type !== targetShadowType ||
+      keyLight.shadow.mapSize.width !== targetShadowSize
+    ) {
+      renderer.shadowMap.type = targetShadowType;
+      keyLight.shadow.mapSize.width = targetShadowSize;
+      keyLight.shadow.mapSize.height = targetShadowSize;
+      if (keyLight.shadow.map) {
+        keyLight.shadow.map.dispose();
+        keyLight.shadow.map = null;
+      }
+      renderer.shadowMap.needsUpdate = true;
+    }
+
+    lpRescanCountdown = 0;
+    lastRenderTs = performance.now();
+    fpsWindowStart = performance.now();
+    fpsFrames = 0;
+  };
+  applyLightPreviewSettings(lightPreviewMode);
+
   function tick() {
     if (disposed || capturePaused) return;
     const now = performance.now();
+    if (lightPreviewMode && !isSoftwareGl) {
+      const elapsedMs = now - lastRenderTs;
+      if (elapsedMs < LIGHT_PREVIEW_FRAME_MS - 1.5) {
+        frameId = requestAnimationFrame(tick);
+        return;
+      }
+      lastRenderTs = now - (elapsedMs % LIGHT_PREVIEW_FRAME_MS);
+    } else {
+      lastRenderTs = now;
+    }
+
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
     advanceFrame(dt, true);
+
+    if (lightPreviewMode) {
+      fpsFrames += 1;
+      const fpsElapsed = now - fpsWindowStart;
+      if (fpsElapsed >= 500) {
+        fpsUpdateCb?.(Math.round((fpsFrames * 1000) / fpsElapsed));
+        fpsFrames = 0;
+        fpsWindowStart = now;
+      }
+    }
   }
 
   tick();
@@ -8574,6 +8709,12 @@ export function createCharacterScene(options: CreateCharacterSceneOptions): Char
     },
     setAutoCycle(auto: boolean) {
       autoCycle = auto;
+    },
+    setLightPreviewMode(enabled: boolean) {
+      applyLightPreviewSettings(enabled);
+    },
+    onFpsUpdate(cb: ((fps: number) => void) | null) {
+      fpsUpdateCb = cb;
     },
     setShipBoarding(state: ShipBoardingState) {
       if (activeCharacter !== 'roket' && activeCharacter !== 'robot') return;

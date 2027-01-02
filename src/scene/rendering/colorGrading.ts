@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 export interface ColorGradingPipeline {
   render: () => void;
   setSize: (width: number, height: number) => void;
+  setLightPreview: (enabled: boolean) => void;
   updateAtmosphere: (wSiang: number, wSore: number, wMalam: number) => void;
   dispose: () => void;
 }
@@ -147,6 +148,9 @@ export function createColorGradingPipeline(
       setSize() {
         // Handled by renderer.setSize
       },
+      setLightPreview() {
+        // Software WebGL already bypasses post-processing
+      },
       updateAtmosphere() {
         // No-op on software WebGL fallback
       },
@@ -155,6 +159,10 @@ export function createColorGradingPipeline(
       },
     };
   }
+
+  let lightPreview = false;
+  let lastWidth = width;
+  let lastHeight = height;
 
   const dpr = Math.min(window.devicePixelRatio, 2);
   const composer = new EffectComposer(renderer);
@@ -216,15 +224,39 @@ export function createColorGradingPipeline(
     target.copy(_tmpVec);
   };
 
+  const applySizing = (w: number, h: number) => {
+    lastWidth = w;
+    lastHeight = h;
+    const ratio = lightPreview ? 1 : Math.min(window.devicePixelRatio, 2);
+    composer.setPixelRatio(ratio);
+    composer.setSize(w, h);
+    gradingPass.uniforms.uTexelSize.value.set(1 / Math.max(1, w * ratio), 1 / Math.max(1, h * ratio));
+  };
+
   return {
     render() {
+      if (lightPreview) {
+        // Bypass EffectComposer & extra color-grading pass; renderer outputs ACESFilmic + sRGB accurately
+        renderer.render(scene, camera);
+        return;
+      }
       composer.render();
     },
     setSize(w: number, h: number) {
-      const ratio = Math.min(window.devicePixelRatio, 2);
-      composer.setPixelRatio(ratio);
-      composer.setSize(w, h);
-      gradingPass.uniforms.uTexelSize.value.set(1 / Math.max(1, w * ratio), 1 / Math.max(1, h * ratio));
+      applySizing(w, h);
+    },
+    setLightPreview(enabled: boolean) {
+      lightPreview = enabled;
+      if (enabled) {
+        gradingPass.enabled = false;
+        gradingPass.renderToScreen = false;
+        outputPass.renderToScreen = true;
+      } else {
+        outputPass.renderToScreen = false;
+        gradingPass.enabled = true;
+        gradingPass.renderToScreen = true;
+      }
+      applySizing(lastWidth, lastHeight);
     },
     updateAtmosphere(wSiang: number, wSore: number, wMalam: number) {
       const u = gradingPass.uniforms;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, ChevronDown, Download, Moon, RotateCcw, Sun } from 'lucide-react';
+import { Box, ChevronDown, Download, Gauge, Moon, RotateCcw, Sun } from 'lucide-react';
 import {
   ARMADA_ITEMS,
   CHARACTERS,
@@ -22,6 +22,8 @@ interface TopNavProps {
   onCharacterChange: (id: CharacterId) => void;
   onThemeToggle: () => void;
   onResetCamera: () => void;
+  lightPreview: boolean;
+  onLightPreviewToggle: () => void;
   onDownloadCharacterHtml: (target: DownloadableHtmlId) => void;
   exportingGlb?: boolean;
   onExportGlb: (target: 'active' | 'lokasi') => void;
@@ -116,6 +118,8 @@ export function TopNav({
   onCharacterChange,
   onThemeToggle,
   onResetCamera,
+  lightPreview,
+  onLightPreviewToggle,
   onDownloadCharacterHtml,
   exportingGlb = false,
   onExportGlb,
@@ -262,6 +266,22 @@ export function TopNav({
             ) : (
               <Sun className="h-4 w-4" strokeWidth={1.8} />
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onLightPreviewToggle}
+            aria-pressed={lightPreview}
+            aria-label={lightPreview ? 'Matikan mode Preview Ringan' : 'Aktifkan mode Preview Ringan'}
+            title={lightPreview ? 'Preview Ringan: ON (30 FPS, hemat GPU)' : 'Preview Ringan: OFF (Kualitas Penuh)'}
+            className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
+              lightPreview
+                ? 'border-[#2c6e7a] bg-[#2c6e7a] text-white shadow-xs dark:border-[#4c9aa8] dark:bg-[#4c9aa8] dark:text-[#0e1419]'
+                : 'border-slate-900/10 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-[#262e3a] dark:text-slate-200 dark:hover:bg-[#313b4a]'
+            }`}
+          >
+            <Gauge className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            <span className="hidden sm:inline">Preview Ringan</span>
           </button>
 
           <button

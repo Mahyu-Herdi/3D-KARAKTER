@@ -202,6 +202,8 @@ export interface CharacterController {
   setRobotCombatMode?: (enabled: boolean) => void;
   setRobotShieldActive?: (enabled: boolean) => void;
   setHouseRoofOpen?: (open: boolean) => void;
+  setLightPreviewMode?: (enabled: boolean) => void;
+  onFpsUpdate?: (cb: ((fps: number) => void) | null) => void;
   setPangkalanStage?: (stage: 0 | 1 | 2 | 3) => void;
   setHangarDoorOpen?: (open: boolean) => void;
   setExploreMode?: (enabled: boolean, actorId: ExploreActorId) => void;

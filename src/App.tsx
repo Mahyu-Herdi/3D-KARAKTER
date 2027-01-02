@@ -74,6 +74,29 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('clean') === '1';
   });
+  const [forceFullQuality] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const q = new URLSearchParams(window.location.search);
+    return q.get('hq') === '1' || q.get('clean') === '1';
+  });
+  const [lightPreview, setLightPreview] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('hq') === '1' || q.get('clean') === '1') return false;
+    try {
+      const saved = window.localStorage.getItem('karakter3d.lightPreview');
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+    } catch {
+      // Ignore storage access errors in restricted iframes
+    }
+    return Boolean(
+      window.matchMedia?.('(pointer: coarse)').matches ||
+        window.matchMedia?.('(max-width: 767px)').matches ||
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent),
+    );
+  });
+  const [previewFps, setPreviewFps] = useState<number>(30);
   const [contextLost, setContextLost] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const [exportingGlb, setExportingGlb] = useState(false);
@@ -138,10 +161,12 @@ export default function App() {
       initialTheme: 'dark',
       initialTimeOfDay: 'malam',
       initialCharacter: 'bayu',
+      initialLightPreview: lightPreview,
       onContextLost: () => setContextLost(true),
       onContextRestored: () => setContextLost(false),
     });
     controllerRef.current = controller;
+    controller.onFpsUpdate?.((fps) => setPreviewFps(fps));
     controller.onExploreDoorPrompt?.((prompt) => setDoorPrompt(prompt));
     controller.onExploreVehiclePrompt?.((prompt) => setVehiclePrompt(prompt));
     controller.onExploreFishingStatus?.((status) => setFishingStatus(status));
@@ -453,6 +478,20 @@ export default function App() {
 
   const handleResetCamera = () => {
     controllerRef.current?.resetCamera();
+  };
+
+  const handleLightPreviewToggle = () => {
+    if (forceFullQuality) return;
+    setLightPreview((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('karakter3d.lightPreview', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      controllerRef.current?.setLightPreviewMode?.(next);
+      return next;
+    });
   };
 
   const handleTimeOfDayChange = (time: TimeOfDay) => {
@@ -821,10 +860,21 @@ export default function App() {
           onCharacterChange={handleCharacterChange}
           onThemeToggle={handleThemeToggle}
           onResetCamera={handleResetCamera}
+          lightPreview={lightPreview}
+          onLightPreviewToggle={handleLightPreviewToggle}
           onDownloadCharacterHtml={handleDownloadCharacterHtml}
           exportingGlb={exportingGlb}
           onExportGlb={handleExportGlb}
         />
+      )}
+
+      {!cleanMode && lightPreview && (
+        <div
+          aria-live="off"
+          className="pointer-events-none fixed right-3 top-[calc(3.5rem+0.6rem+env(safe-area-inset-top))] z-10 select-none rounded-lg border border-slate-900/10 bg-white/85 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-slate-700 dark:border-white/10 dark:bg-[#161c24]/85 dark:text-slate-200"
+        >
+          {previewFps} FPS
+        </div>
       )}
 
       {!cleanMode && (
